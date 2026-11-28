@@ -379,7 +379,7 @@ ammotable_t ammoTable[] = {
 		.bulletBased        = qtrue,
 		.hasMuzzle          = qtrue,
 		.underwaterFire     = qfalse,
-		.gunOffset          = { 0.0f, 0.0f, -1.0f },
+		.gunOffset          = { -2.0f, 1.0f, -1.0f },
 		.weapFile           = "mauser.weap",
     },
     [WP_SNIPERRIFLE] = {
