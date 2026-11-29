@@ -14,6 +14,7 @@ static VkSemaphore sema_renderFinished[MAX_SWAPCHAIN_IMAGES];
 static VkFence fence_renderFinished[VK_FRAMES_IN_FLIGHT];
 
 static uint32_t s_frameSlot;
+static qboolean s_swapchainSuboptimal;
 
 uint32_t vk_current_frame_slot( void ) {
 	return s_frameSlot;
@@ -84,7 +85,9 @@ qboolean vk_begin_frame( void ) {
 		vk_recreateSwapChain();
 		return qfalse;
 	}
-	if ( result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR ) {
+	if ( result == VK_SUBOPTIMAL_KHR ) {
+		s_swapchainSuboptimal = qtrue;
+	} else if ( result != VK_SUCCESS ) {
 		ri.Printf( PRINT_ALL, "Vulkan: error %s returned by qvkAcquireNextImageKHR\n", cvtResToStr( result ) );
 	}
 
@@ -210,10 +213,17 @@ void vk_end_frame( void ) {
 	present_info.pResults = NULL;
 
 	VkResult result = qvkQueuePresentKHR( vk.queue, &present_info );
-	if ( result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR ) {
+	if ( result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR ) {
+		qvkDeviceWaitIdle( vk.device );
+		vk_recreateSwapChain();
+		s_swapchainSuboptimal = qfalse;
 		return;
 	}
-	if ( result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR ) {
+	if ( result == VK_SUBOPTIMAL_KHR ) {
+		s_swapchainSuboptimal = qtrue;
+	}
+	if ( s_swapchainSuboptimal ) {
+		s_swapchainSuboptimal = qfalse;
 		qvkDeviceWaitIdle( vk.device );
 		vk_recreateSwapChain();
 	}
