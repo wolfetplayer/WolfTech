@@ -33,4 +33,8 @@ extern VkShaderModule vk_entity_lerp_multitex_vs;
 extern VkShaderModule vk_entity_skin_vs;
 extern VkShaderModule vk_entity_skin_multitex_vs;
 
+extern VkShaderModule vk_entity_lerp_bindless_vs;
+extern VkShaderModule vk_entity_skin_bindless_vs;
+extern VkShaderModule vk_entity_bindless_fs;
+
 #endif // VK_SHADERS_H_

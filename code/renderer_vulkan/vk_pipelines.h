@@ -58,6 +58,12 @@ typedef struct {
 	float uv1[2];
 } vkEntityDynamicMTVert_t;
 
+typedef struct {
+	byte color[4];
+	float uv[2];
+	uint32_t texture;
+} vkEntityDynamicBindlessVert_t;
+
 // GPU-skinned entity surface vertex (MDS/MDM), built once at model-load time (see vk_entity_register_model), one entry per vertex with no per-frame dimension since bones animate it, not frame-blending. offset[k] is the vertex's position in bone boneIndex[k]'s own bind-pose-relative local frame (this file format's actual per-weight representation -- not a single shared bind-pose position transformed by a blended bone matrix like IQM-style GPU skinning), so the vertex shader must do a real per-slot matrix-vector transform (boneMatrix[boneIndex[k]] * offset[k] + translation) and weighted-sum the 4 results, not mix()-blend them -- this mirrors R_SkinMDSSurface's own CPU math (LocalAddScaledMatrixTransformVectorTranslate) exactly. boneWeight is unorm8 (0..255 = 0..1), reduced from the model's real (possibly >4) per-vertex weight list to the top 4 by magnitude and renormalized to sum 255; unused slots (fewer than 4 real weights) have boneWeight 0 and contribute nothing regardless of their (zeroed) offset/index.
 typedef struct {
 	float offset[4][3];
@@ -118,6 +124,10 @@ VkPipeline vk_getPipelineEntityLerp( VkBool32 blendEnable, VkBlendFactor srcBlen
 // Multitex twin of the above, mirroring vk_getPipelineMultiTexture's (combine, cull, alphaTest) key plus lightingDiffuse.
 VkPipeline vk_getPipelineEntityLerpMultiTex( int combineMode, VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 lightingDiffuse );
 
+VkPipeline vk_getPipelineEntityLerpBindless( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
+										   VkBool32 lightingDiffuse );
+
 // Lazily creates/caches the GPU bone-skinning pipeline for MDS/MDM entities (vk_entity.c): 2 vertex bindings -- the model's static bind-pose buffer plus this frame's dynamic color/uv. Uses vk.skin_pipeline_layout (set 1 = the bone-matrix UBO vk_entity.c owns). lightingDiffuse: see vk_getPipelineEntityLerp.
 VkPipeline vk_getPipelineEntitySkin( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 									   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
@@ -125,6 +135,10 @@ VkPipeline vk_getPipelineEntitySkin( VkBool32 blendEnable, VkBlendFactor srcBlen
 
 // Multitex twin of the above, mirroring vk_getPipelineMultiTexture's (combine, cull, alphaTest) key plus lightingDiffuse.
 VkPipeline vk_getPipelineEntitySkinMultiTex( int combineMode, VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 lightingDiffuse );
+
+VkPipeline vk_getPipelineEntitySkinBindless( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
+										   VkBool32 lightingDiffuse );
 
 // True if shader's exactly-two stages are an opaque stage 0 plus a trivially-tinted modulate/add stage 1, i.e. collapsible into one vk_getPipelineMultiTexture draw; sets *outCombineMode when true.
 qboolean vk_canCollapseMultiTex( const shader_t *shader, int *outCombineMode );

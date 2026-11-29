@@ -75,10 +75,16 @@ static VkBuffer s_lerpMtVertexBuffer;
 static VkDeviceMemory s_lerpMtVertexMemory;
 static vkEntityDynamicMTVert_t *s_lerpMtVertexMapped;
 
+static VkBuffer s_lerpBindlessVertexBuffer;
+static VkDeviceMemory s_lerpBindlessVertexMemory;
+static vkEntityDynamicBindlessVert_t *s_lerpBindlessVertexMapped;
+
 static uint32_t s_lerpVertWrite;
 static uint32_t s_lerpMtVertWrite;
+static uint32_t s_lerpBindlessVertWrite;
 static uint32_t s_lerpVertRegionBase;
 static uint32_t s_lerpMtVertRegionBase;
+static uint32_t s_lerpBindlessVertRegionBase;
 
 // Bone-matrix UBO for the GPU bone-skinning path (MDS/MDM): one MDX_MAX_BONES-sized mat4 array per skinned entity drawn this frame (bones are shared across all of one entity's surfaces, so this is written once per entity, not per surface -- see WriteBoneMatricesMDS/MDM). s_skinDescriptorSet is the one persistent descriptor set pointing at the whole buffer; each draw rebinds it with a different dynamic offset instead of allocating a set per entity.
 #define MAX_SKINNED_ENTITY_DRAWS 256
@@ -103,6 +109,10 @@ void vk_entity_begin_frame( void ) {
 	s_lerpMtVertWrite = 0;
 	s_lerpVertRegionBase = vk_current_frame_slot() * (uint32_t)ENTITY_MAX_VERTS;
 	s_lerpMtVertRegionBase = vk_current_frame_slot() * (uint32_t)ENTITY_MAX_VERTS;
+	if ( vk.bindless ) {
+		s_lerpBindlessVertWrite = 0;
+		s_lerpBindlessVertRegionBase = vk_current_frame_slot() * (uint32_t)ENTITY_MAX_VERTS;
+	}
 	s_idxRegionBase = vk_current_frame_slot() * (uint32_t)ENTITY_MAX_INDEXES;
 	s_boneUboWrite = 0;
 	s_boneUboRegionBase = (VkDeviceSize)vk_current_frame_slot() * MAX_SKINNED_ENTITY_DRAWS * s_boneUboStride;
@@ -156,6 +166,10 @@ void vk_entity_init( void ) {
 		&s_lerpVertexBuffer, &s_lerpVertexMemory, (void **)&s_lerpVertexMapped );
 	create_mapped_buffer( (VkDeviceSize)ENTITY_MAX_VERTS * VK_FRAMES_IN_FLIGHT * sizeof( vkEntityDynamicMTVert_t ), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
 		&s_lerpMtVertexBuffer, &s_lerpMtVertexMemory, (void **)&s_lerpMtVertexMapped );
+	if ( vk.bindless ) {
+		create_mapped_buffer( (VkDeviceSize)ENTITY_MAX_VERTS * VK_FRAMES_IN_FLIGHT * sizeof( vkEntityDynamicBindlessVert_t ), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+			&s_lerpBindlessVertexBuffer, &s_lerpBindlessVertexMemory, (void **)&s_lerpBindlessVertexMapped );
+	}
 
 	{
 		VkDeviceSize rawSize = (VkDeviceSize)MDX_MAX_BONES * 16 * sizeof( float );
@@ -223,6 +237,10 @@ void vk_entity_shutdown( void ) {
 	s_lerpVertexMapped = NULL;
 	destroy_mapped_buffer( s_lerpMtVertexBuffer, s_lerpMtVertexMemory, s_lerpMtVertexMapped );
 	s_lerpMtVertexMapped = NULL;
+	if ( vk.bindless ) {
+		destroy_mapped_buffer( s_lerpBindlessVertexBuffer, s_lerpBindlessVertexMemory, s_lerpBindlessVertexMapped );
+		s_lerpBindlessVertexMapped = NULL;
+	}
 	qvkDestroyDescriptorPool( vk.device, s_skinDescriptorPool, NULL ); // frees s_skinDescriptorSet too
 	destroy_mapped_buffer( s_boneUboBuffer, s_boneUboMemory, s_boneUboMapped );
 	s_boneUboMapped = NULL;
@@ -786,9 +804,17 @@ static void PrewarmEntityShaderPipelines( const shader_t *shaderPtr, qboolean is
 		if ( isSkin ) {
 			vk_getPipelineEntitySkin( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
 				stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse );
+			if ( vk.bindless ) {
+				vk_getPipelineEntitySkinBindless( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
+					stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse );
+			}
 		} else {
 			vk_getPipelineEntityLerp( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
 				stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse );
+			if ( vk.bindless ) {
+				vk_getPipelineEntityLerpBindless( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
+					stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse );
+			}
 		}
 	}
 }
@@ -1165,6 +1191,51 @@ static void WriteLerpStageVertices( const shader_t *shader, const byte *entityCo
 	}
 }
 
+static void WriteLerpStageVerticesBindless( const shader_t *shader, const byte *entityColor, const float *shaderTexCoord,
+									  const float *localViewOrigin, int numVerts, const entityBaseVert_t *base, vkEntityDynamicBindlessVert_t *out ) {
+	int v, s;
+	static const byte baseColor[4] = { 255, 255, 255, 255 };
+
+	byte stageColor[MAX_SHADER_STAGES][4];
+	qboolean stageInvariant[MAX_SHADER_STAGES];
+	uint32_t stageTexture[MAX_SHADER_STAGES];
+
+	for ( s = 0; s < shader->numStages; s++ ) {
+		image_t *stageImage = R_GetStageImage( &shader->stages[s] );
+		stageTexture[s] = ( stageImage && stageImage->vk_bindless_index >= 0 ) ? (uint32_t)stageImage->vk_bindless_index : 0;
+		stageInvariant[s] = R_StageColorAlphaIsVertexInvariant( &shader->stages[s] );
+		if ( stageInvariant[s] ) {
+			R_CalcStageColorAlpha( &shader->stages[s], entityColor, baseColor, stageColor[s] );
+		}
+	}
+
+	for ( v = 0; v < numVerts; v++ ) {
+		float deformed[3];
+		R_DeformPosition( shader, base[v].pos, NULL, 0.0f, deformed ); // no per-vertex normal here -- wave/bulge pass through, same as before
+
+		for ( s = 0; s < shader->numStages; s++ ) {
+			const shaderStage_t *stage = &shader->stages[s];
+			vkEntityDynamicBindlessVert_t *dst = &out[(uint32_t)s * (uint32_t)numVerts + (uint32_t)v];
+			const byte *color;
+			byte computedColor[4];
+			float st[2], baseST[2];
+
+			if ( stageInvariant[s] ) {
+				color = stageColor[s];
+			} else {
+				R_CalcStageColorAlpha( stage, entityColor, baseColor, computedColor );
+				color = computedColor;
+			}
+			CalcStageBaseST( stage, &base[v], localViewOrigin, baseST );
+			R_CalcStageTexCoord( stage, baseST[0], baseST[1], deformed, shaderTexCoord, st );
+
+			dst->color[0] = color[0]; dst->color[1] = color[1]; dst->color[2] = color[2]; dst->color[3] = color[3];
+			dst->uv[0] = st[0]; dst->uv[1] = st[1];
+			dst->texture = stageTexture[s];
+		}
+	}
+}
+
 static void WriteLerpMultiTexVertices( const shader_t *shader, const byte *entityColor, const float *shaderTexCoord,
 										 const float *localViewOrigin, int numVerts, const entityBaseVert_t *base, vkEntityDynamicMTVert_t *out ) {
 	const shaderStage_t *stage0 = &shader->stages[0];
@@ -1318,6 +1389,52 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 
 		s_lerpMtVertWrite += (uint32_t)numVerts;
 		s_idxWrite += (uint32_t)numTriangles * 3;
+		return;
+	}
+
+	if ( vk.bindless ) {
+		if ( !ReserveLerpSurface( numVerts, shaderPtr->numStages, numTriangles, s_lerpBindlessVertWrite, s_idxWrite ) ) {
+			static qboolean warned = qfalse;
+			if ( !warned ) {
+				ri.Printf( PRINT_WARNING, "vk_entity: GPU vertex-lerp bindless scratch buffer full, dropping remaining entity surfaces this frame\n" );
+				warned = qtrue;
+			}
+			return;
+		}
+
+		{
+			int s;
+			uint32_t idxBase = s_idxWrite;
+
+			WriteLerpStageVerticesBindless( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, numVerts, baseVerts,
+				&s_lerpBindlessVertexMapped[s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite] );
+			WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + idxBase );
+			qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
+			vk_bind_descriptor_set_cached( vk.entity_bindless_pipeline_layout, 0, vk.bindless_set, 0, NULL );
+
+			for ( s = 0; s < shaderPtr->numStages; s++ ) {
+				const shaderStage_t *stage = &shaderPtr->stages[s];
+				image_t *stageImage = R_GetStageImage( stage );
+				VkDeviceSize dynOffset;
+				VkPipeline pipeline;
+
+				if ( !stageImage || stageImage->vk_bindless_index < 0 ) {
+					continue;
+				}
+
+				dynOffset = (VkDeviceSize)( s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite + (uint32_t)s * (uint32_t)numVerts ) * sizeof( vkEntityDynamicBindlessVert_t );
+				pipeline = vk_getPipelineEntityLerpBindless( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
+					stage->rgbGen == CGEN_LIGHTING_DIFFUSE );
+
+				vk_bind_pipeline_cached( pipeline );
+				qvkCmdBindVertexBuffers( vk.command_buffer, 2, 1, &s_lerpBindlessVertexBuffer, &dynOffset );
+				qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)numTriangles * 3, 1, 0, 0, 0 );
+			}
+
+			s_lerpBindlessVertWrite += (uint32_t)numVerts * (uint32_t)shaderPtr->numStages;
+			s_idxWrite += (uint32_t)numTriangles * 3;
+		}
 		return;
 	}
 
@@ -1481,6 +1598,53 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 
 		s_lerpMtVertWrite += (uint32_t)numVerts;
 		s_idxWrite += (uint32_t)numTriangles * 3;
+		return;
+	}
+
+	if ( vk.bindless ) {
+		if ( !ReserveLerpSurface( numVerts, shaderPtr->numStages, numTriangles, s_lerpBindlessVertWrite, s_idxWrite ) ) {
+			static qboolean warned = qfalse;
+			if ( !warned ) {
+				ri.Printf( PRINT_WARNING, "vk_entity: GPU skin bindless scratch buffer full, dropping remaining entity surfaces this frame\n" );
+				warned = qtrue;
+			}
+			return;
+		}
+
+		{
+			int s;
+			uint32_t idxBase = s_idxWrite;
+
+			WriteLerpStageVerticesBindless( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL /* no env-mapped normal/localPos on the MDS/MDM skin path */, numVerts, baseVerts,
+				&s_lerpBindlessVertexMapped[s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite] );
+			WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + idxBase );
+			qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
+			vk_bind_descriptor_set_cached( vk.entity_skin_bindless_pipeline_layout, 0, vk.bindless_set, 0, NULL );
+			vk_bind_descriptor_set_cached( vk.entity_skin_bindless_pipeline_layout, 1, s_skinDescriptorSet, 1, &boneUboDynOffset );
+
+			for ( s = 0; s < shaderPtr->numStages; s++ ) {
+				const shaderStage_t *stage = &shaderPtr->stages[s];
+				image_t *stageImage = R_GetStageImage( stage );
+				VkDeviceSize dynOffset;
+				VkPipeline pipeline;
+
+				if ( !stageImage || stageImage->vk_bindless_index < 0 ) {
+					continue;
+				}
+
+				dynOffset = (VkDeviceSize)( s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite + (uint32_t)s * (uint32_t)numVerts ) * sizeof( vkEntityDynamicBindlessVert_t );
+				pipeline = vk_getPipelineEntitySkinBindless( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
+					stage->rgbGen == CGEN_LIGHTING_DIFFUSE );
+
+				vk_bind_pipeline_cached( pipeline );
+				qvkCmdBindVertexBuffers( vk.command_buffer, 1, 1, &s_lerpBindlessVertexBuffer, &dynOffset );
+				qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)numTriangles * 3, 1, 0, 0, 0 );
+			}
+
+			s_lerpBindlessVertWrite += (uint32_t)numVerts * (uint32_t)shaderPtr->numStages;
+			s_idxWrite += (uint32_t)numTriangles * 3;
+		}
 		return;
 	}
 
