@@ -1254,6 +1254,7 @@ typedef struct {
 	qhandle_t spawnInvincibleShader;
 	qhandle_t crosshairShader[NUM_CROSSHAIRS];
 	qhandle_t crosshairFriendly;    //----(SA)	added
+	qhandle_t teamArrowShader;
 	qhandle_t hitMarkerShader;
 	qhandle_t lagometerShader;
 	qhandle_t backTileShader;

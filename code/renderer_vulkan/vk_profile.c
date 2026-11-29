@@ -30,7 +30,8 @@
 
 static const char *s_zoneNames[VKPROF_ZONE_COUNT] = {
 	"sky", "world", "foliage", "entities", "entity-bones", "entity-lerp",
-	"transparent", "shadows", "poly", "flares"
+	"transparent", "shadows", "poly", "flares", "hud2d",
+	"frame-setup", "view-setup", "present", "pre-frame", "bone-calc"
 };
 
 static cvar_t *r_vk_profile;
@@ -57,6 +58,8 @@ static qboolean s_slotEverUsed[VK_FRAMES_IN_FLIGHT];
 static uint32_t s_currentSlot;
 
 static int s_intervalFrameCount;
+
+static double s_lastFrameMs;
 
 void vk_profile_init( void ) {
 	uint32_t queueFamilyCount;
@@ -178,7 +181,8 @@ void vk_profile_frame_begin( void ) {
 
 void vk_profile_frame_end( void ) {
 	Uint64 now = SDL_GetPerformanceCounter();
-	s_frameCpuAccumMs += (double)( now - s_frameStartTicks ) * 1000.0 / (double)s_perfFreq;
+	s_lastFrameMs = (double)( now - s_frameStartTicks ) * 1000.0 / (double)s_perfFreq;
+	s_frameCpuAccumMs += s_lastFrameMs;
 	s_intervalFrameCount++;
 
 	if ( s_intervalFrameCount >= PROFILE_PRINT_INTERVAL_FRAMES ) {
@@ -223,6 +227,10 @@ void vk_profile_zone_end( vkProfZone_t zone ) {
 // these can run many times per frame for the same zone, and a GPU query must be reset between
 // writes, so reusing the single-pair-per-zone-per-slot scheme above here would be invalid Vulkan
 // usage, not just imprecise.
+double vk_profile_last_frame_ms( void ) {
+	return s_lastFrameMs;
+}
+
 void vk_profile_cpu_zone_begin( vkProfZone_t zone ) {
 	if ( !r_vk_profile->integer ) {
 		return;

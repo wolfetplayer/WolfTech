@@ -2,12 +2,38 @@
 
 #include <string.h>
 #include <stdlib.h>
+#include <ctype.h>
 
 #include "tr_local.h"
 #include "tr_shader.h"
 
 static shader_t shaders[MAX_SHADERS];
 static int numShaders;
+
+#define SHADER_HASH_SIZE 16384
+static int shaderHashTable[SHADER_HASH_SIZE];
+
+static long ShaderHashValue( const char *name ) {
+	long hash = 0;
+	int i = 0;
+	while ( name[i] != '\0' ) {
+		char letter = (char)tolower( (unsigned char)name[i] );
+		if ( letter == '\\' ) {
+			letter = '/';
+		}
+		hash += (long)letter * ( i + 119 );
+		i++;
+	}
+	return hash & ( SHADER_HASH_SIZE - 1 );
+}
+
+static void InsertShaderHash( int index ) {
+	long hash = ShaderHashValue( shaders[index].name );
+	while ( shaderHashTable[hash] != -1 ) {
+		hash = ( hash + 1 ) & ( SHADER_HASH_SIZE - 1 );
+	}
+	shaderHashTable[hash] = index;
+}
 
 // Indexes every top-level "name { ... }" block's position; a shader is only parsed (and its image loaded) on first use.
 #define MAX_SHADER_INDEX 32768
@@ -519,7 +545,9 @@ static qboolean ParseShader( const char *name, char **text ) {
 	}
 
 	tempShader.index = numShaders;
-	shaders[numShaders++] = tempShader;
+	shaders[numShaders] = tempShader;
+	InsertShaderHash( numShaders );
+	numShaders++;
 	return qtrue;
 }
 
@@ -619,6 +647,7 @@ void R_InitShaders( void ) {
 	numShaders = 0;
 	numShaderIndex = 0;
 	numLoadedShaderFiles = 0;
+	memset( shaderHashTable, 0xFF, sizeof( shaderHashTable ) );
 
 	def = &shaders[numShaders++];
 	Q_strncpyz( def->name, "*default", sizeof( def->name ) );
@@ -629,6 +658,7 @@ void R_InitShaders( void ) {
 	def->stages[0].blendEnabled = qtrue;
 	def->stages[0].srcBlend = VK_BLEND_FACTOR_SRC_ALPHA;
 	def->stages[0].dstBlend = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+	InsertShaderHash( 0 );
 
 	ScanAndLoadShaderFiles();
 
@@ -644,14 +674,17 @@ void R_ShutdownShaders( void ) {
 	numLoadedShaderFiles = 0;
 	numShaderIndex = 0;
 	numShaders = 0;
+	memset( shaderHashTable, 0xFF, sizeof( shaderHashTable ) );
 }
 
 static shader_t *R_FindShaderInList( const char *name ) {
-	int i;
-	for ( i = 0; i < numShaders; i++ ) {
-		if ( !Q_stricmp( shaders[i].name, name ) ) {
-			return &shaders[i];
+	long hash = ShaderHashValue( name );
+	while ( shaderHashTable[hash] != -1 ) {
+		int idx = shaderHashTable[hash];
+		if ( !Q_stricmp( shaders[idx].name, name ) ) {
+			return &shaders[idx];
 		}
+		hash = ( hash + 1 ) & ( SHADER_HASH_SIZE - 1 );
 	}
 	return NULL;
 }
@@ -727,6 +760,7 @@ static qhandle_t R_CreateSingleStageShader( const char *name, image_t *image ) {
 	s->stages[0].srcBlend = VK_BLEND_FACTOR_SRC_ALPHA;
 	s->stages[0].dstBlend = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
 	s->stages[0].rgbGen = CGEN_LIGHTING_DIFFUSE;
+	InsertShaderHash( numShaders );
 	numShaders++;
 
 	return s->index;

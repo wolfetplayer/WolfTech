@@ -228,6 +228,8 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 	cullPlane_t frustum[NUM_FRUSTUM_PLANES];
 	qboolean isSkyboxPortalScene = ( fd->rdflags & RDF_SKYBOXPORTAL ) != 0;
 
+	vk_profile_zone_begin( VKPROF_VIEW_SETUP );
+
 	R_SetupFrustumPlanes( fd, frustum );
 
 	R_SetFogFrameTime( fd->time );
@@ -242,6 +244,7 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 	if ( !( fd->rdflags & RDF_NOWORLDMODEL ) ) {
 		// Some cgame builds call the portal scene after the real scene, not before -- track actual per-frame arrival order instead of assuming it (see tr_scene.h).
 		if ( isSkyboxPortalScene && R_MainSceneRenderedThisFrame() ) {
+			vk_profile_zone_end( VKPROF_VIEW_SETUP );
 			return; // real scene already drew its own sky below -- this would only stamp the wrong camera over it
 		}
 
@@ -249,6 +252,8 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 		if ( R_TryRenderPortalView( fd ) ) {
 			R_MarkVisibleSurfaces( fd ); // the recursive call above overwrote tr_world.c's shared visibility buffer
 		}
+
+		vk_profile_zone_end( VKPROF_VIEW_SETUP );
 
 		if ( isSkyboxPortalScene ) {
 			vk_profile_zone_begin( VKPROF_SKY );
@@ -272,6 +277,8 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 		if ( !isSkyboxPortalScene ) {
 			R_NoteMainSceneRendered();
 		}
+	} else {
+		vk_profile_zone_end( VKPROF_VIEW_SETUP );
 	}
 
 	{
@@ -388,15 +395,23 @@ static void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		return;
 	}
 
+	vk_profile_cpu_zone_begin( VKPROF_PRE_FRAME );
+
 	vk_flush_pending_uploads(); // any texture registered since the last frame must be uploaded before this one samples it
 
 	s_frameActive = vk_begin_frame();
 	if ( !s_frameActive ) {
+		vk_profile_cpu_zone_end( VKPROF_PRE_FRAME );
 		return; // swapchain was just recreated, nothing to record this frame
 	}
 
 	vk_flares_begin_frame(); // resets this frame's occlusion queries -- vkCmdResetQueryPool needs to run outside the render pass
+
+	vk_profile_cpu_zone_end( VKPROF_PRE_FRAME );
+
 	vk_profile_frame_begin(); // ditto, for the r_vk_profile timestamp queries
+
+	vk_profile_zone_begin( VKPROF_FRAME_SETUP );
 
 	vk_begin_render_pass( 0.0f, 0.0f, 0.0f, 1.0f );
 	vk_draw2d_begin_frame();
@@ -407,13 +422,20 @@ static void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	vk_poly_begin_frame();
 	vk_shadows_begin_frame();
 	R_BeginFrameSkyboxOrder();
+
+	vk_profile_zone_end( VKPROF_FRAME_SETUP );
 }
 
 static void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
+	double lastFrameMs = 0.0;
+
 	if ( vk.isInitialized && s_frameActive ) {
 		vk_end_render_pass();
 		vk_profile_frame_end();
+		lastFrameMs = vk_profile_last_frame_ms();
+		vk_profile_cpu_zone_begin( VKPROF_PRESENT );
 		vk_end_frame();
+		vk_profile_cpu_zone_end( VKPROF_PRESENT );
 		s_frameActive = qfalse;
 		vk_screenshot_process_pending();
 	}
@@ -422,7 +444,7 @@ static void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 		*frontEndMsec = 0;
 	}
 	if ( backEndMsec ) {
-		*backEndMsec = 0;
+		*backEndMsec = (int)( lastFrameMs + 0.5 );
 	}
 }
 

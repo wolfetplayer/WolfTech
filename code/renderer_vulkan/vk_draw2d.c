@@ -10,6 +10,7 @@
 #include "vk_cmd.h"
 #include "glConfig.h"
 #include "tr_shade_calc.h"
+#include "vk_profile.h"
 #include "vk_draw2d.h"
 
 #define VK2D_VERTEX_BUFFER_BYTES ( 1024 * 1024 )
@@ -222,19 +223,25 @@ static void vk_draw2d_record_tris( const vk2d_vertex_t *verts, int count, shader
 	VkDeviceSize vb_offset;
 	image_t *stageImage;
 
+	vk_profile_cpu_zone_begin( VKPROF_HUD2D );
+
 	if ( !shader || shader->numStages < 1 ) {
+		vk_profile_cpu_zone_end( VKPROF_HUD2D );
 		return;
 	}
 	stageImage = R_GetStageImage( &shader->stages[0] );
 	if ( !stageImage ) {
+		vk_profile_cpu_zone_end( VKPROF_HUD2D );
 		return;
 	}
 
 	if ( vk.bindless && vk_draw2d_record_tris_bindless( verts, count, shader, forceBlend, stageImage ) ) {
+		vk_profile_cpu_zone_end( VKPROF_HUD2D );
 		return;
 	}
 
 	if ( s_writeIndex + (uint32_t)count > VK2D_MAX_VERTS ) {
+		vk_profile_cpu_zone_end( VKPROF_HUD2D );
 		return; // out of room this frame, drop rather than overrun
 	}
 
@@ -265,6 +272,8 @@ static void vk_draw2d_record_tris( const vk2d_vertex_t *verts, int count, shader
 	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_vertexBuffer, &vb_offset );
 
 	qvkCmdDraw( vk.command_buffer, (uint32_t)count, 1, 0, 0 );
+
+	vk_profile_cpu_zone_end( VKPROF_HUD2D );
 }
 
 // corners/uvs are in top-left, top-right, bottom-right, bottom-left order.

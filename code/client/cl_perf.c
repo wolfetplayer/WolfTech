@@ -44,6 +44,16 @@ static cvar_t *cl_perfGraphW;
 static cvar_t *cl_perfGraphX;
 static cvar_t *cl_perfGraphY;
 static cvar_t *cl_perfGraphAlpha;
+static cvar_t *cl_perfPrint;
+
+#define PERF_PRINT_INTERVAL_FRAMES 60
+static double s_printAccumServerMs;
+static double s_printAccumEventMs;
+static double s_printAccumClientMs;
+static double s_printAccumFEMs;
+static double s_printAccumBEMs;
+static double s_printAccumFrameMs;
+static int s_printFrameCount;
 
 /* ===================================================================
    Frame sample data
@@ -116,39 +126,73 @@ static int Perf_CmpFloat( const void *a, const void *b ) {
    Called from Com_Frame after all subsystems have run.
    =================================================================== */
 
+static void Perf_PrintInterval( void ) {
+	Com_Printf( "cl_perf: ms, avg over %d frames --\n", s_printFrameCount );
+	Com_Printf( "  server  %6.3f\n", s_printAccumServerMs / s_printFrameCount );
+	Com_Printf( "  events  %6.3f\n", s_printAccumEventMs / s_printFrameCount );
+	Com_Printf( "  client  %6.3f\n", s_printAccumClientMs / s_printFrameCount );
+	Com_Printf( "  rend-fe %6.3f\n", s_printAccumFEMs / s_printFrameCount );
+	Com_Printf( "  rend-be %6.3f\n", s_printAccumBEMs / s_printFrameCount );
+	Com_Printf( "  frame   %6.3f\n", s_printAccumFrameMs / s_printFrameCount );
+}
+
 void SCR_PerfRecordFrame( int tBeforeFirst, int tBeforeServer,
 						  int tBeforeEvents, int tBeforeClient,
 						  int tAfterClient ) {
-	perfSample_t *s;
-	int total;
+	float frameMs, serverMs, eventMs, clientMs, rendFrontMs, rendBackMs;
 
-	if ( !cl_perfGraph || !cl_perfGraph->integer ) {
+	if ( ( !cl_perfGraph || !cl_perfGraph->integer ) && ( !cl_perfPrint || !cl_perfPrint->integer ) ) {
 		return;
 	}
 
-	s = &s_history[s_historyIdx & PERF_HISTORY_MASK];
+	frameMs = (float)( tAfterClient - tBeforeFirst );
+	if ( frameMs < 0 ) frameMs = 0;
+	if ( frameMs > 1000 ) frameMs = 1000; /* clamp absurd spikes */
 
-	total = tAfterClient - tBeforeFirst;
-	if ( total < 0 ) total = 0;
-	if ( total > 1000 ) total = 1000; /* clamp absurd spikes */
-
-	s->frameMs     = (float)total;
-	s->serverMs    = (float)( tBeforeEvents - tBeforeServer );
-	s->eventMs     = (float)( tBeforeServer - tBeforeFirst + tBeforeClient - tBeforeEvents );
-	s->clientMs    = (float)( tAfterClient - tBeforeClient ) - (float)time_frontend - (float)time_backend;
-	s->rendFrontMs = (float)time_frontend;
-	s->rendBackMs  = (float)time_backend;
+	serverMs    = (float)( tBeforeEvents - tBeforeServer );
+	eventMs     = (float)( tBeforeServer - tBeforeFirst + tBeforeClient - tBeforeEvents );
+	clientMs    = (float)( tAfterClient - tBeforeClient ) - (float)time_frontend - (float)time_backend;
+	rendFrontMs = (float)time_frontend;
+	rendBackMs  = (float)time_backend;
 
 	/* Clamp negatives from timer imprecision */
-	if ( s->serverMs < 0 ) s->serverMs = 0;
-	if ( s->eventMs < 0 ) s->eventMs = 0;
-	if ( s->clientMs < 0 ) s->clientMs = 0;
-	if ( s->rendFrontMs < 0 ) s->rendFrontMs = 0;
-	if ( s->rendBackMs < 0 ) s->rendBackMs = 0;
+	if ( serverMs < 0 ) serverMs = 0;
+	if ( eventMs < 0 ) eventMs = 0;
+	if ( clientMs < 0 ) clientMs = 0;
+	if ( rendFrontMs < 0 ) rendFrontMs = 0;
+	if ( rendBackMs < 0 ) rendBackMs = 0;
 
-	s_historyIdx++;
-	if ( s_sampleCount < PERF_HISTORY_SIZE ) {
-		s_sampleCount++;
+	if ( cl_perfGraph && cl_perfGraph->integer ) {
+		perfSample_t *s = &s_history[s_historyIdx & PERF_HISTORY_MASK];
+
+		s->frameMs = frameMs;
+		s->serverMs = serverMs;
+		s->eventMs = eventMs;
+		s->clientMs = clientMs;
+		s->rendFrontMs = rendFrontMs;
+		s->rendBackMs = rendBackMs;
+
+		s_historyIdx++;
+		if ( s_sampleCount < PERF_HISTORY_SIZE ) {
+			s_sampleCount++;
+		}
+	}
+
+	if ( cl_perfPrint && cl_perfPrint->integer ) {
+		s_printAccumServerMs += serverMs;
+		s_printAccumEventMs += eventMs;
+		s_printAccumClientMs += clientMs;
+		s_printAccumFEMs += rendFrontMs;
+		s_printAccumBEMs += rendBackMs;
+		s_printAccumFrameMs += frameMs;
+		s_printFrameCount++;
+
+		if ( s_printFrameCount >= PERF_PRINT_INTERVAL_FRAMES ) {
+			Perf_PrintInterval();
+			s_printAccumServerMs = s_printAccumEventMs = s_printAccumClientMs = 0.0;
+			s_printAccumFEMs = s_printAccumBEMs = s_printAccumFrameMs = 0.0;
+			s_printFrameCount = 0;
+		}
 	}
 }
 
@@ -527,6 +571,7 @@ void SCR_PerfInit( void ) {
 	cl_perfGraphX     = Cvar_Get( "cl_perfGraphX",     "332", CVAR_ARCHIVE );
 	cl_perfGraphY     = Cvar_Get( "cl_perfGraphY",     "475", CVAR_ARCHIVE );
 	cl_perfGraphAlpha = Cvar_Get( "cl_perfGraphAlpha", "0.8", CVAR_ARCHIVE );
+	cl_perfPrint      = Cvar_Get( "cl_perfPrint",      "0",   0 );
 
 	Cmd_AddCommand( "perfgraph", Cmd_PerfGraph_f );
 

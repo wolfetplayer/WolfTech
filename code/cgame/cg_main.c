@@ -1657,6 +1657,7 @@ static void CG_RegisterGraphics( void ) {
 	}
 
 	cgs.media.crosshairFriendly =  trap_R_RegisterShader( "gfx/2d/friendlycross" );  //----(SA)	added
+	cgs.media.teamArrowShader = trap_R_RegisterShader( "gfx/2d/teamarrow.tga" );
 	cgs.media.hitMarkerShader = trap_R_RegisterShaderNoMip( "gfx/2d/hitmarker1" );
 
 	cgs.media.backTileShader = trap_R_RegisterShader( "gfx/2d/backtile" );

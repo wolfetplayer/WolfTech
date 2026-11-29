@@ -6,6 +6,7 @@
 #include "tr_local.h"
 #include "tr_model.h"
 #include "tr_bones.h"
+#include "vk_profile.h"
 
 static mdxBoneFrame_t bones[MDX_MAX_BONES], rawBones[MDX_MAX_BONES], oldBones[MDX_MAX_BONES];
 static char validBones[MDX_MAX_BONES];
@@ -432,6 +433,8 @@ static void R_CalcBones( mdsHeader_t *header, const refEntity_t *refent, const i
 	const int *boneRefs;
 	int frameSize;
 
+	vk_profile_cpu_zone_begin( VKPROF_BONE_CALC );
+
 	if ( memcmp( &lastBoneEntity, refent, sizeof( refEntity_t ) ) ) {
 		memset( validBones, 0, header->numBones );
 		lastBoneEntity = *refent;
@@ -493,6 +496,8 @@ static void R_CalcBones( mdsHeader_t *header, const refEntity_t *refent, const i
 	}
 
 	R_ApplyTorsoBlend( boneList, numBones, header->numBones );
+
+	vk_profile_cpu_zone_end( VKPROF_BONE_CALC );
 }
 
 // Builds boneList in root-to-leaf order (each bone's parent is added before it) by walking up from bi.

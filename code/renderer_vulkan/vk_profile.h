@@ -26,6 +26,12 @@ typedef enum {
 	VKPROF_SHADOWS,
 	VKPROF_POLY,
 	VKPROF_FLARES,
+	VKPROF_HUD2D,
+	VKPROF_FRAME_SETUP,
+	VKPROF_VIEW_SETUP,
+	VKPROF_PRESENT,
+	VKPROF_PRE_FRAME,
+	VKPROF_BONE_CALC,
 	VKPROF_ZONE_COUNT
 } vkProfZone_t;
 
@@ -37,6 +43,7 @@ void vk_profile_shutdown( void );
 // constraint vk_flares_begin_frame already works around). End right before vk_end_frame.
 void vk_profile_frame_begin( void );
 void vk_profile_frame_end( void );
+double vk_profile_last_frame_ms( void );
 
 // Wrap each pass's draw call: CPU wall-clock time plus a GPU timestamp pair. Both are no-ops (no
 // timer reads, no GPU commands recorded) unless r_vk_profile is nonzero. Each zone has room for

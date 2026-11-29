@@ -3321,7 +3321,7 @@ Edge arrow pointing toward each same-team player currently outside our FOV.
 void CG_DrawTeammateArrows( void ) {
 	int i;
 	vec4_t color;
-	qhandle_t arrowShader;
+	qhandle_t arrowShader = cgs.media.teamArrowShader;
 
 	if ( !cg_drawTeamArrows.integer ) {
 		return;
@@ -3338,8 +3338,6 @@ void CG_DrawTeammateArrows( void ) {
 
 	// force full-stretch mapping regardless of what prior HUD code left set
 	CG_SetScreenPlacement( PLACE_STRETCH, PLACE_STRETCH );
-
-	arrowShader = trap_R_RegisterShader( "gfx/2d/teamarrow.tga" );
 
 	for ( i = 0; i < MAX_CLIENTS; i++ ) {
 		centity_t *cent = &cg_entities[i];
