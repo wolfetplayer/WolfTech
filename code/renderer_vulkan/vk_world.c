@@ -620,10 +620,29 @@ static void PrewarmBrushEntityPipelines( void ) {
 	}
 }
 
+static void PrewarmSkyPipelines( void ) {
+	const shader_t *skyShader = tr_world.skyShader;
+	int i;
+
+	if ( !tr_world.hasSky || !skyShader || skyShader->skyCloudHeight <= 0.0f ) {
+		return;
+	}
+
+	for ( i = 0; i < skyShader->numStages; i++ ) {
+		const shaderStage_t *stage = &skyShader->stages[i];
+		if ( stage->blendEnabled ) {
+			vk_getPipelineSkyCloud( stage->srcBlend, stage->dstBlend );
+		} else {
+			vk_getPipelineSkyCloud( VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO );
+		}
+	}
+}
+
 static void PrewarmPipelines( void ) {
 	PrewarmWorldBatchPipelines();
 	PrewarmFoliagePipelines();
 	PrewarmBrushEntityPipelines();
+	PrewarmSkyPipelines();
 }
 
 void vk_world_build( void ) {

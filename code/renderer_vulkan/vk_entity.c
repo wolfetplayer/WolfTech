@@ -146,6 +146,8 @@ static void destroy_mapped_buffer( VkBuffer buffer, VkDeviceMemory memory, void 
 }
 
 static void FreeModelAnimData( model_t *mod ); // defined below, alongside vk_entity_register_model
+static qhandle_t ResolveShaderDirect( qhandle_t customShader, qhandle_t customSkin, const char *surfaceName, qhandle_t bakedShader ); // defined below, alongside ResolveShader
+static qhandle_t ResolveShader( qhandle_t customShader, qhandle_t customSkin, const char *surfaceName, int numShaders, const void *shadersPtr ); // defined below, alongside vk_entity_draw_all
 
 void vk_entity_init( void ) {
 	create_mapped_buffer( (VkDeviceSize)ENTITY_MAX_INDEXES * VK_FRAMES_IN_FLIGHT * sizeof( uint32_t ), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
@@ -758,6 +760,39 @@ static void BuildMDMSurfaceSkinBuffer( const mdmSurface_t *surf, entitySurfAnimB
 	free( staging ); free( bindPositions ); free( normals ); free( uvs ); free( tangents );
 }
 
+static void PrewarmEntityShaderPipelines( const shader_t *shaderPtr, qboolean isSkin ) {
+	VkCullModeFlags cull;
+	int combineMode, s;
+
+	if ( !shaderPtr || shaderPtr->numStages < 1 ) {
+		return;
+	}
+	cull = vk_cullModeForShader( shaderPtr->cullType );
+
+	if ( vk_canCollapseMultiTex( shaderPtr, &combineMode ) ) {
+		VkBool32 lightingDiffuse = shaderPtr->stages[0].rgbGen == CGEN_LIGHTING_DIFFUSE;
+		if ( isSkin ) {
+			vk_getPipelineEntitySkinMultiTex( combineMode, cull, shaderPtr->stages[0].alphaTestFunc, lightingDiffuse );
+		} else {
+			vk_getPipelineEntityLerpMultiTex( combineMode, cull, shaderPtr->stages[0].alphaTestFunc, lightingDiffuse );
+		}
+		return;
+	}
+
+	for ( s = 0; s < shaderPtr->numStages; s++ ) {
+		const shaderStage_t *stage = &shaderPtr->stages[s];
+		VkBool32 lightingDiffuse = stage->rgbGen == CGEN_LIGHTING_DIFFUSE;
+
+		if ( isSkin ) {
+			vk_getPipelineEntitySkin( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
+				stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse );
+		} else {
+			vk_getPipelineEntityLerp( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
+				stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse );
+		}
+	}
+}
+
 void vk_entity_register_model( model_t *mod ) {
 	entityModelAnimData_t *animData;
 	int numSurfaces, s;
@@ -784,25 +819,33 @@ void vk_entity_register_model( model_t *mod ) {
 	if ( mod->type == MOD_MD3 ) {
 		const md3Surface_t *surf = (const md3Surface_t *)( (const byte *)mod->md3 + mod->md3->ofsSurfaces );
 		for ( s = 0; s < numSurfaces; s++ ) {
+			qhandle_t shaderHandle = ResolveShader( 0, 0, surf->name, surf->numShaders, (const byte *)surf + surf->ofsShaders );
 			BuildMD3SurfaceAnimBuffer( surf, &animData->surfaces[s] );
+			PrewarmEntityShaderPipelines( R_GetShaderByHandle( shaderHandle ), qfalse );
 			surf = (const md3Surface_t *)( (const byte *)surf + surf->ofsEnd );
 		}
 	} else if ( mod->type == MOD_MDC ) {
 		const mdcSurface_t *surf = (const mdcSurface_t *)( (const byte *)mod->mdc + mod->mdc->ofsSurfaces );
 		for ( s = 0; s < numSurfaces; s++ ) {
+			qhandle_t shaderHandle = ResolveShader( 0, 0, surf->name, surf->numShaders, (const byte *)surf + surf->ofsShaders );
 			BuildMDCSurfaceAnimBuffer( surf, mod->mdc->numFrames, &animData->surfaces[s] );
+			PrewarmEntityShaderPipelines( R_GetShaderByHandle( shaderHandle ), qfalse );
 			surf = (const mdcSurface_t *)( (const byte *)surf + surf->ofsEnd );
 		}
 	} else if ( mod->type == MOD_MDS ) {
 		const mdsSurface_t *surf = (const mdsSurface_t *)( (const byte *)mod->mds + mod->mds->ofsSurfaces );
 		for ( s = 0; s < numSurfaces; s++ ) {
+			qhandle_t shaderHandle = ResolveShaderDirect( 0, 0, surf->name, surf->shaderIndex );
 			BuildMDSSurfaceSkinBuffer( surf, &animData->surfaces[s] );
+			PrewarmEntityShaderPipelines( R_GetShaderByHandle( shaderHandle ), qtrue );
 			surf = (const mdsSurface_t *)( (const byte *)surf + surf->ofsEnd );
 		}
 	} else {
 		const mdmSurface_t *surf = (const mdmSurface_t *)( (const byte *)mod->mdm + mod->mdm->ofsSurfaces );
 		for ( s = 0; s < numSurfaces; s++ ) {
+			qhandle_t shaderHandle = ResolveShaderDirect( 0, 0, surf->name, surf->shaderIndex );
 			BuildMDMSurfaceSkinBuffer( surf, &animData->surfaces[s] );
+			PrewarmEntityShaderPipelines( R_GetShaderByHandle( shaderHandle ), qtrue );
 			surf = (const mdmSurface_t *)( (const byte *)surf + surf->ofsEnd );
 		}
 	}
