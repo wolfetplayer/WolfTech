@@ -73,6 +73,22 @@ typedef struct {
 	byte boneWeight[4];
 } vkEntitySkinnedVert_t;
 
+typedef struct {
+	float row0[4];
+	float row1[4];
+	float row2[4];
+} vkEntityInstanceVert_t;
+
+typedef struct {
+	float pos[3];
+	float uv[2];
+} vkFoliageBaseVert_t;
+
+typedef struct {
+	float origin[3];
+	byte color[4];
+} vkFoliageInstanceVert_t;
+
 void vk_createRenderPass( void );
 void vk_destroyRenderPass( void );
 
@@ -127,6 +143,12 @@ VkPipeline vk_getPipelineEntityLerpMultiTex( int combineMode, VkCullModeFlags cu
 VkPipeline vk_getPipelineEntityLerpBindless( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
 										   VkBool32 lightingDiffuse );
+
+VkPipeline vk_getPipelineEntityInstanced( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset );
+
+VkPipeline vk_getPipelineFoliageInstanced( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+											VkCullModeFlags cullMode, int32_t alphaTestFunc );
 
 // Lazily creates/caches the GPU bone-skinning pipeline for MDS/MDM entities (vk_entity.c): 2 vertex bindings -- the model's static bind-pose buffer plus this frame's dynamic color/uv. Uses vk.skin_pipeline_layout (set 1 = the bone-matrix UBO vk_entity.c owns). lightingDiffuse: see vk_getPipelineEntityLerp.
 VkPipeline vk_getPipelineEntitySkin( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,

@@ -86,6 +86,13 @@ static uint32_t s_lerpVertRegionBase;
 static uint32_t s_lerpMtVertRegionBase;
 static uint32_t s_lerpBindlessVertRegionBase;
 
+#define MAX_INSTANCED_ENTITIES 512
+static VkBuffer s_instanceBuffer;
+static VkDeviceMemory s_instanceMemory;
+static vkEntityInstanceVert_t *s_instanceMapped;
+static uint32_t s_instanceWrite;
+static uint32_t s_instanceRegionBase;
+
 // Bone-matrix UBO for the GPU bone-skinning path (MDS/MDM): one MDX_MAX_BONES-sized mat4 array per skinned entity drawn this frame (bones are shared across all of one entity's surfaces, so this is written once per entity, not per surface -- see WriteBoneMatricesMDS/MDM). s_skinDescriptorSet is the one persistent descriptor set pointing at the whole buffer; each draw rebinds it with a different dynamic offset instead of allocating a set per entity.
 #define MAX_SKINNED_ENTITY_DRAWS 256
 static VkBuffer s_boneUboBuffer;
@@ -116,6 +123,8 @@ void vk_entity_begin_frame( void ) {
 	s_idxRegionBase = vk_current_frame_slot() * (uint32_t)ENTITY_MAX_INDEXES;
 	s_boneUboWrite = 0;
 	s_boneUboRegionBase = (VkDeviceSize)vk_current_frame_slot() * MAX_SKINNED_ENTITY_DRAWS * s_boneUboStride;
+	s_instanceWrite = 0;
+	s_instanceRegionBase = vk_current_frame_slot() * (uint32_t)MAX_INSTANCED_ENTITIES;
 }
 
 extern uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties );
@@ -170,6 +179,8 @@ void vk_entity_init( void ) {
 		create_mapped_buffer( (VkDeviceSize)ENTITY_MAX_VERTS * VK_FRAMES_IN_FLIGHT * sizeof( vkEntityDynamicBindlessVert_t ), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
 			&s_lerpBindlessVertexBuffer, &s_lerpBindlessVertexMemory, (void **)&s_lerpBindlessVertexMapped );
 	}
+	create_mapped_buffer( (VkDeviceSize)MAX_INSTANCED_ENTITIES * VK_FRAMES_IN_FLIGHT * sizeof( vkEntityInstanceVert_t ), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+		&s_instanceBuffer, &s_instanceMemory, (void **)&s_instanceMapped );
 
 	{
 		VkDeviceSize rawSize = (VkDeviceSize)MDX_MAX_BONES * 16 * sizeof( float );
@@ -241,6 +252,8 @@ void vk_entity_shutdown( void ) {
 		destroy_mapped_buffer( s_lerpBindlessVertexBuffer, s_lerpBindlessVertexMemory, s_lerpBindlessVertexMapped );
 		s_lerpBindlessVertexMapped = NULL;
 	}
+	destroy_mapped_buffer( s_instanceBuffer, s_instanceMemory, s_instanceMapped );
+	s_instanceMapped = NULL;
 	qvkDestroyDescriptorPool( vk.device, s_skinDescriptorPool, NULL ); // frees s_skinDescriptorSet too
 	destroy_mapped_buffer( s_boneUboBuffer, s_boneUboMemory, s_boneUboMapped );
 	s_boneUboMapped = NULL;
@@ -1768,6 +1781,411 @@ static qboolean EntityFrustumCulled_MDS( const refEntity_t *ent, const mdsHeader
 	return MD3StyleFrameCulled( ent, newF->localOrigin, newF->radius, oldF->localOrigin, oldF->radius, frustum );
 }
 
+#define MAX_INSTANCE_SURFACES 32
+
+static qboolean MD3ModelInstanceEligible( const refEntity_t *ent, const md3Header_t *md3, shader_t *shaders[MAX_INSTANCE_SURFACES] ) {
+	const md3Surface_t *surf;
+	int s;
+
+	if ( md3->numSurfaces < 1 || md3->numSurfaces > MAX_INSTANCE_SURFACES ) {
+		return qfalse;
+	}
+	surf = (const md3Surface_t *)( (const byte *)md3 + md3->ofsSurfaces );
+	for ( s = 0; s < md3->numSurfaces; s++ ) {
+		qhandle_t shaderHandle;
+		shader_t *shaderPtr;
+		int st;
+
+		if ( !Q_stricmp( surf->name, "h_blink" ) ) {
+			shaders[s] = NULL;
+			surf = (const md3Surface_t *)( (const byte *)surf + surf->ofsEnd );
+			continue;
+		}
+		if ( surf->numVerts > SKIN_SCRATCH_VERTS ) {
+			return qfalse;
+		}
+		shaderHandle = ResolveShader( ent->customShader, ent->customSkin, surf->name, surf->numShaders, (const byte *)surf + surf->ofsShaders );
+		shaderPtr = R_GetShaderByHandle( shaderHandle );
+		if ( !shaderPtr || shaderPtr->numStages < 1 ) {
+			return qfalse;
+		}
+		for ( st = 0; st < shaderPtr->numStages; st++ ) {
+			if ( shaderPtr->stages[st].rgbGen == CGEN_LIGHTING_DIFFUSE || shaderPtr->stages[st].tcGen != TCGEN_BASE ) {
+				return qfalse;
+			}
+		}
+		shaders[s] = shaderPtr;
+		surf = (const md3Surface_t *)( (const byte *)surf + surf->ofsEnd );
+	}
+	return qtrue;
+}
+
+static qboolean MDCModelInstanceEligible( const refEntity_t *ent, const mdcHeader_t *mdc, shader_t *shaders[MAX_INSTANCE_SURFACES] ) {
+	const mdcSurface_t *surf;
+	int s;
+
+	if ( mdc->numSurfaces < 1 || mdc->numSurfaces > MAX_INSTANCE_SURFACES ) {
+		return qfalse;
+	}
+	surf = (const mdcSurface_t *)( (const byte *)mdc + mdc->ofsSurfaces );
+	for ( s = 0; s < mdc->numSurfaces; s++ ) {
+		qhandle_t shaderHandle;
+		shader_t *shaderPtr;
+		int st;
+
+		if ( !Q_stricmp( surf->name, "h_blink" ) ) {
+			shaders[s] = NULL;
+			surf = (const mdcSurface_t *)( (const byte *)surf + surf->ofsEnd );
+			continue;
+		}
+		if ( surf->numVerts > SKIN_SCRATCH_VERTS ) {
+			return qfalse;
+		}
+		shaderHandle = ResolveShader( ent->customShader, ent->customSkin, surf->name, surf->numShaders, (const byte *)surf + surf->ofsShaders );
+		shaderPtr = R_GetShaderByHandle( shaderHandle );
+		if ( !shaderPtr || shaderPtr->numStages < 1 ) {
+			return qfalse;
+		}
+		for ( st = 0; st < shaderPtr->numStages; st++ ) {
+			if ( shaderPtr->stages[st].rgbGen == CGEN_LIGHTING_DIFFUSE || shaderPtr->stages[st].tcGen != TCGEN_BASE ) {
+				return qfalse;
+			}
+		}
+		shaders[s] = shaderPtr;
+		surf = (const mdcSurface_t *)( (const byte *)surf + surf->ofsEnd );
+	}
+	return qtrue;
+}
+
+static qboolean EntityInstanceMatches( const refEntity_t *a, const refEntity_t *b ) {
+	if ( a->hModel != b->hModel || a->frame != b->frame || a->oldframe != b->oldframe ) {
+		return qfalse;
+	}
+	if ( a->customShader != b->customShader || a->customSkin != b->customSkin ) {
+		return qfalse;
+	}
+	if ( ( a->renderfx & ( RF_DEPTHHACK | RF_BLINK ) ) != 0 || ( b->renderfx & ( RF_DEPTHHACK | RF_BLINK ) ) != 0 ) {
+		return qfalse;
+	}
+	if ( memcmp( a->shaderRGBA, b->shaderRGBA, sizeof( a->shaderRGBA ) ) != 0 ) {
+		return qfalse;
+	}
+	if ( a->shaderTexCoord[0] != b->shaderTexCoord[0] || a->shaderTexCoord[1] != b->shaderTexCoord[1] ) {
+		return qfalse;
+	}
+	return qtrue;
+}
+
+static void BuildInstancedPushConstants( const float cameraMvp[16], const float fogPush[12], float out[32] ) {
+	memset( out, 0, 32 * sizeof( float ) );
+	memcpy( out, cameraMvp, 16 * sizeof( float ) );
+	out[16] = fogPush[0]; out[17] = fogPush[1]; out[18] = fogPush[2];
+	out[20] = fogPush[4]; out[21] = fogPush[5]; out[22] = fogPush[6];
+	out[24] = fogPush[8]; out[25] = fogPush[9]; out[26] = fogPush[10]; out[27] = fogPush[11];
+}
+
+#define INSTANCE_MIN_GROUP_SIZE 2
+
+static uint32_t WriteInstanceTransforms( const refEntity_t *entities, const int *groupMembers, int numMembers ) {
+	uint32_t base = s_instanceWrite;
+	int i;
+
+	for ( i = 0; i < numMembers; i++ ) {
+		const refEntity_t *member = &entities[groupMembers[i]];
+		vkEntityInstanceVert_t *dst = &s_instanceMapped[s_instanceRegionBase + s_instanceWrite++];
+		dst->row0[0] = member->axis[0][0]; dst->row0[1] = member->axis[1][0]; dst->row0[2] = member->axis[2][0]; dst->row0[3] = member->origin[0];
+		dst->row1[0] = member->axis[0][1]; dst->row1[1] = member->axis[1][1]; dst->row1[2] = member->axis[2][1]; dst->row1[3] = member->origin[1];
+		dst->row2[0] = member->axis[0][2]; dst->row2[1] = member->axis[1][2]; dst->row2[2] = member->axis[2][2]; dst->row2[3] = member->origin[2];
+	}
+	return base;
+}
+
+static void DrawInstancedMD3Group( const refEntity_t *ent, const md3Header_t *md3, entityModelAnimData_t *animData,
+									 shader_t *const shaders[MAX_INSTANCE_SURFACES],
+									 const refEntity_t *entities, const int *groupMembers, int numMembers ) {
+	const md3Surface_t *surf = (const md3Surface_t *)( (const byte *)md3 + md3->ofsSurfaces );
+	VkDeviceSize instOffset;
+	uint32_t instBase;
+	int s;
+
+	instBase = WriteInstanceTransforms( entities, groupMembers, numMembers );
+	instOffset = (VkDeviceSize)( s_instanceRegionBase + instBase ) * sizeof( vkEntityInstanceVert_t );
+
+	for ( s = 0; s < md3->numSurfaces; s++ ) {
+		shader_t *shaderPtr = shaders[s];
+		const entitySurfAnimBuffer_t *animBuf;
+		uint32_t idxBase, vertBase;
+		VkDeviceSize frameOffset;
+		int st;
+
+		if ( !shaderPtr || s >= animData->numSurfaces ) {
+			goto nextMD3InstSurf;
+		}
+		animBuf = &animData->surfaces[s];
+		if ( !ReserveLerpSurface( surf->numVerts, shaderPtr->numStages, surf->numTriangles, s_lerpVertWrite, s_idxWrite ) ) {
+			goto nextMD3InstSurf;
+		}
+
+		LerpSurfaceVerts( ent, surf, ent->frame, ent->frame, 0.0f, s_baseScratch );
+		vertBase = s_lerpVertWrite;
+		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, surf->numVerts, s_baseScratch,
+			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite] );
+		idxBase = s_idxWrite;
+		WriteIndices( surf->numTriangles, (const byte *)surf + surf->ofsTriangles, s_idxRegionBase + idxBase );
+		frameOffset = (VkDeviceSize)ent->frame * animBuf->numVertsPerFrame * sizeof( vkEntityFrameVert_t );
+
+		for ( st = 0; st < shaderPtr->numStages; st++ ) {
+			const shaderStage_t *stage = &shaderPtr->stages[st];
+			image_t *stageImage = R_GetStageImage( stage );
+			VkBuffer buffers[3];
+			VkDeviceSize offsets[3];
+			VkPipeline pipeline;
+
+			if ( !stageImage || stageImage->vk_descriptor == VK_NULL_HANDLE ) {
+				continue;
+			}
+
+			buffers[0] = animBuf->buffer;
+			buffers[1] = s_lerpVertexBuffer;
+			buffers[2] = s_instanceBuffer;
+			offsets[0] = frameOffset;
+			offsets[1] = (VkDeviceSize)( s_lerpVertRegionBase + vertBase + (uint32_t)st * (uint32_t)surf->numVerts ) * sizeof( vkEntityDynamicVert_t );
+			offsets[2] = instOffset;
+
+			pipeline = vk_getPipelineEntityInstanced( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset );
+			vk_bind_pipeline_cached( pipeline );
+			qvkCmdBindVertexBuffers( vk.command_buffer, 0, 3, buffers, offsets );
+			qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
+			vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageImage->vk_descriptor, 0, NULL );
+			qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)surf->numTriangles * 3, (uint32_t)numMembers, 0, 0, 0 );
+		}
+
+		s_lerpVertWrite += (uint32_t)surf->numVerts * (uint32_t)shaderPtr->numStages;
+		s_idxWrite += (uint32_t)surf->numTriangles * 3;
+
+	nextMD3InstSurf:
+		surf = (const md3Surface_t *)( (const byte *)surf + surf->ofsEnd );
+	}
+}
+
+static void DrawInstancedMDCGroup( const refEntity_t *ent, const mdcHeader_t *mdc, entityModelAnimData_t *animData,
+									 shader_t *const shaders[MAX_INSTANCE_SURFACES],
+									 const refEntity_t *entities, const int *groupMembers, int numMembers ) {
+	const mdcSurface_t *surf = (const mdcSurface_t *)( (const byte *)mdc + mdc->ofsSurfaces );
+	VkDeviceSize instOffset;
+	uint32_t instBase;
+	int s;
+
+	instBase = WriteInstanceTransforms( entities, groupMembers, numMembers );
+	instOffset = (VkDeviceSize)( s_instanceRegionBase + instBase ) * sizeof( vkEntityInstanceVert_t );
+
+	for ( s = 0; s < mdc->numSurfaces; s++ ) {
+		shader_t *shaderPtr = shaders[s];
+		const entitySurfAnimBuffer_t *animBuf;
+		uint32_t idxBase, vertBase;
+		VkDeviceSize frameOffset;
+		int st;
+
+		if ( !shaderPtr || s >= animData->numSurfaces ) {
+			goto nextMDCInstSurf;
+		}
+		animBuf = &animData->surfaces[s];
+		if ( !ReserveLerpSurface( surf->numVerts, shaderPtr->numStages, surf->numTriangles, s_lerpVertWrite, s_idxWrite ) ) {
+			goto nextMDCInstSurf;
+		}
+
+		LerpMDCSurfaceVerts( ent, surf, ent->frame, ent->frame, 0.0f, s_baseScratch );
+		vertBase = s_lerpVertWrite;
+		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, surf->numVerts, s_baseScratch,
+			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite] );
+		idxBase = s_idxWrite;
+		WriteIndices( surf->numTriangles, (const byte *)surf + surf->ofsTriangles, s_idxRegionBase + idxBase );
+		frameOffset = (VkDeviceSize)ent->frame * animBuf->numVertsPerFrame * sizeof( vkEntityFrameVert_t );
+
+		for ( st = 0; st < shaderPtr->numStages; st++ ) {
+			const shaderStage_t *stage = &shaderPtr->stages[st];
+			image_t *stageImage = R_GetStageImage( stage );
+			VkBuffer buffers[3];
+			VkDeviceSize offsets[3];
+			VkPipeline pipeline;
+
+			if ( !stageImage || stageImage->vk_descriptor == VK_NULL_HANDLE ) {
+				continue;
+			}
+
+			buffers[0] = animBuf->buffer;
+			buffers[1] = s_lerpVertexBuffer;
+			buffers[2] = s_instanceBuffer;
+			offsets[0] = frameOffset;
+			offsets[1] = (VkDeviceSize)( s_lerpVertRegionBase + vertBase + (uint32_t)st * (uint32_t)surf->numVerts ) * sizeof( vkEntityDynamicVert_t );
+			offsets[2] = instOffset;
+
+			pipeline = vk_getPipelineEntityInstanced( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset );
+			vk_bind_pipeline_cached( pipeline );
+			qvkCmdBindVertexBuffers( vk.command_buffer, 0, 3, buffers, offsets );
+			qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
+			vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageImage->vk_descriptor, 0, NULL );
+			qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)surf->numTriangles * 3, (uint32_t)numMembers, 0, 0, 0 );
+		}
+
+		s_lerpVertWrite += (uint32_t)surf->numVerts * (uint32_t)shaderPtr->numStages;
+		s_idxWrite += (uint32_t)surf->numTriangles * 3;
+
+	nextMDCInstSurf:
+		surf = (const mdcSurface_t *)( (const byte *)surf + surf->ofsEnd );
+	}
+}
+
+static void DrawInstancedMD3Groups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled ) {
+	float push_data[32];
+	int groupMembers[MAX_INSTANCED_ENTITIES];
+	shader_t *shaders[MAX_INSTANCE_SURFACES];
+	qboolean pushedConstants = qfalse;
+	int e;
+
+	for ( e = 0; e < numEntities; e++ ) {
+		const refEntity_t *ent = &entities[e];
+		const model_t *model;
+		entityModelAnimData_t *animData;
+		int numMembers, i;
+
+		if ( handled[e] ) {
+			continue;
+		}
+		model = R_GetModelByHandle( ent->hModel );
+		if ( !model || model->type != MOD_MD3 || !model->md3 ) {
+			continue;
+		}
+		if ( ent->frame != ent->oldframe || ent->frame < 0 || ent->frame >= model->md3->numFrames ) {
+			continue;
+		}
+		if ( ( ent->renderfx & ( RF_DEPTHHACK | RF_BLINK ) ) != 0 ) {
+			continue;
+		}
+		if ( vk_shadows_entity_casts( ent ) ) {
+			continue;
+		}
+		if ( !MD3ModelInstanceEligible( ent, model->md3, shaders ) ) {
+			continue;
+		}
+		animData = (entityModelAnimData_t *)model->vkAnimData;
+		if ( !animData ) {
+			continue;
+		}
+
+		groupMembers[0] = e;
+		numMembers = 1;
+
+		for ( i = e + 1; i < numEntities && numMembers < MAX_INSTANCED_ENTITIES; i++ ) {
+			if ( handled[i] ) {
+				continue;
+			}
+			if ( !EntityInstanceMatches( ent, &entities[i] ) ) {
+				continue;
+			}
+			if ( vk_shadows_entity_casts( &entities[i] ) ) {
+				continue;
+			}
+			groupMembers[numMembers++] = i;
+		}
+
+		if ( numMembers < INSTANCE_MIN_GROUP_SIZE ) {
+			continue;
+		}
+		if ( s_instanceWrite + (uint32_t)numMembers > (uint32_t)MAX_INSTANCED_ENTITIES ) {
+			continue;
+		}
+
+		if ( !pushedConstants ) {
+			BuildInstancedPushConstants( mvp, fogPush, push_data );
+			qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), push_data );
+			pushedConstants = qtrue;
+		}
+
+		DrawInstancedMD3Group( ent, model->md3, animData, shaders, entities, groupMembers, numMembers );
+
+		for ( i = 0; i < numMembers; i++ ) {
+			handled[groupMembers[i]] = qtrue;
+		}
+	}
+}
+
+static void DrawInstancedMDCGroups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled ) {
+	float push_data[32];
+	int groupMembers[MAX_INSTANCED_ENTITIES];
+	shader_t *shaders[MAX_INSTANCE_SURFACES];
+	qboolean pushedConstants = qfalse;
+	int e;
+
+	for ( e = 0; e < numEntities; e++ ) {
+		const refEntity_t *ent = &entities[e];
+		const model_t *model;
+		entityModelAnimData_t *animData;
+		int numMembers, i;
+
+		if ( handled[e] ) {
+			continue;
+		}
+		model = R_GetModelByHandle( ent->hModel );
+		if ( !model || model->type != MOD_MDC || !model->mdc ) {
+			continue;
+		}
+		if ( ent->frame != ent->oldframe || ent->frame < 0 || ent->frame >= model->mdc->numFrames ) {
+			continue;
+		}
+		if ( ( ent->renderfx & ( RF_DEPTHHACK | RF_BLINK ) ) != 0 ) {
+			continue;
+		}
+		if ( vk_shadows_entity_casts( ent ) ) {
+			continue;
+		}
+		if ( !MDCModelInstanceEligible( ent, model->mdc, shaders ) ) {
+			continue;
+		}
+		animData = (entityModelAnimData_t *)model->vkAnimData;
+		if ( !animData ) {
+			continue;
+		}
+
+		groupMembers[0] = e;
+		numMembers = 1;
+
+		for ( i = e + 1; i < numEntities && numMembers < MAX_INSTANCED_ENTITIES; i++ ) {
+			if ( handled[i] ) {
+				continue;
+			}
+			if ( !EntityInstanceMatches( ent, &entities[i] ) ) {
+				continue;
+			}
+			if ( vk_shadows_entity_casts( &entities[i] ) ) {
+				continue;
+			}
+			groupMembers[numMembers++] = i;
+		}
+
+		if ( numMembers < INSTANCE_MIN_GROUP_SIZE ) {
+			continue;
+		}
+		if ( s_instanceWrite + (uint32_t)numMembers > (uint32_t)MAX_INSTANCED_ENTITIES ) {
+			continue;
+		}
+
+		if ( !pushedConstants ) {
+			BuildInstancedPushConstants( mvp, fogPush, push_data );
+			qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), push_data );
+			pushedConstants = qtrue;
+		}
+
+		DrawInstancedMDCGroup( ent, model->mdc, animData, shaders, entities, groupMembers, numMembers );
+
+		for ( i = 0; i < numMembers; i++ ) {
+			handled[groupMembers[i]] = qtrue;
+		}
+	}
+}
+
 static cvar_t *r_vk_debugWeapon;
 static int s_weaponDbgFrame = 0;
 
@@ -1775,6 +2193,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 						  const cullPlane_t frustum[NUM_FRUSTUM_PLANES] ) {
 	int e, s;
 	qboolean dbgFrame;
+	qboolean handled[MAX_REFENTITIES];
 	// Shared across every entity's immediate lerp/skin draws below, and the final reset at the bottom of this function, so the view-weapon depth hack never goes stale between entities.
 	qboolean curDepthHack = qfalse;
 
@@ -1784,6 +2203,10 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 	s_weaponDbgFrame++;
 	dbgFrame = r_vk_debugWeapon->integer && ( s_weaponDbgFrame % 10 ) == 0;
 
+	memset( handled, 0, sizeof( handled ) );
+	DrawInstancedMD3Groups( entities, numEntities, mvp, fogPush, handled );
+	DrawInstancedMDCGroups( entities, numEntities, mvp, fogPush, handled );
+
 	for ( e = 0; e < numEntities; e++ ) {
 		const refEntity_t *ent = &entities[e];
 		model_t *model = R_GetModelByHandle( ent->hModel );
@@ -1791,6 +2214,9 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 		qboolean dbgWeapon = dbgFrame; // logs every entity, not just RF_DEPTHHACK ones -- held items like mines don't all set it
 		qboolean castsShadow;
 
+		if ( handled[e] ) {
+			continue;
+		}
 		if ( !model ) {
 			continue;
 		}

@@ -205,6 +205,7 @@ struct Vk_Instance {
 
 	qboolean staticWorldSupported;
 	VkPipelineLayout static_lightmap_pipeline_layout;
+	VkPipelineLayout foliage_instanced_pipeline_layout;
 
 	qboolean bindless;
 	VkDescriptorSetLayout bindless_set_layout;

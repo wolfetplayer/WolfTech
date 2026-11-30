@@ -135,6 +135,8 @@ typedef struct {
 	int firstVert, numVerts;        // base mesh, into tr_world.drawVerts
 	int firstIndex, numIndexes;     // local indices (0..numVerts-1), into tr_world.drawIndexes
 	int firstInstance, numInstances; // into s_foliageInstances
+	qboolean gpuEligible;
+	uint32_t gpuFirstVert, gpuFirstIndex;
 } foliageSurf_t;
 
 typedef struct {
@@ -153,6 +155,13 @@ static uint32_t s_dynFoliageCapacity;
 static uint32_t s_dynFoliageWriteOffset;
 static uint32_t s_dynFoliageRegionBase;
 static qboolean s_dynFoliageOverflowWarned;
+
+static VkBuffer s_foliageVertexBuffer;
+static VkDeviceMemory s_foliageVertexMemory;
+static VkBuffer s_foliageIndexBuffer;
+static VkDeviceMemory s_foliageIndexMemory;
+static VkBuffer s_foliageInstanceBuffer;
+static VkDeviceMemory s_foliageInstanceMemory;
 
 static cvar_t *r_drawfoliage;
 static cvar_t *r_foliageCullDistance;
@@ -249,6 +258,13 @@ void vk_world_clear( void ) {
 	if ( s_foliageSurfs ) { free( s_foliageSurfs ); s_foliageSurfs = NULL; }
 	if ( s_foliageInstances ) { free( s_foliageInstances ); s_foliageInstances = NULL; }
 	s_numFoliageSurfs = 0;
+
+	if ( s_foliageVertexBuffer ) { qvkDestroyBuffer( vk.device, s_foliageVertexBuffer, NULL ); s_foliageVertexBuffer = VK_NULL_HANDLE; }
+	if ( s_foliageVertexMemory ) { qvkFreeMemory( vk.device, s_foliageVertexMemory, NULL ); s_foliageVertexMemory = VK_NULL_HANDLE; }
+	if ( s_foliageIndexBuffer ) { qvkDestroyBuffer( vk.device, s_foliageIndexBuffer, NULL ); s_foliageIndexBuffer = VK_NULL_HANDLE; }
+	if ( s_foliageIndexMemory ) { qvkFreeMemory( vk.device, s_foliageIndexMemory, NULL ); s_foliageIndexMemory = VK_NULL_HANDLE; }
+	if ( s_foliageInstanceBuffer ) { qvkDestroyBuffer( vk.device, s_foliageInstanceBuffer, NULL ); s_foliageInstanceBuffer = VK_NULL_HANDLE; }
+	if ( s_foliageInstanceMemory ) { qvkFreeMemory( vk.device, s_foliageInstanceMemory, NULL ); s_foliageInstanceMemory = VK_NULL_HANDLE; }
 
 	destroy_dynamic_vertex_buffer( s_dynBrushExtraBuffer, s_dynBrushExtraMemory, s_dynBrushExtraMapped );
 	s_dynBrushExtraBuffer = VK_NULL_HANDLE; s_dynBrushExtraMemory = VK_NULL_HANDLE; s_dynBrushExtraMapped = NULL;
@@ -421,6 +437,42 @@ static qboolean ShaderHasExplicitLightmapStage( const shader_t *shader ) {
 	return qfalse;
 }
 
+static void ComputeFoliageStageColor( const shaderStage_t *stage, float colorMul[4], float colorAdd[4] ) {
+	static const byte zero[4] = { 0, 0, 0, 0 };
+	static const byte full[4] = { 255, 255, 255, 255 };
+	byte add[4], probe[4];
+	int c;
+
+	R_CalcStageColorAlpha( stage, NULL, zero, add );
+	R_CalcStageColorAlpha( stage, NULL, full, probe );
+
+	for ( c = 0; c < 4; c++ ) {
+		colorAdd[c] = add[c] * ( 1.0f / 255.0f );
+		colorMul[c] = probe[c] * ( 1.0f / 255.0f ) - colorAdd[c];
+	}
+}
+
+static qboolean FoliageShaderGpuEligible( const shader_t *shader ) {
+	int s;
+
+	if ( !vk.staticWorldSupported || shader->numDeforms != 0 ) {
+		return qfalse;
+	}
+	for ( s = 0; s < shader->numStages; s++ ) {
+		if ( shader->stages[s].numTexMods != 0 || shader->stages[s].tcGen != TCGEN_BASE ) {
+			return qfalse;
+		}
+	}
+	if ( shader->distanceCull[1] > 0.0f ) {
+		float colorMul[4], colorAdd[4];
+		ComputeFoliageStageColor( &shader->stages[0], colorMul, colorAdd );
+		if ( colorMul[3] == 0.0f ) {
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
 static void BuildFoliageCache( void ) {
 	int firstWorldSurf = ( tr_world.numSubmodels > 0 ) ? tr_world.submodels[0].firstSurface : 0;
 	int numWorldSurfs = ( tr_world.numSubmodels > 0 ) ? tr_world.submodels[0].numSurfaces : tr_world.numSurfaces;
@@ -525,6 +577,55 @@ static void BuildFoliageCache( void ) {
 	s_foliageSurfs = surfs;
 	s_numFoliageSurfs = outSurf;
 	s_foliageInstances = instances;
+
+	{
+		uint32_t gpuTotalVerts = 0, gpuTotalIndexes = 0;
+		int i;
+
+		for ( i = 0; i < outSurf; i++ ) {
+			shader_t *shader = R_GetShaderByHandle( surfs[i].shader );
+
+			surfs[i].gpuEligible = shader ? FoliageShaderGpuEligible( shader ) : qfalse;
+			if ( surfs[i].gpuEligible ) {
+				surfs[i].gpuFirstVert = gpuTotalVerts;
+				surfs[i].gpuFirstIndex = gpuTotalIndexes;
+				gpuTotalVerts += (uint32_t)surfs[i].numVerts;
+				gpuTotalIndexes += (uint32_t)surfs[i].numIndexes;
+			}
+		}
+
+		if ( gpuTotalVerts > 0 && gpuTotalIndexes > 0 ) {
+			vkFoliageBaseVert_t *gpuVerts = malloc( (size_t)gpuTotalVerts * sizeof( vkFoliageBaseVert_t ) );
+			uint32_t *gpuIndexes = malloc( (size_t)gpuTotalIndexes * sizeof( uint32_t ) );
+
+			for ( i = 0; i < outSurf; i++ ) {
+				int v, k;
+
+				if ( !surfs[i].gpuEligible ) {
+					continue;
+				}
+				for ( v = 0; v < surfs[i].numVerts; v++ ) {
+					const drawVert_t *src = &tr_world.drawVerts[surfs[i].firstVert + v];
+					vkFoliageBaseVert_t *dst = &gpuVerts[surfs[i].gpuFirstVert + v];
+					VectorCopy( src->xyz, dst->pos );
+					dst->uv[0] = src->st[0]; dst->uv[1] = src->st[1];
+				}
+				for ( k = 0; k < surfs[i].numIndexes; k++ ) {
+					gpuIndexes[surfs[i].gpuFirstIndex + k] = (uint32_t)tr_world.drawIndexes[surfs[i].firstIndex + k];
+				}
+			}
+
+			vk_create_device_local_buffer( gpuVerts, (VkDeviceSize)gpuTotalVerts * sizeof( vkFoliageBaseVert_t ),
+				VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &s_foliageVertexBuffer, &s_foliageVertexMemory );
+			vk_create_device_local_buffer( gpuIndexes, (VkDeviceSize)gpuTotalIndexes * sizeof( uint32_t ),
+				VK_BUFFER_USAGE_INDEX_BUFFER_BIT, &s_foliageIndexBuffer, &s_foliageIndexMemory );
+			vk_create_device_local_buffer( instances, (VkDeviceSize)outInst * sizeof( foliageInstance_t ),
+				VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &s_foliageInstanceBuffer, &s_foliageInstanceMemory );
+
+			free( gpuVerts );
+			free( gpuIndexes );
+		}
+	}
 
 	// Worst case for one frame: every instance visible/unculled, through every stage of its shader.
 	// No extra headroom for a same-frame portal/mirror recursion's second pass (like s_dynDlightCapacity,
@@ -1888,6 +1989,57 @@ void vk_world_draw_transparent( const float mvp[16], const float fogPush[12] ) {
 	}
 }
 
+static void DrawFoliageInstanced( const foliageSurf_t *fsurf, const shader_t *shader, const float mvp[16], const float fogPush[12],
+									const vec3_t camPos, const vec3_t viewAxis0, float fovScale, float cullScale ) {
+	VkDeviceSize vertOffset = (VkDeviceSize)fsurf->gpuFirstVert * sizeof( vkFoliageBaseVert_t );
+	VkDeviceSize instOffset = 0;
+	int s;
+
+	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_foliageVertexBuffer, &vertOffset );
+	qvkCmdBindVertexBuffers( vk.command_buffer, 1, 1, &s_foliageInstanceBuffer, &instOffset );
+	qvkCmdBindIndexBuffer( vk.command_buffer, s_foliageIndexBuffer, (VkDeviceSize)fsurf->gpuFirstIndex * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
+
+	for ( s = 0; s < shader->numStages; s++ ) {
+		const shaderStage_t *stage = &shader->stages[s];
+		VkDescriptorSet stageDescriptor;
+		VkPipeline pipeline;
+		float push_data[40];
+		float colorMul[4], colorAdd[4];
+
+		if ( stage->isLightmap ) {
+			stageDescriptor = s_lightmapTextures[s_whiteLightmapIdx].descriptor;
+		} else {
+			image_t *stageImage = R_GetStageImage( stage );
+			if ( !stageImage || stageImage->vk_descriptor == VK_NULL_HANDLE ) {
+				continue;
+			}
+			stageDescriptor = stageImage->vk_descriptor;
+		}
+
+		ComputeFoliageStageColor( stage, colorMul, colorAdd );
+
+		memset( push_data, 0, sizeof( push_data ) );
+		memcpy( push_data, mvp, 16 * sizeof( float ) );
+		push_data[16] = camPos[0]; push_data[17] = camPos[1]; push_data[18] = camPos[2]; push_data[19] = fovScale;
+		push_data[20] = fogPush[4]; push_data[21] = fogPush[5]; push_data[22] = fogPush[6];
+		push_data[23] = ( shader->distanceCull[1] > 0.0f ) ? shader->distanceCull[0] * cullScale : 0.0f;
+		push_data[24] = fogPush[8]; push_data[25] = fogPush[9]; push_data[26] = fogPush[10]; push_data[27] = fogPush[11];
+		push_data[28] = viewAxis0[0]; push_data[29] = viewAxis0[1]; push_data[30] = viewAxis0[2];
+		push_data[31] = ( shader->distanceCull[1] > 0.0f ) ? shader->distanceCull[1] * cullScale : 0.0f;
+		push_data[32] = colorMul[0]; push_data[33] = colorMul[1]; push_data[34] = colorMul[2]; push_data[35] = colorMul[3];
+		push_data[36] = colorAdd[0]; push_data[37] = colorAdd[1]; push_data[38] = colorAdd[2]; push_data[39] = colorAdd[3];
+
+		qvkCmdPushConstants( vk.command_buffer, vk.foliage_instanced_pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+			0, sizeof( push_data ), push_data );
+
+		pipeline = vk_getPipelineFoliageInstanced( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+			vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc );
+		vk_bind_pipeline_cached( pipeline );
+		vk_bind_descriptor_set_cached( vk.foliage_instanced_pipeline_layout, 0, stageDescriptor, 0, NULL );
+		qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)fsurf->numIndexes, (uint32_t)fsurf->numInstances, 0, 0, (uint32_t)fsurf->firstInstance );
+	}
+}
+
 void vk_world_draw_foliage( const refdef_t *fd, const float mvp[16], const float fogPush[12] ) {
 	cullPlane_t frustum[NUM_FRUSTUM_PLANES];
 	qboolean haveFrustum = qfalse;
@@ -1905,9 +2057,6 @@ void vk_world_draw_foliage( const refdef_t *fd, const float mvp[16], const float
 		cullScale = 0.01f; // keep a sliver of range so foliage still fades out near the player instead of collapsing to a point
 	}
 
-	PushWorldTransform( mvp, fogPush );
-	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_dynFoliageBuffer, &vb_offset );
-
 	for ( i = 0; i < s_numFoliageSurfs; i++ ) {
 		const foliageSurf_t *fsurf = &s_foliageSurfs[i];
 		shader_t *shader = R_GetShaderByHandle( fsurf->shader );
@@ -1916,6 +2065,14 @@ void vk_world_draw_foliage( const refdef_t *fd, const float mvp[16], const float
 		if ( !shader ) {
 			continue;
 		}
+
+		if ( fsurf->gpuEligible ) {
+			DrawFoliageInstanced( fsurf, shader, mvp, fogPush, fd->vieworg, fd->viewaxis[0], fovScale, cullScale );
+			continue;
+		}
+
+		PushWorldTransform( mvp, fogPush );
+		qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_dynFoliageBuffer, &vb_offset );
 
 		for ( s = 0; s < shader->numStages; s++ ) {
 			const shaderStage_t *stage = &shader->stages[s];

@@ -492,8 +492,13 @@ void vk_createPipelineLayout( void ) {
 		desc.pushConstantRangeCount = 1;
 		desc.pPushConstantRanges = &push_range;
 		VK_CHECK( qvkCreatePipelineLayout( vk.device, &desc, NULL, &vk.static_lightmap_pipeline_layout ) );
+
+		push_range.size = 160;
+		desc.pSetLayouts = &vk.set_layout;
+		VK_CHECK( qvkCreatePipelineLayout( vk.device, &desc, NULL, &vk.foliage_instanced_pipeline_layout ) );
 	} else {
 		vk.static_lightmap_pipeline_layout = VK_NULL_HANDLE;
+		vk.foliage_instanced_pipeline_layout = VK_NULL_HANDLE;
 	}
 
 	{
@@ -520,6 +525,9 @@ void vk_destroyPipelineLayout( void ) {
 	qvkDestroyDescriptorPool( vk.device, s_multiTexDescriptorPool, NULL );
 	if ( vk.static_lightmap_pipeline_layout != VK_NULL_HANDLE ) {
 		qvkDestroyPipelineLayout( vk.device, vk.static_lightmap_pipeline_layout, NULL );
+	}
+	if ( vk.foliage_instanced_pipeline_layout != VK_NULL_HANDLE ) {
+		qvkDestroyPipelineLayout( vk.device, vk.foliage_instanced_pipeline_layout, NULL );
 	}
 	qvkDestroyPipelineLayout( vk.device, vk.skin_lightmap_pipeline_layout, NULL );
 	qvkDestroyPipelineLayout( vk.device, vk.skin_pipeline_layout, NULL );
@@ -1145,6 +1153,10 @@ static void vk_resetEntityLerpBindlessPipelineCache( void );
 static void vk_destroyEntityLerpBindlessPipelineCache( void );
 static void vk_resetEntitySkinBindlessPipelineCache( void );
 static void vk_destroyEntitySkinBindlessPipelineCache( void );
+static void vk_resetEntityInstancedPipelineCache( void );
+static void vk_destroyEntityInstancedPipelineCache( void );
+static void vk_resetFoliageInstancedPipelineCache( void );
+static void vk_destroyFoliageInstancedPipelineCache( void );
 
 // world_lightmap.vert/.frag's spec constants: clip_plane is constant_id 0 (not single_texture's 2), alpha_test_func is constant_id 1.
 typedef struct {
@@ -1308,6 +1320,8 @@ void vk_create3DPipelines( void ) {
 	vk_resetEntitySkinMTPipelineCache();
 	vk_resetEntityLerpBindlessPipelineCache();
 	vk_resetEntitySkinBindlessPipelineCache();
+	vk_resetEntityInstancedPipelineCache();
+	vk_resetFoliageInstancedPipelineCache();
 }
 
 void vk_destroy3DPipelines( void ) {
@@ -1321,6 +1335,8 @@ void vk_destroy3DPipelines( void ) {
 	vk_destroyEntitySkinMTPipelineCache();
 	vk_destroyEntityLerpBindlessPipelineCache();
 	vk_destroyEntitySkinBindlessPipelineCache();
+	vk_destroyEntityInstancedPipelineCache();
+	vk_destroyFoliageInstancedPipelineCache();
 
 	qvkDestroyPipeline( vk.device, vk.pipeline_3d_opaque, NULL );
 	qvkDestroyPipeline( vk.device, vk.pipeline_3d_blend, NULL );
@@ -1621,6 +1637,169 @@ VkPipeline vk_getPipelineEntityLerp( VkBool32 blendEnable, VkBlendFactor srcBlen
 		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
 
 	return s_cachedEntityLerpPipelines[s_numCachedEntityLerpPipelines++];
+}
+
+typedef struct {
+	VkBool32 blendEnable;
+	VkBlendFactor srcBlend;
+	VkBlendFactor dstBlend;
+	VkCullModeFlags cullMode;
+	int32_t alphaTestFunc;
+	VkBool32 polygonOffset;
+} cachedEntityInstancedKey_t;
+
+#define MAX_CACHED_ENTITY_INSTANCED_PIPELINES 24
+static cachedEntityInstancedKey_t s_cachedEntityInstancedKeys[MAX_CACHED_ENTITY_INSTANCED_PIPELINES];
+static VkPipeline s_cachedEntityInstancedPipelines[MAX_CACHED_ENTITY_INSTANCED_PIPELINES];
+static int s_numCachedEntityInstancedPipelines;
+
+static void vk_resetEntityInstancedPipelineCache( void ) {
+	s_numCachedEntityInstancedPipelines = 0;
+}
+
+static void vk_destroyEntityInstancedPipelineCache( void ) {
+	int i;
+	for ( i = 0; i < s_numCachedEntityInstancedPipelines; i++ ) {
+		qvkDestroyPipeline( vk.device, s_cachedEntityInstancedPipelines[i], NULL );
+	}
+	s_numCachedEntityInstancedPipelines = 0;
+}
+
+static void GetEntityInstancedAttribs( VkVertexInputBindingDescription bindings[3], VkVertexInputAttributeDescription attribs[6] ) {
+	bindings[0].binding = 0;
+	bindings[0].stride = sizeof( vkEntityFrameVert_t );
+	bindings[0].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+	bindings[1].binding = 1;
+	bindings[1].stride = sizeof( vkEntityDynamicVert_t );
+	bindings[1].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+	bindings[2].binding = 2;
+	bindings[2].stride = sizeof( vkEntityInstanceVert_t );
+	bindings[2].inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
+
+	attribs[0].location = 0; attribs[0].binding = 0; attribs[0].format = VK_FORMAT_R32G32B32_SFLOAT; attribs[0].offset = offsetof( vkEntityFrameVert_t, pos );
+	attribs[1].location = 1; attribs[1].binding = 1; attribs[1].format = VK_FORMAT_R8G8B8A8_UNORM; attribs[1].offset = offsetof( vkEntityDynamicVert_t, color );
+	attribs[2].location = 2; attribs[2].binding = 1; attribs[2].format = VK_FORMAT_R32G32_SFLOAT; attribs[2].offset = offsetof( vkEntityDynamicVert_t, uv );
+	attribs[3].location = 3; attribs[3].binding = 2; attribs[3].format = VK_FORMAT_R32G32B32A32_SFLOAT; attribs[3].offset = offsetof( vkEntityInstanceVert_t, row0 );
+	attribs[4].location = 4; attribs[4].binding = 2; attribs[4].format = VK_FORMAT_R32G32B32A32_SFLOAT; attribs[4].offset = offsetof( vkEntityInstanceVert_t, row1 );
+	attribs[5].location = 5; attribs[5].binding = 2; attribs[5].format = VK_FORMAT_R32G32B32A32_SFLOAT; attribs[5].offset = offsetof( vkEntityInstanceVert_t, row2 );
+}
+
+VkPipeline vk_getPipelineEntityInstanced( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset ) {
+	VkVertexInputBindingDescription bindings[3];
+	VkVertexInputAttributeDescription attribs[6];
+	vk2d_spec_data_t spec_data;
+	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationInfo specInfo;
+	int i;
+
+	for ( i = 0; i < s_numCachedEntityInstancedPipelines; i++ ) {
+		const cachedEntityInstancedKey_t *key = &s_cachedEntityInstancedKeys[i];
+		if ( key->blendEnable == blendEnable && key->srcBlend == srcBlend && key->dstBlend == dstBlend &&
+			 key->cullMode == cullMode && key->alphaTestFunc == alphaTestFunc && key->polygonOffset == polygonOffset ) {
+			return s_cachedEntityInstancedPipelines[i];
+		}
+	}
+
+	if ( s_numCachedEntityInstancedPipelines >= MAX_CACHED_ENTITY_INSTANCED_PIPELINES ) {
+		ri.Printf( PRINT_WARNING, "MAX_CACHED_ENTITY_INSTANCED_PIPELINES hit, falling back to the default pipeline\n" );
+		return blendEnable ? vk.pipeline_3d_blend : vk.pipeline_3d_opaque;
+	}
+
+	GetEntityInstancedAttribs( bindings, attribs );
+	GetSpecInfo( &spec_data, spec_entries, &specInfo, qtrue, alphaTestFunc, qfalse );
+
+	s_cachedEntityInstancedKeys[s_numCachedEntityInstancedPipelines].blendEnable = blendEnable;
+	s_cachedEntityInstancedKeys[s_numCachedEntityInstancedPipelines].srcBlend = srcBlend;
+	s_cachedEntityInstancedKeys[s_numCachedEntityInstancedPipelines].dstBlend = dstBlend;
+	s_cachedEntityInstancedKeys[s_numCachedEntityInstancedPipelines].cullMode = cullMode;
+	s_cachedEntityInstancedKeys[s_numCachedEntityInstancedPipelines].alphaTestFunc = alphaTestFunc;
+	s_cachedEntityInstancedKeys[s_numCachedEntityInstancedPipelines].polygonOffset = polygonOffset;
+	s_cachedEntityInstancedPipelines[s_numCachedEntityInstancedPipelines] = create_pipeline_ex( vk_entity_instanced_vs, vk_single_texture_fs, vk.pipeline_layout, &specInfo,
+		bindings, 3, attribs, 6, blendEnable, srcBlend, dstBlend, VK_TRUE, cullMode,
+		VK_POLYGON_MODE_FILL, polygonOffset, VK_TRUE,
+		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+
+	return s_cachedEntityInstancedPipelines[s_numCachedEntityInstancedPipelines++];
+}
+
+typedef struct {
+	VkBool32 blendEnable;
+	VkBlendFactor srcBlend;
+	VkBlendFactor dstBlend;
+	VkCullModeFlags cullMode;
+	int32_t alphaTestFunc;
+} cachedFoliageInstancedKey_t;
+
+#define MAX_CACHED_FOLIAGE_INSTANCED_PIPELINES 16
+static cachedFoliageInstancedKey_t s_cachedFoliageInstancedKeys[MAX_CACHED_FOLIAGE_INSTANCED_PIPELINES];
+static VkPipeline s_cachedFoliageInstancedPipelines[MAX_CACHED_FOLIAGE_INSTANCED_PIPELINES];
+static int s_numCachedFoliageInstancedPipelines;
+
+static void vk_resetFoliageInstancedPipelineCache( void ) {
+	s_numCachedFoliageInstancedPipelines = 0;
+}
+
+static void vk_destroyFoliageInstancedPipelineCache( void ) {
+	int i;
+	for ( i = 0; i < s_numCachedFoliageInstancedPipelines; i++ ) {
+		qvkDestroyPipeline( vk.device, s_cachedFoliageInstancedPipelines[i], NULL );
+	}
+	s_numCachedFoliageInstancedPipelines = 0;
+}
+
+static void GetFoliageInstancedAttribs( VkVertexInputBindingDescription bindings[2], VkVertexInputAttributeDescription attribs[3] ) {
+	bindings[0].binding = 0;
+	bindings[0].stride = sizeof( vkFoliageBaseVert_t );
+	bindings[0].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+	bindings[1].binding = 1;
+	bindings[1].stride = sizeof( vkFoliageInstanceVert_t );
+	bindings[1].inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
+
+	attribs[0].location = 0; attribs[0].binding = 0; attribs[0].format = VK_FORMAT_R32G32B32_SFLOAT; attribs[0].offset = offsetof( vkFoliageBaseVert_t, pos );
+	attribs[1].location = 1; attribs[1].binding = 0; attribs[1].format = VK_FORMAT_R32G32_SFLOAT; attribs[1].offset = offsetof( vkFoliageBaseVert_t, uv );
+	attribs[2].location = 2; attribs[2].binding = 1; attribs[2].format = VK_FORMAT_R32G32B32_SFLOAT; attribs[2].offset = offsetof( vkFoliageInstanceVert_t, origin );
+	attribs[3].location = 3; attribs[3].binding = 1; attribs[3].format = VK_FORMAT_R8G8B8A8_UNORM; attribs[3].offset = offsetof( vkFoliageInstanceVert_t, color );
+}
+
+VkPipeline vk_getPipelineFoliageInstanced( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+											VkCullModeFlags cullMode, int32_t alphaTestFunc ) {
+	VkVertexInputBindingDescription bindings[2];
+	VkVertexInputAttributeDescription attribs[4];
+	vk2d_spec_data_t spec_data;
+	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationInfo specInfo;
+	int i;
+
+	for ( i = 0; i < s_numCachedFoliageInstancedPipelines; i++ ) {
+		const cachedFoliageInstancedKey_t *key = &s_cachedFoliageInstancedKeys[i];
+		if ( key->blendEnable == blendEnable && key->srcBlend == srcBlend && key->dstBlend == dstBlend &&
+			 key->cullMode == cullMode && key->alphaTestFunc == alphaTestFunc ) {
+			return s_cachedFoliageInstancedPipelines[i];
+		}
+	}
+
+	if ( s_numCachedFoliageInstancedPipelines >= MAX_CACHED_FOLIAGE_INSTANCED_PIPELINES ) {
+		ri.Printf( PRINT_WARNING, "MAX_CACHED_FOLIAGE_INSTANCED_PIPELINES hit, falling back to the default pipeline\n" );
+		return blendEnable ? vk.pipeline_3d_blend : vk.pipeline_3d_opaque;
+	}
+
+	GetFoliageInstancedAttribs( bindings, attribs );
+	GetSpecInfo( &spec_data, spec_entries, &specInfo, qtrue, alphaTestFunc, qfalse );
+
+	s_cachedFoliageInstancedKeys[s_numCachedFoliageInstancedPipelines].blendEnable = blendEnable;
+	s_cachedFoliageInstancedKeys[s_numCachedFoliageInstancedPipelines].srcBlend = srcBlend;
+	s_cachedFoliageInstancedKeys[s_numCachedFoliageInstancedPipelines].dstBlend = dstBlend;
+	s_cachedFoliageInstancedKeys[s_numCachedFoliageInstancedPipelines].cullMode = cullMode;
+	s_cachedFoliageInstancedKeys[s_numCachedFoliageInstancedPipelines].alphaTestFunc = alphaTestFunc;
+	s_cachedFoliageInstancedPipelines[s_numCachedFoliageInstancedPipelines] = create_pipeline_ex( vk_world_foliage_instanced_vs, vk_single_texture_fs,
+		vk.foliage_instanced_pipeline_layout, &specInfo, bindings, 2, attribs, 4, blendEnable, srcBlend, dstBlend, VK_TRUE, cullMode,
+		VK_POLYGON_MODE_FILL, VK_FALSE, VK_TRUE,
+		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+
+	return s_cachedFoliageInstancedPipelines[s_numCachedFoliageInstancedPipelines++];
 }
 
 typedef cachedEntityLerpKey_t cachedEntityLerpBindlessKey_t;
