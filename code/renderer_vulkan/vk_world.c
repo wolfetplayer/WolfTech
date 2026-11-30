@@ -1284,14 +1284,48 @@ static VkDescriptorSet GetBrushLightmapDescriptor( qhandle_t shaderHandle, int l
 	return s_brushLMDescCache[s_numBrushLMDescCache++].descriptor;
 }
 
+typedef struct {
+	qboolean open;
+	VkPipeline pipeline;
+	VkDescriptorSet descriptor;
+	uint32_t base;
+	uint32_t count;
+} brushDrawRun_t;
+
+static void FlushBrushStage0Run( brushDrawRun_t *run ) {
+	VkDeviceSize vb_offset = (VkDeviceSize)s_dynBrushLMRegionBase * sizeof( vkWorldVertex_t );
+
+	if ( !run->open ) {
+		return;
+	}
+	vk_bind_pipeline_cached( run->pipeline );
+	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_dynBrushLMBuffer, &vb_offset );
+	vk_bind_descriptor_set_cached( vk.lightmap_pipeline_layout, 0, run->descriptor, 0, NULL );
+	qvkCmdDraw( vk.command_buffer, run->count, 1, run->base, 0 );
+	run->open = qfalse;
+}
+
+static void FlushBrushExtraRun( brushDrawRun_t *run ) {
+	VkDeviceSize vb_offset = (VkDeviceSize)s_dynBrushExtraRegionBase * sizeof( vk2d_vertex_t );
+
+	if ( !run->open ) {
+		return;
+	}
+	vk_bind_pipeline_cached( run->pipeline );
+	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_dynBrushExtraBuffer, &vb_offset );
+	vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, run->descriptor, 0, NULL );
+	qvkCmdDraw( vk.command_buffer, run->count, 1, run->base, 0 );
+	run->open = qfalse;
+}
+
 // Stage 0 (diffuse+lightmap) for one brush-entity surface; no visibility check, always drawn.
 static void DrawBrushSurfaceStage0( const bspSurface_t *surf, const shader_t *shader, const brushVert_t *verts,
-									 const int *indexes, int numIndexes, const byte *entityColor, const float entityTranslate[2] ) {
+									 const int *indexes, int numIndexes, const byte *entityColor, const float entityTranslate[2],
+									 brushDrawRun_t *run ) {
 	const shaderStage_t *stage0 = &shader->stages[0];
 	int lightmapIdx = ( surf->lightmapNum >= 0 && surf->lightmapNum < tr_world.numLightmaps ) ? surf->lightmapNum : s_whiteLightmapIdx;
 	VkDescriptorSet descriptor;
 	VkPipeline pipeline;
-	VkDeviceSize vb_offset = (VkDeviceSize)s_dynBrushLMRegionBase * sizeof( vkWorldVertex_t );
 	uint32_t base;
 	int k;
 
@@ -1305,9 +1339,6 @@ static void DrawBrushSurfaceStage0( const bspSurface_t *surf, const shader_t *sh
 
 	descriptor = GetBrushLightmapDescriptor( tr_world.shaders[surf->shaderNum].shader, lightmapIdx );
 	pipeline = vk_getWorldLightmapPipeline( shader->cullType, stage0->alphaTestFunc );
-	vk_bind_pipeline_cached( pipeline );
-	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_dynBrushLMBuffer, &vb_offset );
-	vk_bind_descriptor_set_cached( vk.lightmap_pipeline_layout, 0, descriptor, 0, NULL );
 
 	base = s_dynBrushLMWriteOffset;
 	for ( k = 0; k < numIndexes; k++ ) {
@@ -1329,16 +1360,28 @@ static void DrawBrushSurfaceStage0( const bspSurface_t *surf, const shader_t *sh
 		dst->tangent[0] = dst->tangent[1] = dst->tangent[2] = dst->tangent[3] = 0;
 		dst->lightdir[0] = dst->lightdir[1] = dst->lightdir[2] = dst->lightdir[3] = 0;
 	}
-	qvkCmdDraw( vk.command_buffer, (uint32_t)numIndexes, 1, base, 0 );
+
+	if ( run->open && run->pipeline == pipeline && run->descriptor == descriptor ) {
+		run->count += (uint32_t)numIndexes;
+		return;
+	}
+
+	FlushBrushStage0Run( run );
+	run->open = qtrue;
+	run->pipeline = pipeline;
+	run->descriptor = descriptor;
+	run->base = base;
+	run->count = (uint32_t)numIndexes;
 }
 
 // Stages 1+ for one brush-entity surface; no lightmap, binds the stage image directly.
 static void DrawBrushSurfaceExtraStage( const shader_t *shader, int stageIdx, const brushVert_t *verts,
-										 const int *indexes, int numIndexes, const byte *entityColor, const float entityTranslate[2] ) {
+										 const int *indexes, int numIndexes, const byte *entityColor, const float entityTranslate[2],
+										 brushDrawRun_t *run ) {
 	const shaderStage_t *stage = &shader->stages[stageIdx];
 	image_t *stageImage = R_GetStageImage( stage );
 	VkPipeline pipeline;
-	VkDeviceSize vb_offset = (VkDeviceSize)s_dynBrushExtraRegionBase * sizeof( vk2d_vertex_t );
+	VkDescriptorSet descriptor;
 	uint32_t base;
 	int k;
 
@@ -1355,9 +1398,7 @@ static void DrawBrushSurfaceExtraStage( const shader_t *shader, int stageIdx, co
 
 	pipeline = vk_getPipeline3D( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
 		vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc, R_InPortalView(), R_InMirrorView(), shader->polygonOffset, stage->depthWrite );
-	vk_bind_pipeline_cached( pipeline );
-	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_dynBrushExtraBuffer, &vb_offset );
-	vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageImage->vk_descriptor, 0, NULL );
+	descriptor = stageImage->vk_descriptor;
 
 	base = s_dynBrushExtraWriteOffset;
 	for ( k = 0; k < numIndexes; k++ ) {
@@ -1375,7 +1416,18 @@ static void DrawBrushSurfaceExtraStage( const shader_t *shader, int stageIdx, co
 		dst->color[0] = color[0]; dst->color[1] = color[1]; dst->color[2] = color[2]; dst->color[3] = color[3];
 		dst->uv[0] = uv[0]; dst->uv[1] = uv[1];
 	}
-	qvkCmdDraw( vk.command_buffer, (uint32_t)numIndexes, 1, base, 0 );
+
+	if ( run->open && run->pipeline == pipeline && run->descriptor == descriptor ) {
+		run->count += (uint32_t)numIndexes;
+		return;
+	}
+
+	FlushBrushExtraRun( run );
+	run->open = qtrue;
+	run->pipeline = pipeline;
+	run->descriptor = descriptor;
+	run->base = base;
+	run->count = (uint32_t)numIndexes;
 }
 
 static qboolean BrushModelCulled( const refEntity_t *ent, const dmodel_t *submodel, const cullPlane_t frustum[NUM_FRUSTUM_PLANES] ) {
@@ -1405,6 +1457,8 @@ void vk_world_draw_brushmodel( const refEntity_t *ent, int bmodelIndex, const fl
 								 const cullPlane_t frustum[NUM_FRUSTUM_PLANES] ) {
 	const dmodel_t *submodel;
 	float push_data[32];
+	brushDrawRun_t stage0Run = { qfalse, VK_NULL_HANDLE, VK_NULL_HANDLE, 0, 0 };
+	brushDrawRun_t extraRun = { qfalse, VK_NULL_HANDLE, VK_NULL_HANDLE, 0, 0 };
 	int surfIdx, s;
 
 	if ( !s_built || bmodelIndex < 0 || bmodelIndex >= tr_world.numSubmodels ) {
@@ -1475,15 +1529,18 @@ void vk_world_draw_brushmodel( const refEntity_t *ent, int bmodelIndex, const fl
 		TransformBrushVerts( ent, rawVerts, numVerts, s_brushVertScratch );
 
 		if ( !( shader->stages[0].blendEnabled && shader->explicitlyDefined ) ) {
-			DrawBrushSurfaceStage0( surf, shader, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord );
+			DrawBrushSurfaceStage0( surf, shader, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord, &stage0Run );
 		}
 		for ( s = ( shader->stages[0].blendEnabled && shader->explicitlyDefined ) ? 0 : 1; s < shader->numStages; s++ ) {
-			DrawBrushSurfaceExtraStage( shader, s, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord );
+			DrawBrushSurfaceExtraStage( shader, s, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord, &extraRun );
 		}
 
 		if ( tessVerts ) free( tessVerts );
 		if ( tessIdx ) free( tessIdx );
 	}
+
+	FlushBrushStage0Run( &stage0Run );
+	FlushBrushExtraRun( &extraRun );
 }
 
 // Resets the shared dynamic-buffer write cursors; call once per real frame (vk_world_draw can run more than once per frame -- resetting inside it, as before, let one scene's reset clobber another's).
