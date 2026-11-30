@@ -1040,6 +1040,45 @@ VkPipeline vk_getPipeline3D( VkDeviceSize vertexStride, VkBool32 blendEnable, Vk
 	return s_cachedPipelines[s_numCachedPipelines++];
 }
 
+static void vk_warmPipelineCache3D( void ) {
+	static const struct {
+		VkBool32 blendEnable;
+		VkBlendFactor srcBlend;
+		VkBlendFactor dstBlend;
+	} blendModes[4] = {
+		{ VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO },
+		{ VK_TRUE, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA },
+		{ VK_TRUE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE },
+		{ VK_TRUE, VK_BLEND_FACTOR_DST_COLOR, VK_BLEND_FACTOR_ZERO },
+	};
+	static const VkCullModeFlags cullModes[3] = { VK_CULL_MODE_BACK_BIT, VK_CULL_MODE_FRONT_BIT, VK_CULL_MODE_NONE };
+	int ct, at, bm;
+
+	for ( ct = 0; ct < 3; ct++ ) {
+		for ( at = 0; at < 2; at++ ) {
+			for ( bm = 0; bm < 4; bm++ ) {
+				vk_getPipeline3D( sizeof( vk2d_vertex_t ), blendModes[bm].blendEnable, blendModes[bm].srcBlend, blendModes[bm].dstBlend,
+					cullModes[ct], at, VK_FALSE, VK_FALSE, VK_FALSE, VK_TRUE );
+			}
+		}
+	}
+
+	vk_getPipeline3D( sizeof( vk2d_vertex_t ), VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO,
+		VK_CULL_MODE_BACK_BIT, 0, VK_FALSE, VK_FALSE, VK_TRUE, VK_TRUE );
+	vk_getPipeline3D( sizeof( vk2d_vertex_t ), VK_TRUE, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+		VK_CULL_MODE_NONE, 0, VK_FALSE, VK_FALSE, VK_TRUE, VK_TRUE );
+
+	vk_getPipeline3D( sizeof( vk2d_vertex_t ), VK_TRUE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE,
+		VK_CULL_MODE_BACK_BIT, 0, VK_FALSE, VK_FALSE, VK_FALSE, VK_FALSE );
+	vk_getPipeline3D( sizeof( vk2d_vertex_t ), VK_TRUE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE,
+		VK_CULL_MODE_NONE, 0, VK_FALSE, VK_FALSE, VK_FALSE, VK_FALSE );
+
+	vk_getPipeline3D( sizeof( vk2d_vertex_t ), VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO,
+		VK_CULL_MODE_BACK_BIT, 0, VK_TRUE, VK_FALSE, VK_FALSE, VK_TRUE );
+	vk_getPipeline3D( sizeof( vk2d_vertex_t ), VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO,
+		VK_CULL_MODE_BACK_BIT, 0, VK_TRUE, VK_TRUE, VK_FALSE, VK_TRUE );
+}
+
 // Key space is tiny in practice (almost always one blend mode per sky shader) -- a linear-scanned cache like vk_getPipeline3D's, just much smaller.
 #define MAX_CACHED_SKY_CLOUD_PIPELINES 8
 static VkBlendFactor s_skyCloudSrc[MAX_CACHED_SKY_CLOUD_PIPELINES];
@@ -1261,6 +1300,7 @@ void vk_create3DPipelines( void ) {
 		VK_TRUE, VK_COMPARE_OP_NOT_EQUAL, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
 
 	vk_resetPipelineCache3D();
+	vk_warmPipelineCache3D();
 	vk_resetPipelineCacheSkyCloud();
 	vk_resetEntityLerpPipelineCache();
 	vk_resetEntityLerpMTPipelineCache();
