@@ -137,12 +137,12 @@ void R_SetupProjectionMatrix( const refdef_t *fd, float projMatrix[16] ) {
 	float zFar = R_ComputeZFar( fd );
 	float px = tanf( fd->fov_x * ( M_PI / 360.0f ) );
 	float py = tanf( fd->fov_y * ( M_PI / 360.0f ) );
-	float p10 = -zFar / ( zFar - zNear );
+	float p10 = zNear / ( zFar - zNear );
 
 	memset( projMatrix, 0, 16 * sizeof( float ) );
 	projMatrix[0] = 1.0f / px;
 	projMatrix[5] = -1.0f / py;
 	projMatrix[10] = p10;
 	projMatrix[11] = -1.0f;
-	projMatrix[14] = zNear * p10;
+	projMatrix[14] = zFar * p10;
 }

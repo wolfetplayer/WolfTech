@@ -47,7 +47,7 @@ typedef struct {
 } entityBaseVert_t;
 static entityBaseVert_t s_baseScratch[SKIN_SCRATCH_VERTS];
 
-// RF_DEPTHHACK: same minDepth/maxDepth values as code/renderer's glDepthRange(0, 0.3) weapon hack.
+// RF_DEPTHHACK: code/renderer's glDepthRange(0, 0.3) weapon hack, reverse-Z equivalent.
 static void SetDepthRange( qboolean weaponHack ) {
 	int width, height;
 	VkViewport viewport;
@@ -57,8 +57,8 @@ static void SetDepthRange( qboolean weaponHack ) {
 	viewport.y = 0.0f;
 	viewport.width = (float)width;
 	viewport.height = (float)height;
-	viewport.minDepth = 0.0f;
-	viewport.maxDepth = weaponHack ? 0.3f : 1.0f;
+	viewport.minDepth = weaponHack ? 0.7f : 0.0f;
+	viewport.maxDepth = 1.0f;
 	qvkCmdSetViewport( vk.command_buffer, 0, 1, &viewport );
 }
 

@@ -8,8 +8,8 @@
 // D32_SFLOAT has no stencil bits, so it's deliberately left out -- stencil shadows (vk_shadows.c) need one.
 static VkFormat find_depth_format( void ) {
 	static const VkFormat candidates[] = {
-		VK_FORMAT_D24_UNORM_S8_UINT,
 		VK_FORMAT_D32_SFLOAT_S8_UINT,
+		VK_FORMAT_D24_UNORM_S8_UINT,
 	};
 	int i;
 
@@ -18,7 +18,7 @@ static VkFormat find_depth_format( void ) {
 		qvkGetPhysicalDeviceFormatProperties( vk.physical_device, candidates[i], &props );
 		if ( props.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT ) {
 			ri.Printf( PRINT_ALL, "Vulkan: depth format %s\n",
-				( candidates[i] == VK_FORMAT_D24_UNORM_S8_UINT ) ? "D24_UNORM_S8_UINT" : "D32_SFLOAT_S8_UINT (fallback)" );
+				( candidates[i] == VK_FORMAT_D32_SFLOAT_S8_UINT ) ? "D32_SFLOAT_S8_UINT" : "D24_UNORM_S8_UINT (fallback)" );
 			return candidates[i];
 		}
 	}

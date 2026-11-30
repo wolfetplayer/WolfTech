@@ -632,7 +632,7 @@ static VkPipeline create_pipeline_ex( VkShaderModule vs, VkShaderModule fs, VkPi
 	depth_stencil.flags = 0;
 	depth_stencil.depthTestEnable = depthTestEnable;
 	depth_stencil.depthWriteEnable = depthWriteEnable;
-	depth_stencil.depthCompareOp = depthTestEnable ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_ALWAYS; // matches GL1's GL_LEQUAL default; needed so a later stage redrawing the same depth still passes
+	depth_stencil.depthCompareOp = depthTestEnable ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_ALWAYS; // reverse-Z: near=1, far=0; needed so a later stage redrawing the same depth still passes
 	depth_stencil.depthBoundsTestEnable = VK_FALSE;
 	depth_stencil.stencilTestEnable = stencilTestEnable;
 	depth_stencil.front.failOp = VK_STENCIL_OP_KEEP;
@@ -1193,8 +1193,8 @@ void vk_create3DPipelines( void ) {
 	VkShaderModule worldPortalVs = hwClip ? vk_world_lightmap_clip_vs : vk_world_lightmap_vs;
 	int ct, at;
 
-	r_offsetFactor = ri.Cvar_Get( "r_offsetfactor", "-1", CVAR_CHEAT );
-	r_offsetUnits = ri.Cvar_Get( "r_offsetunits", "-2", CVAR_CHEAT );
+	r_offsetFactor = ri.Cvar_Get( "r_offsetfactor", "1", CVAR_CHEAT );
+	r_offsetUnits = ri.Cvar_Get( "r_offsetunits", "2", CVAR_CHEAT );
 
 	Get2DAttribs( &binding2d, attribs2d );
 
