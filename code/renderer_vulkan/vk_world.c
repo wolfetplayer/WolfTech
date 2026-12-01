@@ -235,6 +235,7 @@ typedef struct {
 static vkCullViewState_t s_cullView;
 
 static cvar_t *r_vkGpuCull;
+static cvar_t *r_vkFacePlaneCull;
 
 // Scratch for one surface's world-space vertices, rebuilt every call; static since it's too big for the stack.
 #define BRUSH_SURF_MAX_VERTS 8192
@@ -1008,14 +1009,26 @@ static void BuildWorldCullData( void ) {
 		for ( i = 0; i < s_numBatches; i++ ) {
 			int g = s_batchCullGroup[i];
 			int groupTotal = 0;
+			shader_t *batchShader;
+			uint32_t planeCullMode;
 
 			if ( g < 0 ) {
 				continue;
 			}
 			s_groupFirstIndex[g] = numCullIndexes;
 
+			batchShader = R_GetShaderByHandle( s_batches[i].shader );
+			if ( batchShader && batchShader->cullType == CT_FRONT_SIDED ) {
+				planeCullMode = 1;
+			} else if ( batchShader && batchShader->cullType == CT_BACK_SIDED ) {
+				planeCullMode = 2;
+			} else {
+				planeCullMode = 0;
+			}
+
 			for ( j = 0; j < s_batches[i].numSurfRefs; j++, slot++ ) {
 				const worldSurfRef_t *ref = &s_surfRefs[s_batches[i].firstSurfRef + j];
+				const bspSurface_t *bspSurf = &tr_world.surfaces[ref->surfaceIndex];
 				vkCullSurface_t *cs = &cullSurfs[slot];
 				vec3_t extent;
 				int k;
@@ -1028,7 +1041,16 @@ static void BuildWorldCullData( void ) {
 				cs->firstIndex = ref->firstIndex;
 				cs->numIndexes = ref->indexCount;
 				cs->group = (uint32_t)g;
-				cs->cullMode = 0;
+
+				if ( bspSurf->surfaceType == MST_PLANAR && planeCullMode != 0 ) {
+					cs->plane[0] = bspSurf->planeNormal[0];
+					cs->plane[1] = bspSurf->planeNormal[1];
+					cs->plane[2] = bspSurf->planeNormal[2];
+					cs->plane[3] = bspSurf->planeDist;
+					cs->cullMode = planeCullMode;
+				} else {
+					cs->cullMode = 0;
+				}
 
 				s_surfSlotByIndex[ref->surfaceIndex] = slot;
 				groupTotal += (int)ref->indexCount;
@@ -1209,7 +1231,10 @@ void VK_WorldCullDispatch( const cullPlane_t frustum[NUM_FRUSTUM_PLANES], const 
 	push.skipOfs = s_cullFrameSlotBase;
 	push.cmdOfs = push.leafBitsOfs + s_cullLeafWords;
 	push.viewStamp = s_cullView.stamp;
-	push.flags = 0;
+	if ( !r_vkFacePlaneCull ) {
+		r_vkFacePlaneCull = ri.Cvar_Get( "r_vkFacePlaneCull", "1", CVAR_ARCHIVE );
+	}
+	push.flags = ( r_vkFacePlaneCull->integer ) ? 2u : 0u;
 
 	memcpy( s_cullArenaMapped + push.leafBitsOfs, s_cullLeafBitsScratch, (size_t)s_cullLeafWords * sizeof( unsigned int ) );
 

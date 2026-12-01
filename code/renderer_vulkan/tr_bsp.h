@@ -22,6 +22,9 @@ typedef struct {
 	int lightmapNum; // index into bspWorld_t.lightmapData, or -1 for vertex-lit/no lightmap
 
 	int fogIndex; // into bspWorld_t.fogs; 0 means "not in any fog volume"
+
+	vec3_t planeNormal; // MST_PLANAR only; zero otherwise
+	float planeDist;
 } bspSurface_t;
 
 

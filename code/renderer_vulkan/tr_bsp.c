@@ -184,6 +184,16 @@ static void R_LoadSurfaces( const lump_t *l ) {
 		out->patchHeight = LittleLong( in->patchHeight );
 		out->lightmapNum = LittleLong( in->lightmapNum );
 		out->fogIndex = LittleLong( in->fogNum ) + 1;
+
+		if ( out->surfaceType == MST_PLANAR && out->numVerts > 0 ) {
+			out->planeNormal[0] = LittleFloat( in->lightmapVecs[2][0] );
+			out->planeNormal[1] = LittleFloat( in->lightmapVecs[2][1] );
+			out->planeNormal[2] = LittleFloat( in->lightmapVecs[2][2] );
+			out->planeDist = DotProduct( tr_world.drawVerts[out->firstVert].xyz, out->planeNormal );
+		} else {
+			VectorClear( out->planeNormal );
+			out->planeDist = 0.0f;
+		}
 	}
 }
 
