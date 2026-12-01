@@ -353,6 +353,34 @@ void vk_createBindlessResources( void ) {
 		desc.setLayoutCount = 2;
 		desc.pSetLayouts = skinSets;
 		VK_CHECK( qvkCreatePipelineLayout( vk.device, &desc, NULL, &vk.entity_skin_bindless_instanced_pipeline_layout ) );
+
+		if ( vk.staticWorldSupported ) {
+			VkDescriptorSetLayoutBinding worldInstBinding;
+			VkDescriptorSetLayoutCreateInfo worldLayoutInfo;
+			VkDescriptorSetLayout worldSets[2];
+
+			worldInstBinding.binding = 0;
+			worldInstBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			worldInstBinding.descriptorCount = 1;
+			worldInstBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+			worldInstBinding.pImmutableSamplers = NULL;
+
+			worldLayoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+			worldLayoutInfo.pNext = NULL;
+			worldLayoutInfo.flags = 0;
+			worldLayoutInfo.bindingCount = 1;
+			worldLayoutInfo.pBindings = &worldInstBinding;
+			VK_CHECK( qvkCreateDescriptorSetLayout( vk.device, &worldLayoutInfo, NULL, &vk.world_static_instance_set_layout ) );
+
+			worldSets[0] = vk.bindless_set_layout;
+			worldSets[1] = vk.world_static_instance_set_layout;
+			desc.setLayoutCount = 2;
+			desc.pSetLayouts = worldSets;
+			VK_CHECK( qvkCreatePipelineLayout( vk.device, &desc, NULL, &vk.world_static_bindless_pipeline_layout ) );
+		} else {
+			vk.world_static_instance_set_layout = VK_NULL_HANDLE;
+			vk.world_static_bindless_pipeline_layout = VK_NULL_HANDLE;
+		}
 	}
 
 	vk.bindless_num_free = VK_BINDLESS_MAX_IMAGES;
@@ -373,6 +401,10 @@ void vk_destroyBindlessResources( void ) {
 	qvkDestroyPipelineLayout( vk.device, vk.entity_skin_bindless_pipeline_layout, NULL );
 	qvkDestroyPipelineLayout( vk.device, vk.entity_skin_bindless_instanced_pipeline_layout, NULL );
 	qvkDestroyDescriptorSetLayout( vk.device, vk.skin_instanced_set_layout, NULL );
+	if ( vk.staticWorldSupported ) {
+		qvkDestroyPipelineLayout( vk.device, vk.world_static_bindless_pipeline_layout, NULL );
+		qvkDestroyDescriptorSetLayout( vk.device, vk.world_static_instance_set_layout, NULL );
+	}
 	qvkDestroyDescriptorPool( vk.device, vk.bindless_pool, NULL );
 	qvkDestroyDescriptorSetLayout( vk.device, vk.bindless_set_layout, NULL );
 	for ( i = 0; i < VK_BINDLESS_NUM_SAMPLERS; i++ ) {
@@ -1302,10 +1334,32 @@ void vk_create3DPipelines( void ) {
 					&worldBinding, lightmapAttribs, 7, VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_TRUE, cull );
 				vk.pipeline_3d_static_lightmap_mirror[ct][at] = create_pipeline( staticPortalVs, vk_world_lightmap_fs, vk.static_lightmap_pipeline_layout, &staticPortalSpecInfo,
 					&worldBinding, lightmapAttribs, 7, VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_TRUE, vk_flipCullMode( cull ) );
+
+				if ( vk.bindless ) {
+					int32_t bindlessAlphaTestFunc = at;
+					VkSpecializationMapEntry bindlessSpecEntry;
+					VkSpecializationInfo bindlessSpecInfo;
+
+					bindlessSpecEntry.constantID = 0;
+					bindlessSpecEntry.offset = 0;
+					bindlessSpecEntry.size = sizeof( int32_t );
+
+					bindlessSpecInfo.mapEntryCount = 1;
+					bindlessSpecInfo.pMapEntries = &bindlessSpecEntry;
+					bindlessSpecInfo.dataSize = sizeof( int32_t );
+					bindlessSpecInfo.pData = &bindlessAlphaTestFunc;
+
+					vk.pipeline_3d_static_lightmap_bindless[ct][at] = create_pipeline( vk_world_static_bindless_vs, vk_world_static_bindless_fs,
+						vk.world_static_bindless_pipeline_layout, &bindlessSpecInfo,
+						&worldBinding, lightmapAttribs, 7, VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_TRUE, cull );
+				} else {
+					vk.pipeline_3d_static_lightmap_bindless[ct][at] = VK_NULL_HANDLE;
+				}
 			} else {
 				vk.pipeline_3d_static_lightmap[ct][at] = VK_NULL_HANDLE;
 				vk.pipeline_3d_static_lightmap_portal[ct][at] = VK_NULL_HANDLE;
 				vk.pipeline_3d_static_lightmap_mirror[ct][at] = VK_NULL_HANDLE;
+				vk.pipeline_3d_static_lightmap_bindless[ct][at] = VK_NULL_HANDLE;
 			}
 		}
 	}
@@ -1381,6 +1435,7 @@ void vk_destroy3DPipelines( void ) {
 				qvkDestroyPipeline( vk.device, vk.pipeline_3d_static_lightmap[ct][at], NULL );
 				qvkDestroyPipeline( vk.device, vk.pipeline_3d_static_lightmap_portal[ct][at], NULL );
 				qvkDestroyPipeline( vk.device, vk.pipeline_3d_static_lightmap_mirror[ct][at], NULL );
+				qvkDestroyPipeline( vk.device, vk.pipeline_3d_static_lightmap_bindless[ct][at], NULL );
 			}
 		}
 	}
@@ -1413,6 +1468,10 @@ VkPipeline vk_getWorldStaticLightmapPipeline( cullType_t cullType, int32_t alpha
 		return vk.pipeline_3d_static_lightmap_portal[cullType][alphaTestFunc];
 	}
 	return vk.pipeline_3d_static_lightmap[cullType][alphaTestFunc];
+}
+
+VkPipeline vk_getWorldStaticLightmapBindlessPipeline( cullType_t cullType, int32_t alphaTestFunc ) {
+	return vk.pipeline_3d_static_lightmap_bindless[cullType][alphaTestFunc];
 }
 
 // vkMultiTexVertex_t attribs -- byte-identical layout to vkWorldVertex_t, described independently since the types aren't otherwise related.

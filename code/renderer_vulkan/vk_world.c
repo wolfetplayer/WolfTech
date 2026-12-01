@@ -51,6 +51,7 @@ typedef struct {
 	VkImageView view;
 	VkSampler sampler;
 	VkDescriptorSet descriptor; // standalone single-texture descriptor (vk.set_layout), for "map $lightmap" extra-stage draws -- separate from worldBatch_t.descriptor's combined diffuse+lightmap set
+	int vk_bindless_index;
 } lightmapTex_t;
 
 // Cached once at load (tessellation included); the per-frame source data for expansion below.
@@ -236,6 +237,20 @@ static vkCullViewState_t s_cullView;
 
 static cvar_t *r_vkGpuCull;
 static cvar_t *r_vkFacePlaneCull;
+static cvar_t *r_vkWorldBatch;
+
+#define WORLD_STATIC_NUM_BUCKETS 12
+
+static qboolean s_worldInstDescCreated;
+static VkDescriptorPool s_worldInstDescPool;
+static VkDescriptorSet s_worldInstDescSet;
+
+static VkBuffer s_worldInstBuffer;
+static VkDeviceMemory s_worldInstMemory;
+
+static int s_staticBucketFirstGroup[WORLD_STATIC_NUM_BUCKETS];
+static int s_staticBucketCount[WORLD_STATIC_NUM_BUCKETS];
+static qboolean s_worldMergeSupported;
 
 // Scratch for one surface's world-space vertices, rebuilt every call; static since it's too big for the stack.
 #define BRUSH_SURF_MAX_VERTS 8192
@@ -392,6 +407,9 @@ void vk_world_clear( void ) {
 	if ( s_lmSingleDescriptorPool ) { qvkDestroyDescriptorPool( vk.device, s_lmSingleDescriptorPool, NULL ); s_lmSingleDescriptorPool = VK_NULL_HANDLE; }
 
 	for ( i = 0; i < s_numLightmapTextures; i++ ) {
+		if ( vk.bindless && s_lightmapTextures[i].vk_bindless_index >= 0 && vk.bindless_num_free < VK_BINDLESS_MAX_IMAGES ) {
+			vk.bindless_free[vk.bindless_num_free++] = s_lightmapTextures[i].vk_bindless_index & 0xFFF;
+		}
 		vk_destroy_texture_image( s_lightmapTextures[i].image, s_lightmapTextures[i].memory,
 			s_lightmapTextures[i].view, s_lightmapTextures[i].sampler );
 	}
@@ -429,6 +447,11 @@ void vk_world_clear( void ) {
 	if ( s_groupFirstIndex ) { free( s_groupFirstIndex ); s_groupFirstIndex = NULL; }
 	if ( s_surfSlotByIndex ) { free( s_surfSlotByIndex ); s_surfSlotByIndex = NULL; }
 	if ( s_cullLeafBitsScratch ) { free( s_cullLeafBitsScratch ); s_cullLeafBitsScratch = NULL; }
+	if ( s_worldInstBuffer ) { qvkDestroyBuffer( vk.device, s_worldInstBuffer, NULL ); s_worldInstBuffer = VK_NULL_HANDLE; }
+	if ( s_worldInstMemory ) { qvkFreeMemory( vk.device, s_worldInstMemory, NULL ); s_worldInstMemory = VK_NULL_HANDLE; }
+	s_worldMergeSupported = qfalse;
+	memset( s_staticBucketFirstGroup, 0, sizeof( s_staticBucketFirstGroup ) );
+	memset( s_staticBucketCount, 0, sizeof( s_staticBucketCount ) );
 	s_cullNumSurfs = s_cullNumGroups = s_cullNumIndexes = 0;
 	s_cullLeafWords = s_cullViewWords = s_cullSlotWords = 0;
 	s_cullStamp = 0;
@@ -447,6 +470,10 @@ void vk_world_shutdown( void ) {
 	if ( s_cullDescPool ) { qvkDestroyDescriptorPool( vk.device, s_cullDescPool, NULL ); s_cullDescPool = VK_NULL_HANDLE; }
 	if ( s_cullSetLayout ) { qvkDestroyDescriptorSetLayout( vk.device, s_cullSetLayout, NULL ); s_cullSetLayout = VK_NULL_HANDLE; }
 	s_cullPipelineCreated = qfalse;
+
+	if ( s_worldInstDescPool ) { qvkDestroyDescriptorPool( vk.device, s_worldInstDescPool, NULL ); s_worldInstDescPool = VK_NULL_HANDLE; }
+	s_worldInstDescSet = VK_NULL_HANDLE;
+	s_worldInstDescCreated = qfalse;
 }
 
 // float[3] in [-1,1] -> snorm int16[4], w left 0; see vkWorldVertex_t's packing comment.
@@ -967,6 +994,43 @@ static qboolean CreateCullPipelineOnce( void ) {
 	return qtrue;
 }
 
+static qboolean CreateWorldInstancePipelineOnce( void ) {
+	VkDescriptorPoolSize poolSize;
+	VkDescriptorPoolCreateInfo poolInfo;
+	VkDescriptorSetAllocateInfo allocInfo;
+
+	if ( s_worldInstDescCreated ) {
+		return ( s_worldInstDescSet != VK_NULL_HANDLE ) ? qtrue : qfalse;
+	}
+	s_worldInstDescCreated = qtrue;
+
+	if ( vk.world_static_instance_set_layout == VK_NULL_HANDLE ) {
+		return qfalse;
+	}
+
+	poolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+	poolSize.descriptorCount = 1;
+
+	poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+	poolInfo.pNext = NULL;
+	poolInfo.flags = 0;
+	poolInfo.maxSets = 1;
+	poolInfo.poolSizeCount = 1;
+	poolInfo.pPoolSizes = &poolSize;
+	VK_CHECK( qvkCreateDescriptorPool( vk.device, &poolInfo, NULL, &s_worldInstDescPool ) );
+
+	allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	allocInfo.pNext = NULL;
+	allocInfo.descriptorPool = s_worldInstDescPool;
+	allocInfo.descriptorSetCount = 1;
+	allocInfo.pSetLayouts = &vk.world_static_instance_set_layout;
+	VK_CHECK( qvkAllocateDescriptorSets( vk.device, &allocInfo, &s_worldInstDescSet ) );
+
+	return qtrue;
+}
+
+static void ComputeStaticStageColor( const shader_t *shader, qboolean useBakedVertexColor, float colorMul[4], float colorAdd[4] );
+
 static void BuildWorldCullData( void ) {
 	int numEligibleGroups = 0, numCullSurfs = 0, numCullIndexes = 0, numSurfLeafEntries = 0;
 	vkCullSurface_t *cullSurfs;
@@ -974,22 +1038,139 @@ static void BuildWorldCullData( void ) {
 	unsigned int *leafCountPerSlot;
 	int *fillCursor;
 	int i, j;
+	qboolean canMerge;
+	int bucketCounts[WORLD_STATIC_NUM_BUCKETS];
 
 	if ( !r_vkGpuCull ) {
 		r_vkGpuCull = ri.Cvar_Get( "r_vkGpuCull", "1", CVAR_ARCHIVE );
 	}
+	if ( !r_vkWorldBatch ) {
+		r_vkWorldBatch = ri.Cvar_Get( "r_vkWorldBatch", "1", CVAR_ARCHIVE );
+	}
 
-	s_batchCullGroup = malloc( (size_t)s_numBatches * sizeof( int ) );
+	s_worldMergeSupported = qfalse;
+	memset( s_staticBucketFirstGroup, 0, sizeof( s_staticBucketFirstGroup ) );
+	memset( s_staticBucketCount, 0, sizeof( s_staticBucketCount ) );
+	memset( bucketCounts, 0, sizeof( bucketCounts ) );
+
+	canMerge = vk.bindless && r_vkWorldBatch->integer && vk.world_static_instance_set_layout != VK_NULL_HANDLE &&
+		vk.features.multiDrawIndirect && vk.features.drawIndirectFirstInstance;
+
 	for ( i = 0; i < s_numBatches; i++ ) {
-		if ( s_batches[i].staticEligible ) {
-			s_batchCullGroup[i] = numEligibleGroups++;
-			numCullSurfs += s_batches[i].numSurfRefs;
-		} else {
-			s_batchCullGroup[i] = -1;
+		shader_t *bshader;
+		image_t *bimg;
+		lightmapTex_t *blm;
+		int bucket;
+
+		if ( !s_batches[i].staticEligible ) {
+			continue;
+		}
+		numCullSurfs += s_batches[i].numSurfRefs;
+		numEligibleGroups++;
+
+		if ( !canMerge ) {
+			continue;
+		}
+		bshader = R_GetShaderByHandle( s_batches[i].shader );
+		bimg = bshader ? R_GetStageImage( &bshader->stages[0] ) : NULL;
+		if ( !bimg ) {
+			bimg = R_GetWhiteImage();
+		}
+		blm = ShaderHasExplicitLightmapStage( bshader ) ? &s_lightmapTextures[s_whiteLightmapIdx] : &s_lightmapTextures[s_batches[i].lightmapIdx];
+		if ( !bimg || bimg->vk_bindless_index < 0 || blm->vk_bindless_index < 0 ) {
+			canMerge = qfalse;
+			continue;
+		}
+		bucket = (int)bshader->cullType * 4 + bshader->stages[0].alphaTestFunc;
+		bucketCounts[bucket]++;
+	}
+
+	if ( canMerge && numEligibleGroups > 0 && CreateWorldInstancePipelineOnce() ) {
+		int running = 0, b;
+		int bucketCursor[WORLD_STATIC_NUM_BUCKETS];
+		vkWorldStaticInstanceData_t *instData;
+		VkDeviceSize instBytes;
+		void *mapped;
+		VkDescriptorBufferInfo instInfo;
+		VkWriteDescriptorSet instWrite;
+
+		for ( b = 0; b < WORLD_STATIC_NUM_BUCKETS; b++ ) {
+			s_staticBucketFirstGroup[b] = running;
+			s_staticBucketCount[b] = bucketCounts[b];
+			running += bucketCounts[b];
+		}
+		memcpy( bucketCursor, s_staticBucketFirstGroup, sizeof( bucketCursor ) );
+
+		instData = malloc( (size_t)numEligibleGroups * sizeof( vkWorldStaticInstanceData_t ) );
+		s_batchCullGroup = malloc( (size_t)s_numBatches * sizeof( int ) );
+
+		for ( i = 0; i < s_numBatches; i++ ) {
+			shader_t *bshader;
+			image_t *bimg;
+			lightmapTex_t *blm;
+			int bucket, g;
+			float colorMul[4], colorAdd[4];
+
+			if ( !s_batches[i].staticEligible ) {
+				s_batchCullGroup[i] = -1;
+				continue;
+			}
+			bshader = R_GetShaderByHandle( s_batches[i].shader );
+			bimg = R_GetStageImage( &bshader->stages[0] );
+			if ( !bimg ) {
+				bimg = R_GetWhiteImage();
+			}
+			blm = ShaderHasExplicitLightmapStage( bshader ) ? &s_lightmapTextures[s_whiteLightmapIdx] : &s_lightmapTextures[s_batches[i].lightmapIdx];
+			bucket = (int)bshader->cullType * 4 + bshader->stages[0].alphaTestFunc;
+			g = bucketCursor[bucket]++;
+			s_batchCullGroup[i] = g;
+
+			ComputeStaticStageColor( bshader, s_batches[i].lightmapIdx == s_whiteLightmapIdx, colorMul, colorAdd );
+			memcpy( instData[g].colorMul, colorMul, sizeof( colorMul ) );
+			memcpy( instData[g].colorAdd, colorAdd, sizeof( colorAdd ) );
+			instData[g].misc[0] = (uint32_t)bimg->vk_bindless_index;
+			instData[g].misc[1] = (uint32_t)blm->vk_bindless_index;
+			instData[g].misc[2] = 0;
+			instData[g].misc[3] = 0;
+		}
+
+		instBytes = (VkDeviceSize)numEligibleGroups * sizeof( vkWorldStaticInstanceData_t );
+		if ( s_worldInstBuffer ) { qvkDestroyBuffer( vk.device, s_worldInstBuffer, NULL ); s_worldInstBuffer = VK_NULL_HANDLE; }
+		if ( s_worldInstMemory ) { qvkFreeMemory( vk.device, s_worldInstMemory, NULL ); s_worldInstMemory = VK_NULL_HANDLE; }
+		create_mapped_storage_buffer( instBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+			&s_worldInstBuffer, &s_worldInstMemory, &mapped );
+		memcpy( mapped, instData, (size_t)instBytes );
+		qvkUnmapMemory( vk.device, s_worldInstMemory );
+		free( instData );
+
+		instInfo.buffer = s_worldInstBuffer;
+		instInfo.offset = 0;
+		instInfo.range = VK_WHOLE_SIZE;
+
+		instWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		instWrite.pNext = NULL;
+		instWrite.dstSet = s_worldInstDescSet;
+		instWrite.dstBinding = 0;
+		instWrite.dstArrayElement = 0;
+		instWrite.descriptorCount = 1;
+		instWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		instWrite.pImageInfo = NULL;
+		instWrite.pBufferInfo = &instInfo;
+		instWrite.pTexelBufferView = NULL;
+		qvkUpdateDescriptorSets( vk.device, 1, &instWrite, 0, NULL );
+
+		s_worldMergeSupported = qtrue;
+	} else {
+		int nextGroup = 0;
+
+		s_batchCullGroup = malloc( (size_t)s_numBatches * sizeof( int ) );
+		for ( i = 0; i < s_numBatches; i++ ) {
+			s_batchCullGroup[i] = s_batches[i].staticEligible ? nextGroup++ : -1;
 		}
 	}
 
 	if ( !r_vkGpuCull->integer || numEligibleGroups == 0 || numCullSurfs == 0 || !CreateCullPipelineOnce() ) {
+		s_worldMergeSupported = qfalse;
 		free( s_batchCullGroup );
 		s_batchCullGroup = NULL;
 		return;
@@ -1193,7 +1374,7 @@ qboolean VK_WorldCullBeginView( void ) {
 		cmd[1] = 1;
 		cmd[2] = outBase + (unsigned int)s_groupFirstIndex[g];
 		cmd[3] = 0;
-		cmd[4] = 0;
+		cmd[4] = vk.features.drawIndirectFirstInstance ? (unsigned int)g : 0u;
 	}
 
 	return qtrue;
@@ -1343,6 +1524,17 @@ void vk_world_build( void ) {
 	BuildWhiteLightmapTexture( &s_lightmapTextures[whiteLightmapIdx] );
 	s_numLightmapTextures = tr_world.numLightmaps + 1;
 	s_whiteLightmapIdx = whiteLightmapIdx; // brush-entity surfaces (vk_world_draw_brushmodel) need this too
+
+	for ( i = 0; i < s_numLightmapTextures; i++ ) {
+		s_lightmapTextures[i].vk_bindless_index = -1;
+		if ( vk.bindless && vk.bindless_num_free > 0 ) {
+			int slot = vk.bindless_free[--vk.bindless_num_free];
+			uint32_t samplerIdx = vk_bindlessSamplerIndex( qtrue, qtrue );
+
+			vk_bindlessWriteSlot( slot, s_lightmapTextures[i].view );
+			s_lightmapTextures[i].vk_bindless_index = slot | (int)( samplerIdx << 12 );
+		}
+	}
 
 	{
 		VkDescriptorPoolSize poolSize;
@@ -2287,6 +2479,51 @@ static qboolean IsTransparentBatch( const shader_t *shader ) {
 	return qtrue;
 }
 
+static void DrawMergedStaticWorldBatches( const float mvp[16], const float fogPush[12] ) {
+	float push_data[32];
+	VkDeviceSize zeroOffset = 0;
+	int b;
+
+	if ( !s_worldMergeSupported ) {
+		return;
+	}
+
+	memset( push_data, 0, sizeof( push_data ) );
+	memcpy( push_data, mvp, 16 * sizeof( float ) );
+	memcpy( push_data + 16, fogPush, 12 * sizeof( float ) );
+	qvkCmdPushConstants( vk.command_buffer, vk.world_static_bindless_pipeline_layout,
+		VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push_data ), push_data );
+
+	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_staticVertexBuffer, &zeroOffset );
+	qvkCmdBindIndexBuffer( vk.command_buffer, s_cullOutBuffer, 0, VK_INDEX_TYPE_UINT32 );
+	vk_bind_descriptor_set_cached( vk.world_static_bindless_pipeline_layout, 0, vk.bindless_set, 0, NULL );
+	vk_bind_descriptor_set_cached( vk.world_static_bindless_pipeline_layout, 1, s_worldInstDescSet, 0, NULL );
+
+	for ( b = 0; b < WORLD_STATIC_NUM_BUCKETS; b++ ) {
+		int ct, at;
+		VkPipeline pipeline;
+		unsigned int cmdWordOffset;
+
+		if ( s_staticBucketCount[b] <= 0 ) {
+			continue;
+		}
+		ct = b / 4;
+		at = b % 4;
+
+		pipeline = vk_getWorldStaticLightmapBindlessPipeline( (cullType_t)ct, at );
+		if ( pipeline == VK_NULL_HANDLE ) {
+			continue;
+		}
+		vk_bind_pipeline_cached( pipeline );
+
+		cmdWordOffset = s_cullFrameSlotBase + (unsigned int)s_cullNumSurfs +
+			(unsigned int)s_cullLastDispatchedView * s_cullViewWords + s_cullLeafWords +
+			(unsigned int)s_staticBucketFirstGroup[b] * 5u;
+		qvkCmdDrawIndexedIndirect( vk.command_buffer, s_cullArenaBuffer,
+			(VkDeviceSize)cmdWordOffset * sizeof( unsigned int ), (uint32_t)s_staticBucketCount[b], 5 * sizeof( unsigned int ) );
+	}
+}
+
 void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 	VkDeviceSize lmVbOffset = (VkDeviceSize)s_dynLMRegionBase * sizeof( vkWorldVertex_t );
 	VkDeviceSize vb2dOffset = (VkDeviceSize)s_dyn2DRegionBase * sizeof( vk2d_vertex_t );
@@ -2295,6 +2532,7 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 	qboolean lmBufferBound = qfalse, bound2DBuffer = qfalse, staticBufferBound = qfalse;
 	int boundStaticIndexKind = 0; // 0 = none, 1 = s_staticIndexBuffer, 2 = s_cullOutBuffer
 	static qboolean firstDraw = qtrue;
+	qboolean mergedActive;
 
 	if ( !s_built ) {
 		return;
@@ -2304,7 +2542,13 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 		ri.Printf( PRINT_ALL, "...vk_world_draw checkpoint: first draw starting, %d batches\n", s_numBatches );
 	}
 
+	mergedActive = s_worldMergeSupported && s_cullLastDispatchedView >= 0 && !R_InPortalView() && !R_InMirrorView();
+
 	PushWorldTransform( mvp, fogPush );
+	if ( mergedActive ) {
+		DrawMergedStaticWorldBatches( mvp, fogPush );
+		PushWorldTransform( mvp, fogPush );
+	}
 
 	for ( i = 0; i < s_numBatches; i++ ) {
 		const worldBatch_t *batch = &s_batches[i];
@@ -2322,37 +2566,42 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 		if ( shader->stages[0].isLightmap ) {
 			firstExtraStage = 0;
 		} else if ( batch->staticEligible ) {
-			float colorMul[4], colorAdd[4];
-			VkDeviceSize zeroOffset = 0;
 			qboolean useGpuCull = ( s_batchCullGroup && s_batchCullGroup[i] >= 0 && s_cullLastDispatchedView >= 0 );
 
-			pipeline = vk_getWorldStaticLightmapPipeline( shader->cullType, shader->stages[0].alphaTestFunc );
-			vk_bind_pipeline_cached( pipeline );
-			if ( !staticBufferBound ) {
-				qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_staticVertexBuffer, &zeroOffset );
-				staticBufferBound = qtrue; lmBufferBound = qfalse; bound2DBuffer = qfalse;
-			}
-			if ( useGpuCull && boundStaticIndexKind != 2 ) {
-				qvkCmdBindIndexBuffer( vk.command_buffer, s_cullOutBuffer, 0, VK_INDEX_TYPE_UINT32 );
-				boundStaticIndexKind = 2;
-			} else if ( !useGpuCull && boundStaticIndexKind != 1 ) {
-				qvkCmdBindIndexBuffer( vk.command_buffer, s_staticIndexBuffer, 0, VK_INDEX_TYPE_UINT32 );
-				boundStaticIndexKind = 1;
-			}
-
-			vk_bind_descriptor_set_cached( vk.static_lightmap_pipeline_layout, 0, batch->descriptor, 0, NULL );
-
-			ComputeStaticStageColor( shader, batch->lightmapIdx == s_whiteLightmapIdx, colorMul, colorAdd );
-			PushStaticWorldTransform( mvp, fogPush, colorMul, colorAdd );
-			if ( useGpuCull ) {
-				unsigned int cmdWordOffset = s_cullFrameSlotBase + (unsigned int)s_cullNumSurfs +
-					(unsigned int)s_cullLastDispatchedView * s_cullViewWords + s_cullLeafWords + (unsigned int)s_batchCullGroup[i] * 5u;
-				qvkCmdDrawIndexedIndirect( vk.command_buffer, s_cullArenaBuffer,
-					(VkDeviceSize)cmdWordOffset * sizeof( unsigned int ), 1, 5 * sizeof( unsigned int ) );
+			if ( useGpuCull && mergedActive ) {
+				// already drawn by DrawMergedStaticWorldBatches above
 			} else {
-				DrawStaticStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs );
+				float colorMul[4], colorAdd[4];
+				VkDeviceSize zeroOffset = 0;
+
+				pipeline = vk_getWorldStaticLightmapPipeline( shader->cullType, shader->stages[0].alphaTestFunc );
+				vk_bind_pipeline_cached( pipeline );
+				if ( !staticBufferBound ) {
+					qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_staticVertexBuffer, &zeroOffset );
+					staticBufferBound = qtrue; lmBufferBound = qfalse; bound2DBuffer = qfalse;
+				}
+				if ( useGpuCull && boundStaticIndexKind != 2 ) {
+					qvkCmdBindIndexBuffer( vk.command_buffer, s_cullOutBuffer, 0, VK_INDEX_TYPE_UINT32 );
+					boundStaticIndexKind = 2;
+				} else if ( !useGpuCull && boundStaticIndexKind != 1 ) {
+					qvkCmdBindIndexBuffer( vk.command_buffer, s_staticIndexBuffer, 0, VK_INDEX_TYPE_UINT32 );
+					boundStaticIndexKind = 1;
+				}
+
+				vk_bind_descriptor_set_cached( vk.static_lightmap_pipeline_layout, 0, batch->descriptor, 0, NULL );
+
+				ComputeStaticStageColor( shader, batch->lightmapIdx == s_whiteLightmapIdx, colorMul, colorAdd );
+				PushStaticWorldTransform( mvp, fogPush, colorMul, colorAdd );
+				if ( useGpuCull ) {
+					unsigned int cmdWordOffset = s_cullFrameSlotBase + (unsigned int)s_cullNumSurfs +
+						(unsigned int)s_cullLastDispatchedView * s_cullViewWords + s_cullLeafWords + (unsigned int)s_batchCullGroup[i] * 5u;
+					qvkCmdDrawIndexedIndirect( vk.command_buffer, s_cullArenaBuffer,
+						(VkDeviceSize)cmdWordOffset * sizeof( unsigned int ), 1, 5 * sizeof( unsigned int ) );
+				} else {
+					DrawStaticStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs );
+				}
+				PushWorldTransform( mvp, fogPush );
 			}
-			PushWorldTransform( mvp, fogPush );
 			firstExtraStage = 1;
 		} else {
 			// Batches are already split per-shader (worldBatch_t is keyed by shader+lightmap), so this is free to vary.

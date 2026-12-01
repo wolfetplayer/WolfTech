@@ -89,6 +89,12 @@ typedef struct {
 } vkSkinInstanceData_t;
 
 typedef struct {
+	float colorMul[4];
+	float colorAdd[4];
+	uint32_t misc[4];
+} vkWorldStaticInstanceData_t;
+
+typedef struct {
 	float pos[3];
 	float uv[2];
 } vkFoliageBaseVert_t;
@@ -135,6 +141,8 @@ VkPipeline vk_getPipeline2D( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBle
 // vk.pipeline_3d_lightmap[cullType][alphaTestFunc], auto-swapped for the clip-plane/mirror variant while tr_portal.c is recursing.
 VkPipeline vk_getWorldLightmapPipeline( cullType_t cullType, int32_t alphaTestFunc );
 VkPipeline vk_getWorldStaticLightmapPipeline( cullType_t cullType, int32_t alphaTestFunc );
+
+VkPipeline vk_getWorldStaticLightmapBindlessPipeline( cullType_t cullType, int32_t alphaTestFunc );
 
 VkPipeline vk_getPipelineSkyCloud( VkBlendFactor srcBlend, VkBlendFactor dstBlend );
 
