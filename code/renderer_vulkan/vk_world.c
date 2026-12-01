@@ -287,7 +287,8 @@ static void create_dynamic_vertex_buffer( VkDeviceSize bytes, VkBuffer *outBuf, 
 	alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 	alloc_info.pNext = NULL;
 	alloc_info.allocationSize = mem_reqs.size;
-	alloc_info.memoryTypeIndex = vk_find_memory_type( mem_reqs.memoryTypeBits,
+	alloc_info.memoryTypeIndex = vk_find_memory_type_preferred( mem_reqs.memoryTypeBits,
+		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT );
 	VK_CHECK( qvkAllocateMemory( vk.device, &alloc_info, NULL, outMem ) );
 	VK_CHECK( qvkBindBufferMemory( vk.device, *outBuf, *outMem, 0 ) );
@@ -316,7 +317,8 @@ static void create_mapped_storage_buffer( VkDeviceSize bytes, VkBufferUsageFlags
 	alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 	alloc_info.pNext = NULL;
 	alloc_info.allocationSize = mem_reqs.size;
-	alloc_info.memoryTypeIndex = vk_find_memory_type( mem_reqs.memoryTypeBits,
+	alloc_info.memoryTypeIndex = vk_find_memory_type_preferred( mem_reqs.memoryTypeBits,
+		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT );
 	VK_CHECK( qvkAllocateMemory( vk.device, &alloc_info, NULL, outMem ) );
 	VK_CHECK( qvkBindBufferMemory( vk.device, *outBuf, *outMem, 0 ) );

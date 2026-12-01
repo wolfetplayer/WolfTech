@@ -142,17 +142,11 @@ qboolean vk_check_surface_lost( VkResult result, const char *what );
 VkResult vk_wait_for_fence( VkFence fence, const char *what );
 void vk_log_device_fault( void );
 
-#ifndef NDEBUG
 #define VK_CHECK(function_call) { \
 	VkResult result = function_call; \
 	if (result != VK_SUCCESS) \
-		ri.Printf(PRINT_ALL, \
-		"Vulkan: error %s returned by %s \n", cvtResToStr(result), #function_call); \
+		ri.Error(ERR_FATAL, "Vulkan: error %s returned by %s", cvtResToStr(result), #function_call); \
 }
-#else
-#define VK_CHECK(function_call) \
-	function_call;
-#endif
 
 #define MAX_SWAPCHAIN_IMAGES    8
 

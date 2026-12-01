@@ -32,6 +32,7 @@ static uint32_t s_bindlessRegionBase;
 static float s_color[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 extern uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties );
+extern uint32_t vk_find_memory_type_preferred( uint32_t type_bits, VkMemoryPropertyFlags preferred, VkMemoryPropertyFlags fallback );
 
 void vk_draw2d_init( void ) {
 	VkBufferCreateInfo buf_desc;
@@ -52,7 +53,8 @@ void vk_draw2d_init( void ) {
 	alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 	alloc_info.pNext = NULL;
 	alloc_info.allocationSize = mem_reqs.size;
-	alloc_info.memoryTypeIndex = vk_find_memory_type( mem_reqs.memoryTypeBits,
+	alloc_info.memoryTypeIndex = vk_find_memory_type_preferred( mem_reqs.memoryTypeBits,
+		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT );
 	VK_CHECK( qvkAllocateMemory( vk.device, &alloc_info, NULL, &s_vertexMemory ) );
 	VK_CHECK( qvkBindBufferMemory( vk.device, s_vertexBuffer, s_vertexMemory, 0 ) );

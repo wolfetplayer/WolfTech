@@ -2,6 +2,12 @@
 
 #include <stdlib.h>
 
+#ifdef USE_LOCAL_HEADERS
+#	include "SDL3/SDL.h"
+#else
+#	include <SDL3/SDL.h>
+#endif
+
 #include "VKimpl.h"
 #include "vk_instance.h"
 #include "vk_frame.h"
@@ -11,6 +17,10 @@
 #include "vk_swapchain.h"
 
 extern cvar_t *r_fullscreen;
+
+static qboolean vk_tryCreateSwapChain( VkDevice device, VkSurfaceKHR surface, VkSurfaceFormatKHR surface_format );
+
+#define VK_SWAPCHAIN_RETRY_MSEC 10000
 
 // Rebuilds everything that depends on the surface's actual size (swapchain, its per-image semaphores, depth buffer, framebuffers) -- pipelines/shaders/descriptor pools/per-subsystem buffers don't depend on it (pipelines already use dynamic viewport/scissor state) and are left alone. Both callers already call qvkDeviceWaitIdle first, so nothing below races in-flight GPU work.
 void vk_recreateSwapChain( void ) {
@@ -34,7 +44,21 @@ void vk_recreateSwapChain( void ) {
 		return; // still zero-sized -- vk_begin_frame retries this next frame
 	}
 
-	vk_createSwapChain( vk.device, vk.surface, vk.surface_format );
+	{
+		int startTime = ri.Milliseconds();
+
+		while ( !vk_tryCreateSwapChain( vk.device, vk.surface, vk.surface_format ) ) {
+			if ( ri.Milliseconds() - startTime >= VK_SWAPCHAIN_RETRY_MSEC ) {
+				ri.Error( ERR_FATAL, "Vulkan: swapchain recreation kept failing for %d seconds -- try updating your graphics driver.",
+					VK_SWAPCHAIN_RETRY_MSEC / 1000 );
+			}
+			SDL_Delay( 50 );
+			VK_CHECK( qvkGetPhysicalDeviceSurfaceCapabilitiesKHR( vk.physical_device, vk.surface, &vk.surface_caps ) );
+			if ( vk.surface_caps.currentExtent.width == 0 || vk.surface_caps.currentExtent.height == 0 ) {
+				return; // window got minimized while retrying -- vk_begin_frame retries this next frame
+			}
+		}
+	}
 	vk_create_sync_primitives(); // swapchain image count can change across a recreate; rebuild all of it to stay in sync, not just the frame-slot-indexed primitives
 
 	R_SetWinResolution( (int)vk.swapchain_extent.width, (int)vk.swapchain_extent.height );
@@ -43,7 +67,7 @@ void vk_recreateSwapChain( void ) {
 	vk_createFrameBuffers( vk.swapchain_extent.width, vk.swapchain_extent.height );
 }
 
-void vk_createSwapChain( VkDevice device, VkSurfaceKHR surface, VkSurfaceFormatKHR surface_format ) {
+static qboolean vk_tryCreateSwapChain( VkDevice device, VkSurfaceKHR surface, VkSurfaceFormatKHR surface_format ) {
 	VkPresentModeKHR present_mode;
 	uint32_t image_count;
 
@@ -121,7 +145,14 @@ void vk_createSwapChain( VkDevice device, VkSurfaceKHR surface, VkSurfaceFormatK
 		desc.clipped = VK_TRUE;
 		desc.oldSwapchain = VK_NULL_HANDLE;
 
-		VK_CHECK( qvkCreateSwapchainKHR( device, &desc, NULL, &vk.swapchain ) );
+		{
+			VkResult result = qvkCreateSwapchainKHR( device, &desc, NULL, &vk.swapchain );
+			if ( result != VK_SUCCESS ) {
+				ri.Printf( PRINT_ALL, " Vulkan: error %s returned by qvkCreateSwapchainKHR\n", cvtResToStr( result ) );
+				vk.swapchain = VK_NULL_HANDLE;
+				return qfalse;
+			}
+		}
 	}
 
 	{
@@ -155,6 +186,14 @@ void vk_createSwapChain( VkDevice device, VkSurfaceKHR surface, VkSurfaceFormatK
 			desc.subresourceRange.layerCount = 1;
 			VK_CHECK( qvkCreateImageView( device, &desc, NULL, &vk.swapchain_image_views[i] ) );
 		}
+	}
+
+	return qtrue;
+}
+
+void vk_createSwapChain( VkDevice device, VkSurfaceKHR surface, VkSurfaceFormatKHR surface_format ) {
+	if ( !vk_tryCreateSwapChain( device, surface, surface_format ) ) {
+		ri.Error( ERR_FATAL, "Vulkan: failed to create the swapchain" );
 	}
 }
 

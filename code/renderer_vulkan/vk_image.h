@@ -6,6 +6,7 @@
 #include "tr_image.h"
 
 uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties );
+uint32_t vk_find_memory_type_preferred( uint32_t type_bits, VkMemoryPropertyFlags preferred, VkMemoryPropertyFlags fallback );
 
 VkCommandBuffer vk_begin_one_shot_cmd( void );
 void vk_end_one_shot_cmd( VkCommandBuffer cmd );

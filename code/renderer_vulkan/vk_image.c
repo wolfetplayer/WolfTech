@@ -55,13 +55,34 @@ static void R_CopyWithGammaCorrection( byte *dst, const byte *src, int width, in
 	}
 }
 
-uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties ) {
+static qboolean vk_try_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties, uint32_t *outIndex ) {
 	uint32_t i;
 	for ( i = 0; i < vk.devMemProperties.memoryTypeCount; i++ ) {
 		if ( ( type_bits & ( 1u << i ) ) &&
 			 ( vk.devMemProperties.memoryTypes[i].propertyFlags & properties ) == properties ) {
-			return i;
+			*outIndex = i;
+			return qtrue;
 		}
+	}
+	return qfalse;
+}
+
+uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties ) {
+	uint32_t index;
+	if ( vk_try_find_memory_type( type_bits, properties, &index ) ) {
+		return index;
+	}
+	ri.Error( ERR_FATAL, "Vulkan: failed to find a suitable memory type" );
+	return 0;
+}
+
+uint32_t vk_find_memory_type_preferred( uint32_t type_bits, VkMemoryPropertyFlags preferred, VkMemoryPropertyFlags fallback ) {
+	uint32_t index;
+	if ( vk_try_find_memory_type( type_bits, preferred, &index ) ) {
+		return index;
+	}
+	if ( vk_try_find_memory_type( type_bits, fallback, &index ) ) {
+		return index;
 	}
 	ri.Error( ERR_FATAL, "Vulkan: failed to find a suitable memory type" );
 	return 0;

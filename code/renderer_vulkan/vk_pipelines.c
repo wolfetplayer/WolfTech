@@ -117,6 +117,31 @@ static VkDescriptorPool s_multiTexDescriptorPool;
 static void vk_resetMultiTexDescriptorCache( void );
 
 #define VK_PIPELINE_CACHE_FILE "vk_pipeline_cache.bin"
+#define VK_PIPELINE_CACHE_HEADER_SIZE 32
+
+static qboolean vk_pipelineCacheBlobValid( const byte *data, long size ) {
+	uint32_t headerSize, headerVersion, vendorID, deviceID;
+
+	if ( !data || size < VK_PIPELINE_CACHE_HEADER_SIZE ) {
+		return qfalse;
+	}
+
+	memcpy( &headerSize, data, 4 );
+	memcpy( &headerVersion, data + 4, 4 );
+	memcpy( &vendorID, data + 8, 4 );
+	memcpy( &deviceID, data + 12, 4 );
+
+	if ( headerSize < VK_PIPELINE_CACHE_HEADER_SIZE || headerVersion != VK_PIPELINE_CACHE_HEADER_VERSION_ONE ) {
+		return qfalse;
+	}
+	if ( vendorID != vk.deviceProperties.vendorID || deviceID != vk.deviceProperties.deviceID ) {
+		return qfalse;
+	}
+	if ( memcmp( data + 16, vk.deviceProperties.pipelineCacheUUID, VK_UUID_SIZE ) != 0 ) {
+		return qfalse;
+	}
+	return qtrue;
+}
 
 void vk_createPipelineCache( void ) {
 	void *data = NULL;
@@ -125,6 +150,10 @@ void vk_createPipelineCache( void ) {
 
 	size = ri.FS_ReadFile( VK_PIPELINE_CACHE_FILE, &data );
 	if ( size <= 0 ) {
+		data = NULL;
+		size = 0;
+	} else if ( !vk_pipelineCacheBlobValid( (const byte *)data, size ) ) {
+		ri.FS_FreeFile( data );
 		data = NULL;
 		size = 0;
 	}
