@@ -61,8 +61,10 @@ PFN_vkCmdCopyBuffer                             qvkCmdCopyBuffer;
 PFN_vkCmdCopyBufferToImage                      qvkCmdCopyBufferToImage;
 PFN_vkCmdCopyImage                              qvkCmdCopyImage;
 PFN_vkCmdCopyImageToBuffer                      qvkCmdCopyImageToBuffer;
+PFN_vkCmdDispatch                               qvkCmdDispatch;
 PFN_vkCmdDraw                                   qvkCmdDraw;
 PFN_vkCmdDrawIndexed                            qvkCmdDrawIndexed;
+PFN_vkCmdDrawIndexedIndirect                    qvkCmdDrawIndexedIndirect;
 PFN_vkCmdEndRenderPass                          qvkCmdEndRenderPass;
 PFN_vkCmdPipelineBarrier                        qvkCmdPipelineBarrier;
 PFN_vkCmdPushConstants                          qvkCmdPushConstants;
@@ -71,6 +73,7 @@ PFN_vkCmdSetScissor                             qvkCmdSetScissor;
 PFN_vkCmdSetViewport                            qvkCmdSetViewport;
 PFN_vkCreateBuffer                              qvkCreateBuffer;
 PFN_vkCreateCommandPool                         qvkCreateCommandPool;
+PFN_vkCreateComputePipelines                    qvkCreateComputePipelines;
 PFN_vkCreateDescriptorPool                      qvkCreateDescriptorPool;
 PFN_vkCreateDescriptorSetLayout                 qvkCreateDescriptorSetLayout;
 PFN_vkCreateFence                               qvkCreateFence;
@@ -554,8 +557,10 @@ static void vk_loadDeviceFunctions( void ) {
 	INIT_DEVICE_FUNCTION( vkCmdCopyBufferToImage )
 	INIT_DEVICE_FUNCTION( vkCmdCopyImage )
 	INIT_DEVICE_FUNCTION( vkCmdCopyImageToBuffer )
+	INIT_DEVICE_FUNCTION( vkCmdDispatch )
 	INIT_DEVICE_FUNCTION( vkCmdDraw )
 	INIT_DEVICE_FUNCTION( vkCmdDrawIndexed )
+	INIT_DEVICE_FUNCTION( vkCmdDrawIndexedIndirect )
 	INIT_DEVICE_FUNCTION( vkCmdEndRenderPass )
 	INIT_DEVICE_FUNCTION( vkCmdPipelineBarrier )
 	INIT_DEVICE_FUNCTION( vkCmdPushConstants )
@@ -568,6 +573,7 @@ static void vk_loadDeviceFunctions( void ) {
 	INIT_DEVICE_FUNCTION( vkCmdWriteTimestamp )
 	INIT_DEVICE_FUNCTION( vkCreateBuffer )
 	INIT_DEVICE_FUNCTION( vkCreateCommandPool )
+	INIT_DEVICE_FUNCTION( vkCreateComputePipelines )
 	INIT_DEVICE_FUNCTION( vkCreateDescriptorPool )
 	INIT_DEVICE_FUNCTION( vkCreateDescriptorSetLayout )
 	INIT_DEVICE_FUNCTION( vkCreateFence )

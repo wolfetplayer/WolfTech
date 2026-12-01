@@ -7,6 +7,7 @@
 #include "tr_main.h"
 #include "tr_bsp.h"
 #include "tr_world.h"
+#include "vk_world.h"
 
 static qboolean *s_visibleSurfaces;
 static int s_numAllocated;
@@ -46,6 +47,7 @@ static qboolean R_ClusterIsVisible( int camCluster, int cluster ) {
 void R_MarkVisibleSurfaces( const refdef_t *fd ) {
 	cullPlane_t frustum[NUM_FRUSTUM_PLANES];
 	int camLeaf, camCluster;
+	qboolean gpuCull;
 	int i, j;
 
 	if ( !tr_world.loaded || tr_world.numSurfaces == 0 ) {
@@ -64,6 +66,8 @@ void R_MarkVisibleSurfaces( const refdef_t *fd ) {
 
 	R_SetupFrustumPlanes( fd, frustum );
 
+	gpuCull = VK_WorldCullBeginView();
+
 	for ( i = 0; i < tr_world.numLeafs; i++ ) {
 		const dleaf_t *leaf = &tr_world.leafs[i];
 		vec3_t mins, maxs;
@@ -79,11 +83,16 @@ void R_MarkVisibleSurfaces( const refdef_t *fd ) {
 			continue;
 		}
 
+		if ( gpuCull ) {
+			VK_WorldCullMarkLeaf( i );
+		}
+
 		for ( j = 0; j < leaf->numLeafSurfaces; j++ ) {
 			int surfIdx = tr_world.leafSurfaces[leaf->firstLeafSurface + j];
-			if ( surfIdx >= 0 && surfIdx < s_numAllocated ) {
-				s_visibleSurfaces[surfIdx] = qtrue;
+			if ( surfIdx < 0 || surfIdx >= s_numAllocated ) {
+				continue;
 			}
+			s_visibleSurfaces[surfIdx] = qtrue;
 		}
 	}
 }

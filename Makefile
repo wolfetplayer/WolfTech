@@ -2026,6 +2026,7 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/shaders/Compiled/entity_bindless_frag.o \
   $(B)/renderer_vulkan/shaders/Compiled/entity_instanced_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_foliage_instanced_vert.o \
+  $(B)/renderer_vulkan/shaders/Compiled/world_cull_comp.o \
 
 Q3ROBJ = \
   $(B)/renderer/tr_altivec.o \

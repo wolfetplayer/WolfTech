@@ -1,0 +1,121 @@
+#version 450
+
+layout(local_size_x = 64) in;
+
+struct Surface
+{
+	vec4 sphere;
+	vec4 plane;
+	uint firstIndex;
+	uint numIndexes;
+	uint group;
+	uint leafFirst;
+	uint leafCount;
+	uint cullMode;
+	uint pad0, pad1;
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer Surfaces
+{
+	Surface surfs[];
+};
+
+layout(std430, set = 0, binding = 1) readonly buffer SurfLeaves
+{
+	uint surfLeaves[];
+};
+
+layout(std430, set = 0, binding = 2) readonly buffer WorldIndexes
+{
+	uint worldIndexes[];
+};
+
+layout(std430, set = 0, binding = 3) buffer Arena
+{
+	uint arena[];
+};
+
+layout(std430, set = 0, binding = 4) writeonly buffer OutIndexes
+{
+	uint outIndexes[];
+};
+
+layout(push_constant) uniform PushConstants
+{
+	vec4 frustum[4];
+	vec4 viewOrigin;
+	uint numSurfs;
+	uint leafBitsOfs;
+	uint skipOfs;
+	uint cmdOfs;
+	uint viewStamp;
+	uint flags;
+	uint pad0, pad1;
+} pc;
+
+float Dot3(vec3 a, vec3 b)
+{
+	precise float d = a.x * b.x + a.y * b.y + a.z * b.z;
+
+	return d;
+}
+
+void main()
+{
+	uint    s = gl_GlobalInvocationID.x;
+	Surface sf;
+	bool    visible = false;
+	uint    i, cmd, dst;
+
+	if (s >= pc.numSurfs || arena[pc.skipOfs + s] == pc.viewStamp)
+	{
+		return;
+	}
+
+	sf = surfs[s];
+
+	for (i = 0u; i < sf.leafCount; i++)
+	{
+		uint leaf = surfLeaves[sf.leafFirst + i];
+
+		if ((arena[pc.leafBitsOfs + (leaf >> 5)] & (1u << (leaf & 31u))) != 0u)
+		{
+			visible = true;
+			break;
+		}
+	}
+	if (!visible)
+	{
+		return;
+	}
+
+	if ((pc.flags & 1u) == 0u)
+	{
+		if (sf.cullMode != 0u && (pc.flags & 2u) != 0u)
+		{
+			precise float d = Dot3(pc.viewOrigin.xyz, sf.plane.xyz) - sf.plane.w;
+
+			if ((sf.cullMode == 1u && d < -8.0) || (sf.cullMode == 2u && d > 8.0))
+			{
+				return;
+			}
+		}
+
+		for (i = 0u; i < 4u; i++)
+		{
+			precise float dist = Dot3(sf.sphere.xyz, pc.frustum[i].xyz) - pc.frustum[i].w;
+
+			if (dist < -sf.sphere.w)
+			{
+				return;
+			}
+		}
+	}
+
+	cmd = pc.cmdOfs + sf.group * 5u;
+	dst = arena[cmd + 2u] + atomicAdd(arena[cmd], sf.numIndexes);
+	for (i = 0u; i < sf.numIndexes; i++)
+	{
+		outIndexes[dst + i] = worldIndexes[sf.firstIndex + i];
+	}
+}

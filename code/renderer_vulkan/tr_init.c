@@ -75,10 +75,25 @@ static qboolean s_firstRealSceneLogged = qfalse;
 
 static cvar_t *r_showImages;
 
+static qboolean s_renderPassBegun = qfalse;
+
+static void EnsureRenderPassBegun( void ) {
+	if ( s_renderPassBegun ) {
+		return;
+	}
+	s_renderPassBegun = qtrue;
+
+	vk_profile_zone_begin( VKPROF_FRAME_SETUP );
+	vk_begin_render_pass( 0.0f, 0.0f, 0.0f, 1.0f );
+	vk_profile_zone_end( VKPROF_FRAME_SETUP );
+}
+
 // Replaces the normal scene with a grid of every loaded texture, for spotting texture-load/thrashing problems.
 static void R_DrawShowImages( void ) {
 	int width, height, numImages, i;
 	float cellW, cellH;
+
+	EnsureRenderPassBegun();
 
 	R_GetWinResolution( &width, &height );
 	cellW = (float)width / 40.0f;
@@ -252,8 +267,10 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 		if ( R_TryRenderPortalView( fd ) ) {
 			R_MarkVisibleSurfaces( fd ); // the recursive call above overwrote tr_world.c's shared visibility buffer
 		}
+		VK_WorldCullDispatch( frustum, fd->vieworg );
 
 		vk_profile_zone_end( VKPROF_VIEW_SETUP );
+		EnsureRenderPassBegun();
 
 		if ( isSkyboxPortalScene ) {
 			vk_profile_zone_begin( VKPROF_SKY );
@@ -279,6 +296,7 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 		}
 	} else {
 		vk_profile_zone_end( VKPROF_VIEW_SETUP );
+		EnsureRenderPassBegun();
 	}
 
 	{
@@ -343,6 +361,7 @@ static void RE_StretchPic( float x, float y, float w, float h, float s1, float t
 	if ( !vk.isInitialized || !s_frameActive ) {
 		return;
 	}
+	EnsureRenderPassBegun();
 	vk_draw2d_quad( x, y, w, h, s1, t1, s2, t2, R_GetShaderByHandle( hShader ) );
 }
 
@@ -350,6 +369,7 @@ static void RE_RotatedPic( float x, float y, float w, float h, float s1, float t
 	if ( !vk.isInitialized || !s_frameActive ) {
 		return;
 	}
+	EnsureRenderPassBegun();
 	vk_draw2d_quad_rotated( x, y, w, h, s1, t1, s2, t2, R_GetShaderByHandle( hShader ), angle );
 }
 
@@ -359,6 +379,7 @@ static void RE_StretchPicGradient( float x, float y, float w, float h, float s1,
 	if ( !vk.isInitialized || !s_frameActive ) {
 		return;
 	}
+	EnsureRenderPassBegun();
 	vk_draw2d_quad_gradient( x, y, w, h, s1, t1, s2, t2, R_GetShaderByHandle( hShader ), gradientColor );
 }
 
@@ -367,6 +388,7 @@ static void RE_StretchPicRounded( float x, float y, float w, float h, float s1, 
 	if ( !vk.isInitialized || !s_frameActive ) {
 		return;
 	}
+	EnsureRenderPassBegun();
 	vk_draw2d_quad_rounded( x, y, w, h, s1, t1, s2, t2, R_GetShaderByHandle( hShader ), radius );
 }
 
@@ -375,6 +397,7 @@ static void RE_StretchPicSkewed( float x, float y, float w, float h, float s1, f
 	if ( !vk.isInitialized || !s_frameActive ) {
 		return;
 	}
+	EnsureRenderPassBegun();
 	vk_draw2d_quad_skewed( x, y, w, h, s1, t1, s2, t2, R_GetShaderByHandle( hShader ), skewLeft, skewRight );
 }
 
@@ -412,24 +435,22 @@ static void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	vk_profile_frame_begin(); // ditto, for the r_vk_profile timestamp queries
 
 	vk_profile_zone_begin( VKPROF_FRAME_SETUP );
-
-	vk_begin_render_pass( 0.0f, 0.0f, 0.0f, 1.0f );
 	vk_draw2d_begin_frame();
-
-	// reset once per real frame, not per scene -- see e.g. vk_entity_begin_frame's comment
 	vk_world_begin_frame();
 	vk_entity_begin_frame();
 	vk_poly_begin_frame();
 	vk_shadows_begin_frame();
 	R_BeginFrameSkyboxOrder();
-
 	vk_profile_zone_end( VKPROF_FRAME_SETUP );
+
+	s_renderPassBegun = qfalse;
 }
 
 static void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 	double lastFrameMs = 0.0;
 
 	if ( vk.isInitialized && s_frameActive ) {
+		EnsureRenderPassBegun();
 		vk_end_render_pass();
 		vk_profile_frame_end();
 		lastFrameMs = vk_profile_last_frame_ms();

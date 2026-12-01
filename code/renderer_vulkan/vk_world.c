@@ -6,6 +6,7 @@
 #include "VKimpl.h"
 #include "vk_instance.h"
 #include "vk_pipelines.h"
+#include "vk_shaders.h"
 #include "vk_frame.h"
 #include "vk_cmd.h"
 #include "vk_image.h"
@@ -177,6 +178,64 @@ static brushLMDescCache_t s_brushLMDescCache[MAX_BRUSH_LM_DESCRIPTORS];
 static int s_numBrushLMDescCache;
 static VkDescriptorPool s_brushLMDescriptorPool;
 
+#define VK_CULL_MAX_VIEWS 4
+
+typedef struct {
+	float sphere[4];
+	float plane[4];
+	uint32_t firstIndex;
+	uint32_t numIndexes;
+	uint32_t group;
+	uint32_t leafFirst;
+	uint32_t leafCount;
+	uint32_t cullMode;
+	uint32_t pad0, pad1;
+} vkCullSurface_t;
+
+typedef struct {
+	float frustum[4][4];
+	float viewOrigin[4];
+	uint32_t numSurfs;
+	uint32_t leafBitsOfs;
+	uint32_t skipOfs;
+	uint32_t cmdOfs;
+	uint32_t viewStamp;
+	uint32_t flags;
+	uint32_t pad0, pad1;
+} vkCullPush_t;
+
+static qboolean s_cullPipelineCreated;
+static VkDescriptorSetLayout s_cullSetLayout;
+static VkDescriptorPool s_cullDescPool;
+static VkDescriptorSet s_cullDescSet;
+static VkPipelineLayout s_cullPipelineLayout;
+static VkPipeline s_cullPipeline;
+
+static VkBuffer s_cullSurfBuffer, s_cullLeafBuffer, s_cullArenaBuffer, s_cullOutBuffer;
+static VkDeviceMemory s_cullSurfMemory, s_cullLeafMemory, s_cullArenaMemory, s_cullOutMemory;
+static unsigned int *s_cullArenaMapped;
+
+static int s_cullNumSurfs, s_cullNumGroups, s_cullNumIndexes;
+static unsigned int s_cullLeafWords, s_cullViewWords, s_cullSlotWords;
+static unsigned int s_cullStamp;
+static unsigned int s_cullFrameSlotBase;
+static int s_cullNumViewsThisFrame;
+static int s_cullLastDispatchedView = -1;
+
+static int *s_batchCullGroup;    // per s_batches[] entry: compact group index, -1 if not GPU-culled
+static int *s_groupFirstIndex;   // per compact group: base offset into one view's output index region
+static int *s_surfSlotByIndex;   // per tr_world.surfaces[] entry: slot in the cull Surfaces buffer, -1 if not eligible
+static unsigned int *s_cullLeafBitsScratch;
+
+typedef struct {
+	qboolean active;
+	int view;
+	unsigned int stamp;
+} vkCullViewState_t;
+static vkCullViewState_t s_cullView;
+
+static cvar_t *r_vkGpuCull;
+
 // Scratch for one surface's world-space vertices, rebuilt every call; static since it's too big for the stack.
 #define BRUSH_SURF_MAX_VERTS 8192
 typedef struct {
@@ -218,6 +277,61 @@ static void create_dynamic_vertex_buffer( VkDeviceSize bytes, VkBuffer *outBuf, 
 	VK_CHECK( qvkBindBufferMemory( vk.device, *outBuf, *outMem, 0 ) );
 
 	VK_CHECK( qvkMapMemory( vk.device, *outMem, 0, VK_WHOLE_SIZE, 0, outMapped ) );
+}
+
+static void create_mapped_storage_buffer( VkDeviceSize bytes, VkBufferUsageFlags usage,
+	VkBuffer *outBuf, VkDeviceMemory *outMem, void **outMapped ) {
+	VkBufferCreateInfo buf_desc;
+	VkMemoryRequirements mem_reqs;
+	VkMemoryAllocateInfo alloc_info;
+
+	buf_desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	buf_desc.pNext = NULL;
+	buf_desc.flags = 0;
+	buf_desc.size = bytes;
+	buf_desc.usage = usage;
+	buf_desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	buf_desc.queueFamilyIndexCount = 0;
+	buf_desc.pQueueFamilyIndices = NULL;
+	VK_CHECK( qvkCreateBuffer( vk.device, &buf_desc, NULL, outBuf ) );
+
+	qvkGetBufferMemoryRequirements( vk.device, *outBuf, &mem_reqs );
+
+	alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+	alloc_info.pNext = NULL;
+	alloc_info.allocationSize = mem_reqs.size;
+	alloc_info.memoryTypeIndex = vk_find_memory_type( mem_reqs.memoryTypeBits,
+		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT );
+	VK_CHECK( qvkAllocateMemory( vk.device, &alloc_info, NULL, outMem ) );
+	VK_CHECK( qvkBindBufferMemory( vk.device, *outBuf, *outMem, 0 ) );
+
+	VK_CHECK( qvkMapMemory( vk.device, *outMem, 0, VK_WHOLE_SIZE, 0, outMapped ) );
+}
+
+static void create_device_local_buffer_empty( VkDeviceSize bytes, VkBufferUsageFlags usage,
+	VkBuffer *outBuf, VkDeviceMemory *outMem ) {
+	VkBufferCreateInfo buf_desc;
+	VkMemoryRequirements mem_reqs;
+	VkMemoryAllocateInfo alloc_info;
+
+	buf_desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	buf_desc.pNext = NULL;
+	buf_desc.flags = 0;
+	buf_desc.size = bytes;
+	buf_desc.usage = usage;
+	buf_desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	buf_desc.queueFamilyIndexCount = 0;
+	buf_desc.pQueueFamilyIndices = NULL;
+	VK_CHECK( qvkCreateBuffer( vk.device, &buf_desc, NULL, outBuf ) );
+
+	qvkGetBufferMemoryRequirements( vk.device, *outBuf, &mem_reqs );
+
+	alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+	alloc_info.pNext = NULL;
+	alloc_info.allocationSize = mem_reqs.size;
+	alloc_info.memoryTypeIndex = vk_find_memory_type( mem_reqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT );
+	VK_CHECK( qvkAllocateMemory( vk.device, &alloc_info, NULL, outMem ) );
+	VK_CHECK( qvkBindBufferMemory( vk.device, *outBuf, *outMem, 0 ) );
 }
 
 static void destroy_dynamic_vertex_buffer( VkBuffer buf, VkDeviceMemory mem, void *mapped ) {
@@ -301,11 +415,37 @@ void vk_world_clear( void ) {
 	if ( s_deformCacheStamp ) { free( s_deformCacheStamp ); s_deformCacheStamp = NULL; }
 	s_deformFrameStamp = 0;
 
+	if ( s_cullArenaMapped ) { qvkUnmapMemory( vk.device, s_cullArenaMemory ); s_cullArenaMapped = NULL; }
+	if ( s_cullSurfBuffer ) { qvkDestroyBuffer( vk.device, s_cullSurfBuffer, NULL ); s_cullSurfBuffer = VK_NULL_HANDLE; }
+	if ( s_cullSurfMemory ) { qvkFreeMemory( vk.device, s_cullSurfMemory, NULL ); s_cullSurfMemory = VK_NULL_HANDLE; }
+	if ( s_cullLeafBuffer ) { qvkDestroyBuffer( vk.device, s_cullLeafBuffer, NULL ); s_cullLeafBuffer = VK_NULL_HANDLE; }
+	if ( s_cullLeafMemory ) { qvkFreeMemory( vk.device, s_cullLeafMemory, NULL ); s_cullLeafMemory = VK_NULL_HANDLE; }
+	if ( s_cullArenaBuffer ) { qvkDestroyBuffer( vk.device, s_cullArenaBuffer, NULL ); s_cullArenaBuffer = VK_NULL_HANDLE; }
+	if ( s_cullArenaMemory ) { qvkFreeMemory( vk.device, s_cullArenaMemory, NULL ); s_cullArenaMemory = VK_NULL_HANDLE; }
+	if ( s_cullOutBuffer ) { qvkDestroyBuffer( vk.device, s_cullOutBuffer, NULL ); s_cullOutBuffer = VK_NULL_HANDLE; }
+	if ( s_cullOutMemory ) { qvkFreeMemory( vk.device, s_cullOutMemory, NULL ); s_cullOutMemory = VK_NULL_HANDLE; }
+	if ( s_batchCullGroup ) { free( s_batchCullGroup ); s_batchCullGroup = NULL; }
+	if ( s_groupFirstIndex ) { free( s_groupFirstIndex ); s_groupFirstIndex = NULL; }
+	if ( s_surfSlotByIndex ) { free( s_surfSlotByIndex ); s_surfSlotByIndex = NULL; }
+	if ( s_cullLeafBitsScratch ) { free( s_cullLeafBitsScratch ); s_cullLeafBitsScratch = NULL; }
+	s_cullNumSurfs = s_cullNumGroups = s_cullNumIndexes = 0;
+	s_cullLeafWords = s_cullViewWords = s_cullSlotWords = 0;
+	s_cullStamp = 0;
+	s_cullNumViewsThisFrame = 0;
+	s_cullLastDispatchedView = -1;
+	s_cullView.active = qfalse;
+
 	s_built = qfalse;
 }
 
 void vk_world_shutdown( void ) {
 	vk_world_clear();
+
+	if ( s_cullPipeline ) { qvkDestroyPipeline( vk.device, s_cullPipeline, NULL ); s_cullPipeline = VK_NULL_HANDLE; }
+	if ( s_cullPipelineLayout ) { qvkDestroyPipelineLayout( vk.device, s_cullPipelineLayout, NULL ); s_cullPipelineLayout = VK_NULL_HANDLE; }
+	if ( s_cullDescPool ) { qvkDestroyDescriptorPool( vk.device, s_cullDescPool, NULL ); s_cullDescPool = VK_NULL_HANDLE; }
+	if ( s_cullSetLayout ) { qvkDestroyDescriptorSetLayout( vk.device, s_cullSetLayout, NULL ); s_cullSetLayout = VK_NULL_HANDLE; }
+	s_cullPipelineCreated = qfalse;
 }
 
 // float[3] in [-1,1] -> snorm int16[4], w left 0; see vkWorldVertex_t's packing comment.
@@ -746,6 +886,348 @@ static void PrewarmPipelines( void ) {
 	PrewarmSkyPipelines();
 }
 
+static qboolean CreateCullPipelineOnce( void ) {
+	VkDescriptorSetLayoutBinding bindings[5];
+	VkDescriptorSetLayoutCreateInfo setLayoutInfo;
+	VkPushConstantRange pushRange;
+	VkPipelineLayoutCreateInfo layoutInfo;
+	VkDescriptorPoolSize poolSize;
+	VkDescriptorPoolCreateInfo poolInfo;
+	VkDescriptorSetAllocateInfo allocInfo;
+	VkComputePipelineCreateInfo pipelineInfo;
+	int i;
+
+	if ( s_cullPipelineCreated ) {
+		return ( s_cullPipeline != VK_NULL_HANDLE ) ? qtrue : qfalse;
+	}
+	s_cullPipelineCreated = qtrue;
+
+	memset( bindings, 0, sizeof( bindings ) );
+	for ( i = 0; i < 5; i++ ) {
+		bindings[i].binding = (uint32_t)i;
+		bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		bindings[i].descriptorCount = 1;
+		bindings[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+	}
+
+	setLayoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	setLayoutInfo.pNext = NULL;
+	setLayoutInfo.flags = 0;
+	setLayoutInfo.bindingCount = 5;
+	setLayoutInfo.pBindings = bindings;
+	VK_CHECK( qvkCreateDescriptorSetLayout( vk.device, &setLayoutInfo, NULL, &s_cullSetLayout ) );
+
+	pushRange.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+	pushRange.offset = 0;
+	pushRange.size = sizeof( vkCullPush_t );
+
+	layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+	layoutInfo.pNext = NULL;
+	layoutInfo.flags = 0;
+	layoutInfo.setLayoutCount = 1;
+	layoutInfo.pSetLayouts = &s_cullSetLayout;
+	layoutInfo.pushConstantRangeCount = 1;
+	layoutInfo.pPushConstantRanges = &pushRange;
+	VK_CHECK( qvkCreatePipelineLayout( vk.device, &layoutInfo, NULL, &s_cullPipelineLayout ) );
+
+	poolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+	poolSize.descriptorCount = 5;
+
+	poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+	poolInfo.pNext = NULL;
+	poolInfo.flags = 0;
+	poolInfo.maxSets = 1;
+	poolInfo.poolSizeCount = 1;
+	poolInfo.pPoolSizes = &poolSize;
+	VK_CHECK( qvkCreateDescriptorPool( vk.device, &poolInfo, NULL, &s_cullDescPool ) );
+
+	allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	allocInfo.pNext = NULL;
+	allocInfo.descriptorPool = s_cullDescPool;
+	allocInfo.descriptorSetCount = 1;
+	allocInfo.pSetLayouts = &s_cullSetLayout;
+	VK_CHECK( qvkAllocateDescriptorSets( vk.device, &allocInfo, &s_cullDescSet ) );
+
+	pipelineInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+	pipelineInfo.pNext = NULL;
+	pipelineInfo.flags = 0;
+	pipelineInfo.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+	pipelineInfo.stage.pNext = NULL;
+	pipelineInfo.stage.flags = 0;
+	pipelineInfo.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+	pipelineInfo.stage.module = vk_world_cull_cs;
+	pipelineInfo.stage.pName = "main";
+	pipelineInfo.stage.pSpecializationInfo = NULL;
+	pipelineInfo.layout = s_cullPipelineLayout;
+	pipelineInfo.basePipelineHandle = VK_NULL_HANDLE;
+	pipelineInfo.basePipelineIndex = -1;
+	VK_CHECK( qvkCreateComputePipelines( vk.device, VK_NULL_HANDLE, 1, &pipelineInfo, NULL, &s_cullPipeline ) );
+
+	return qtrue;
+}
+
+static void BuildWorldCullData( void ) {
+	int numEligibleGroups = 0, numCullSurfs = 0, numCullIndexes = 0, numSurfLeafEntries = 0;
+	vkCullSurface_t *cullSurfs;
+	unsigned int *surfLeaves;
+	unsigned int *leafCountPerSlot;
+	int *fillCursor;
+	int i, j;
+
+	if ( !r_vkGpuCull ) {
+		r_vkGpuCull = ri.Cvar_Get( "r_vkGpuCull", "1", CVAR_ARCHIVE );
+	}
+
+	s_batchCullGroup = malloc( (size_t)s_numBatches * sizeof( int ) );
+	for ( i = 0; i < s_numBatches; i++ ) {
+		if ( s_batches[i].staticEligible ) {
+			s_batchCullGroup[i] = numEligibleGroups++;
+			numCullSurfs += s_batches[i].numSurfRefs;
+		} else {
+			s_batchCullGroup[i] = -1;
+		}
+	}
+
+	if ( !r_vkGpuCull->integer || numEligibleGroups == 0 || numCullSurfs == 0 || !CreateCullPipelineOnce() ) {
+		free( s_batchCullGroup );
+		s_batchCullGroup = NULL;
+		return;
+	}
+
+	cullSurfs = malloc( (size_t)numCullSurfs * sizeof( vkCullSurface_t ) );
+	memset( cullSurfs, 0, (size_t)numCullSurfs * sizeof( vkCullSurface_t ) );
+	s_groupFirstIndex = malloc( (size_t)numEligibleGroups * sizeof( int ) );
+	s_surfSlotByIndex = malloc( (size_t)tr_world.numSurfaces * sizeof( int ) );
+	for ( i = 0; i < tr_world.numSurfaces; i++ ) {
+		s_surfSlotByIndex[i] = -1;
+	}
+
+	{
+		int slot = 0;
+
+		for ( i = 0; i < s_numBatches; i++ ) {
+			int g = s_batchCullGroup[i];
+			int groupTotal = 0;
+
+			if ( g < 0 ) {
+				continue;
+			}
+			s_groupFirstIndex[g] = numCullIndexes;
+
+			for ( j = 0; j < s_batches[i].numSurfRefs; j++, slot++ ) {
+				const worldSurfRef_t *ref = &s_surfRefs[s_batches[i].firstSurfRef + j];
+				vkCullSurface_t *cs = &cullSurfs[slot];
+				vec3_t extent;
+				int k;
+
+				for ( k = 0; k < 3; k++ ) {
+					cs->sphere[k] = 0.5f * ( ref->mins[k] + ref->maxs[k] );
+					extent[k] = ref->maxs[k] - ref->mins[k];
+				}
+				cs->sphere[3] = 0.5f * VectorLength( extent );
+				cs->firstIndex = ref->firstIndex;
+				cs->numIndexes = ref->indexCount;
+				cs->group = (uint32_t)g;
+				cs->cullMode = 0;
+
+				s_surfSlotByIndex[ref->surfaceIndex] = slot;
+				groupTotal += (int)ref->indexCount;
+			}
+
+			numCullIndexes += groupTotal;
+		}
+	}
+
+	leafCountPerSlot = calloc( (size_t)numCullSurfs, sizeof( unsigned int ) );
+	for ( i = 0; i < tr_world.numLeafs; i++ ) {
+		const dleaf_t *leaf = &tr_world.leafs[i];
+
+		for ( j = 0; j < leaf->numLeafSurfaces; j++ ) {
+			int surfIdx = tr_world.leafSurfaces[leaf->firstLeafSurface + j];
+			int slot = ( surfIdx >= 0 && surfIdx < tr_world.numSurfaces ) ? s_surfSlotByIndex[surfIdx] : -1;
+
+			if ( slot >= 0 ) {
+				leafCountPerSlot[slot]++;
+				numSurfLeafEntries++;
+			}
+		}
+	}
+
+	surfLeaves = malloc( (size_t)MAX( numSurfLeafEntries, 1 ) * sizeof( unsigned int ) );
+	fillCursor = malloc( (size_t)numCullSurfs * sizeof( int ) );
+	{
+		unsigned int running = 0;
+
+		for ( i = 0; i < numCullSurfs; i++ ) {
+			cullSurfs[i].leafFirst = running;
+			cullSurfs[i].leafCount = leafCountPerSlot[i];
+			fillCursor[i] = (int)running;
+			running += leafCountPerSlot[i];
+		}
+	}
+	for ( i = 0; i < tr_world.numLeafs; i++ ) {
+		const dleaf_t *leaf = &tr_world.leafs[i];
+
+		for ( j = 0; j < leaf->numLeafSurfaces; j++ ) {
+			int surfIdx = tr_world.leafSurfaces[leaf->firstLeafSurface + j];
+			int slot = ( surfIdx >= 0 && surfIdx < tr_world.numSurfaces ) ? s_surfSlotByIndex[surfIdx] : -1;
+
+			if ( slot >= 0 ) {
+				surfLeaves[fillCursor[slot]++] = (unsigned int)i;
+			}
+		}
+	}
+	free( fillCursor );
+	free( leafCountPerSlot );
+
+	s_cullLeafWords = ( (unsigned int)tr_world.numLeafs + 31u ) / 32u;
+	s_cullViewWords = s_cullLeafWords + (unsigned int)numEligibleGroups * 5u;
+	s_cullSlotWords = (unsigned int)numCullSurfs + (unsigned int)VK_CULL_MAX_VIEWS * s_cullViewWords;
+
+	{
+		void *mapped;
+
+		create_mapped_storage_buffer( (VkDeviceSize)numCullSurfs * sizeof( vkCullSurface_t ),
+			VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &s_cullSurfBuffer, &s_cullSurfMemory, &mapped );
+		memcpy( mapped, cullSurfs, (size_t)numCullSurfs * sizeof( vkCullSurface_t ) );
+		qvkUnmapMemory( vk.device, s_cullSurfMemory );
+
+		create_mapped_storage_buffer( (VkDeviceSize)MAX( numSurfLeafEntries, 1 ) * sizeof( unsigned int ),
+			VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &s_cullLeafBuffer, &s_cullLeafMemory, &mapped );
+		memcpy( mapped, surfLeaves, (size_t)numSurfLeafEntries * sizeof( unsigned int ) );
+		qvkUnmapMemory( vk.device, s_cullLeafMemory );
+
+		create_mapped_storage_buffer( (VkDeviceSize)VK_FRAMES_IN_FLIGHT * s_cullSlotWords * sizeof( unsigned int ),
+			VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
+			&s_cullArenaBuffer, &s_cullArenaMemory, &mapped );
+		memset( mapped, 0, (size_t)VK_FRAMES_IN_FLIGHT * s_cullSlotWords * sizeof( unsigned int ) );
+		s_cullArenaMapped = (unsigned int *)mapped;
+
+		create_device_local_buffer_empty( (VkDeviceSize)VK_FRAMES_IN_FLIGHT * VK_CULL_MAX_VIEWS * numCullIndexes * sizeof( unsigned int ),
+			VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, &s_cullOutBuffer, &s_cullOutMemory );
+	}
+
+	{
+		VkDescriptorBufferInfo infos[5];
+		VkWriteDescriptorSet writes[5];
+
+		memset( infos, 0, sizeof( infos ) );
+		infos[0].buffer = s_cullSurfBuffer; infos[0].range = VK_WHOLE_SIZE;
+		infos[1].buffer = s_cullLeafBuffer; infos[1].range = VK_WHOLE_SIZE;
+		infos[2].buffer = s_staticIndexBuffer; infos[2].range = VK_WHOLE_SIZE;
+		infos[3].buffer = s_cullArenaBuffer; infos[3].range = VK_WHOLE_SIZE;
+		infos[4].buffer = s_cullOutBuffer; infos[4].range = VK_WHOLE_SIZE;
+
+		memset( writes, 0, sizeof( writes ) );
+		for ( i = 0; i < 5; i++ ) {
+			writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			writes[i].dstSet = s_cullDescSet;
+			writes[i].dstBinding = (uint32_t)i;
+			writes[i].descriptorCount = 1;
+			writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			writes[i].pBufferInfo = &infos[i];
+		}
+		qvkUpdateDescriptorSets( vk.device, 5, writes, 0, NULL );
+	}
+
+	s_cullLeafBitsScratch = malloc( (size_t)s_cullLeafWords * sizeof( unsigned int ) );
+	s_cullNumSurfs = numCullSurfs;
+	s_cullNumGroups = numEligibleGroups;
+	s_cullNumIndexes = numCullIndexes;
+
+	free( surfLeaves );
+	free( cullSurfs );
+
+	ri.Printf( PRINT_ALL, "...vk_world_build: GPU culling %d surfaces, %d groups, %d indexes\n",
+		numCullSurfs, numEligibleGroups, numCullIndexes );
+}
+
+qboolean VK_WorldCullBeginView( void ) {
+	unsigned int *slot, *cmd;
+	unsigned int outBase;
+	int g;
+
+	if ( !s_cullPipeline || !s_cullArenaMapped || s_cullNumViewsThisFrame >= VK_CULL_MAX_VIEWS ||
+		 ( r_vkGpuCull && !r_vkGpuCull->integer ) ) {
+		s_cullView.active = qfalse;
+		return qfalse;
+	}
+
+	if ( ++s_cullStamp == 0 ) {
+		s_cullStamp = 1;
+	}
+
+	s_cullView.active = qtrue;
+	s_cullView.view = s_cullNumViewsThisFrame++;
+	s_cullView.stamp = s_cullStamp;
+
+	memset( s_cullLeafBitsScratch, 0, (size_t)s_cullLeafWords * sizeof( unsigned int ) );
+
+	slot = s_cullArenaMapped + s_cullFrameSlotBase;
+	cmd = slot + (unsigned int)s_cullNumSurfs + (unsigned int)s_cullView.view * s_cullViewWords + s_cullLeafWords;
+	outBase = (unsigned int)( ( vk_current_frame_slot() * (unsigned int)VK_CULL_MAX_VIEWS + (unsigned int)s_cullView.view ) * (unsigned int)s_cullNumIndexes );
+	for ( g = 0; g < s_cullNumGroups; g++, cmd += 5 ) {
+		cmd[0] = 0;
+		cmd[1] = 1;
+		cmd[2] = outBase + (unsigned int)s_groupFirstIndex[g];
+		cmd[3] = 0;
+		cmd[4] = 0;
+	}
+
+	return qtrue;
+}
+
+void VK_WorldCullMarkLeaf( int leafIndex ) {
+	if ( !s_cullView.active || leafIndex < 0 ) {
+		return;
+	}
+	s_cullLeafBitsScratch[(unsigned int)leafIndex >> 5] |= 1u << ( (unsigned int)leafIndex & 31u );
+}
+
+void VK_WorldCullDispatch( const cullPlane_t frustum[NUM_FRUSTUM_PLANES], const vec3_t viewOrigin ) {
+	vkCullPush_t push;
+	VkMemoryBarrier barrier;
+	int i;
+
+	if ( !s_cullView.active ) {
+		return;
+	}
+	s_cullView.active = qfalse;
+
+	memset( &push, 0, sizeof( push ) );
+	for ( i = 0; i < NUM_FRUSTUM_PLANES; i++ ) {
+		push.frustum[i][0] = frustum[i].normal[0];
+		push.frustum[i][1] = frustum[i].normal[1];
+		push.frustum[i][2] = frustum[i].normal[2];
+		push.frustum[i][3] = frustum[i].dist;
+	}
+	push.viewOrigin[0] = viewOrigin[0];
+	push.viewOrigin[1] = viewOrigin[1];
+	push.viewOrigin[2] = viewOrigin[2];
+	push.numSurfs = (uint32_t)s_cullNumSurfs;
+	push.leafBitsOfs = s_cullFrameSlotBase + (uint32_t)s_cullNumSurfs + (uint32_t)s_cullView.view * s_cullViewWords;
+	push.skipOfs = s_cullFrameSlotBase;
+	push.cmdOfs = push.leafBitsOfs + s_cullLeafWords;
+	push.viewStamp = s_cullView.stamp;
+	push.flags = 0;
+
+	memcpy( s_cullArenaMapped + push.leafBitsOfs, s_cullLeafBitsScratch, (size_t)s_cullLeafWords * sizeof( unsigned int ) );
+
+	qvkCmdBindPipeline( vk.command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, s_cullPipeline );
+	qvkCmdBindDescriptorSets( vk.command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, s_cullPipelineLayout, 0, 1, &s_cullDescSet, 0, NULL );
+	qvkCmdPushConstants( vk.command_buffer, s_cullPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof( push ), &push );
+	qvkCmdDispatch( vk.command_buffer, ( (uint32_t)s_cullNumSurfs + 63u ) / 64u, 1, 1 );
+
+	barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+	barrier.pNext = NULL;
+	barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+	barrier.dstAccessMask = VK_ACCESS_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_INDEX_READ_BIT;
+	qvkCmdPipelineBarrier( vk.command_buffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+		VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, 1, &barrier, 0, NULL, 0, NULL );
+
+	s_cullLastDispatchedView = s_cullView.view;
+}
+
 void vk_world_build( void ) {
 	vkWorldVertex_t *verts;
 	uint32_t *indexes;
@@ -1040,12 +1522,14 @@ void vk_world_build( void ) {
 	vk_create_device_local_buffer( verts, (VkDeviceSize)nextVertSlot * sizeof( vkWorldVertex_t ),
 		VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &s_staticVertexBuffer, &s_staticVertexMemory );
 	vk_create_device_local_buffer( indexes, (VkDeviceSize)writeOffset * sizeof( uint32_t ),
-		VK_BUFFER_USAGE_INDEX_BUFFER_BIT, &s_staticIndexBuffer, &s_staticIndexMemory );
+		VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &s_staticIndexBuffer, &s_staticIndexMemory );
 
 	s_batches = batches; // already sized to numDrawable, no need to shrink
 	s_numBatches = numBatches;
 	s_surfRefs = surfRefs;
 	s_built = qtrue;
+
+	BuildWorldCullData();
 
 	PrewarmPipelines();
 
@@ -1665,6 +2149,11 @@ void vk_world_begin_frame( void ) {
 	s_dynBrushLMRegionBase = slot * (uint32_t)BRUSH_DYN_CAPACITY;
 	s_dynBrushExtraRegionBase = slot * (uint32_t)BRUSH_DYN_CAPACITY;
 	s_dynFoliageRegionBase = slot * s_dynFoliageCapacity;
+
+	s_cullFrameSlotBase = slot * s_cullSlotWords;
+	s_cullNumViewsThisFrame = 0;
+	s_cullLastDispatchedView = -1;
+	s_cullView.active = qfalse;
 }
 
 // Shared by vk_world_draw/vk_world_draw_transparent: mvp/fog/portal-clip push constants, identical for both passes within a frame.
@@ -1779,6 +2268,7 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 	VkDeviceSize dlightVbOffset = (VkDeviceSize)s_dynDlightRegionBase * sizeof( vk2d_vertex_t );
 	int i;
 	qboolean lmBufferBound = qfalse, bound2DBuffer = qfalse, staticBufferBound = qfalse;
+	int boundStaticIndexKind = 0; // 0 = none, 1 = s_staticIndexBuffer, 2 = s_cullOutBuffer
 	static qboolean firstDraw = qtrue;
 
 	if ( !s_built ) {
@@ -1809,20 +2299,34 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 		} else if ( batch->staticEligible ) {
 			float colorMul[4], colorAdd[4];
 			VkDeviceSize zeroOffset = 0;
+			qboolean useGpuCull = ( s_batchCullGroup && s_batchCullGroup[i] >= 0 && s_cullLastDispatchedView >= 0 );
 
 			pipeline = vk_getWorldStaticLightmapPipeline( shader->cullType, shader->stages[0].alphaTestFunc );
 			vk_bind_pipeline_cached( pipeline );
 			if ( !staticBufferBound ) {
 				qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_staticVertexBuffer, &zeroOffset );
-				qvkCmdBindIndexBuffer( vk.command_buffer, s_staticIndexBuffer, 0, VK_INDEX_TYPE_UINT32 );
 				staticBufferBound = qtrue; lmBufferBound = qfalse; bound2DBuffer = qfalse;
+			}
+			if ( useGpuCull && boundStaticIndexKind != 2 ) {
+				qvkCmdBindIndexBuffer( vk.command_buffer, s_cullOutBuffer, 0, VK_INDEX_TYPE_UINT32 );
+				boundStaticIndexKind = 2;
+			} else if ( !useGpuCull && boundStaticIndexKind != 1 ) {
+				qvkCmdBindIndexBuffer( vk.command_buffer, s_staticIndexBuffer, 0, VK_INDEX_TYPE_UINT32 );
+				boundStaticIndexKind = 1;
 			}
 
 			vk_bind_descriptor_set_cached( vk.static_lightmap_pipeline_layout, 0, batch->descriptor, 0, NULL );
 
 			ComputeStaticStageColor( shader, batch->lightmapIdx == s_whiteLightmapIdx, colorMul, colorAdd );
 			PushStaticWorldTransform( mvp, fogPush, colorMul, colorAdd );
-			DrawStaticStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs );
+			if ( useGpuCull ) {
+				unsigned int cmdWordOffset = s_cullFrameSlotBase + (unsigned int)s_cullNumSurfs +
+					(unsigned int)s_cullLastDispatchedView * s_cullViewWords + s_cullLeafWords + (unsigned int)s_batchCullGroup[i] * 5u;
+				qvkCmdDrawIndexedIndirect( vk.command_buffer, s_cullArenaBuffer,
+					(VkDeviceSize)cmdWordOffset * sizeof( unsigned int ), 1, 5 * sizeof( unsigned int ) );
+			} else {
+				DrawStaticStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs );
+			}
 			PushWorldTransform( mvp, fogPush );
 			firstExtraStage = 1;
 		} else {

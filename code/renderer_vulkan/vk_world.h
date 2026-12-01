@@ -27,4 +27,8 @@ void vk_world_draw_brushmodel( const refEntity_t *ent, int bmodelIndex, const fl
 // First currently-visible isPortal surface (tr_shader.h), if any: its world-space plane plus a representative point (for tr_portal.c's RT_PORTALSURFACE search).
 qboolean vk_world_findVisiblePortalSurface( vec3_t outNormal, float *outDist, vec3_t outPoint );
 
+qboolean VK_WorldCullBeginView( void );
+void VK_WorldCullMarkLeaf( int leafIndex );
+void VK_WorldCullDispatch( const cullPlane_t frustum[NUM_FRUSTUM_PLANES], const vec3_t viewOrigin );
+
 #endif // VK_WORLD_H_
