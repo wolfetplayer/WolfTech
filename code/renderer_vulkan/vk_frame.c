@@ -64,6 +64,10 @@ void vk_destroy_sync_primitives( void ) {
 qboolean vk_begin_frame( void ) {
 	VkResult result;
 
+	if ( vk_restart_pending() ) {
+		return qfalse;
+	}
+
 	if ( vk.swapchain == VK_NULL_HANDLE ) {
 		// Left this way by a previous recreate finding a zero-sized (e.g. minimized) window; retry now that a new frame is starting, without touching any sync primitives below until one exists again.
 		vk_recreateSwapChain();
@@ -75,18 +79,27 @@ qboolean vk_begin_frame( void ) {
 	s_frameSlot = ( s_frameSlot + 1 ) % VK_FRAMES_IN_FLIGHT;
 
 	// Throttles the CPU to VK_FRAMES_IN_FLIGHT frames ahead of the GPU, not 1 -- only blocks once the GPU has genuinely fallen a whole cycle behind.
-	VK_CHECK( qvkWaitForFences( vk.device, 1, &fence_renderFinished[s_frameSlot], VK_FALSE, 1000000000ull ) );
+	if ( vk_wait_for_fence( fence_renderFinished[s_frameSlot], "frame throttle" ) != VK_SUCCESS ) {
+		return qfalse;
+	}
 
 	result = qvkAcquireNextImageKHR( vk.device, vk.swapchain, UINT64_MAX,
 		sema_imageAvailable[s_frameSlot], VK_NULL_HANDLE, &vk.idx_swapchain_image );
 
-	if ( result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR ) {
-		qvkDeviceWaitIdle( vk.device );
+	if ( vk_check_device_lost( result, "vkAcquireNextImageKHR" ) || vk_check_surface_lost( result, "vkAcquireNextImageKHR" ) ) {
+		return qfalse;
+	}
+	if ( result == VK_ERROR_OUT_OF_DATE_KHR ) {
+		if ( vk_check_device_lost( qvkDeviceWaitIdle( vk.device ), "vkDeviceWaitIdle" ) ) {
+			return qfalse;
+		}
 		vk_recreateSwapChain();
 		return qfalse;
 	}
 	if ( result == VK_SUBOPTIMAL_KHR ) {
-		s_swapchainSuboptimal = qtrue;
+		if ( vk_swapchainSizeChanged() ) {
+			s_swapchainSuboptimal = qtrue;
+		}
 	} else if ( result != VK_SUCCESS ) {
 		ri.Printf( PRINT_ALL, "Vulkan: error %s returned by qvkAcquireNextImageKHR\n", cvtResToStr( result ) );
 	}
@@ -187,6 +200,10 @@ void vk_clear_stencil_only( void ) {
 void vk_end_frame( void ) {
 	VK_CHECK( qvkEndCommandBuffer( vk.command_buffer ) );
 
+	if ( vk_restart_pending() ) {
+		return;
+	}
+
 	VkPipelineStageFlags wait_dst_stage_mask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 
 	VkSubmitInfo submit_info;
@@ -200,7 +217,13 @@ void vk_end_frame( void ) {
 	submit_info.signalSemaphoreCount = 1;
 	submit_info.pSignalSemaphores = &sema_renderFinished[vk.idx_swapchain_image];
 
-	VK_CHECK( qvkQueueSubmit( vk.queue, 1, &submit_info, fence_renderFinished[s_frameSlot] ) );
+	VkResult submitResult = qvkQueueSubmit( vk.queue, 1, &submit_info, fence_renderFinished[s_frameSlot] );
+	if ( vk_check_device_lost( submitResult, "vkQueueSubmit" ) ) {
+		return;
+	}
+	if ( submitResult != VK_SUCCESS ) {
+		ri.Printf( PRINT_ALL, "Vulkan: error %s returned by qvkQueueSubmit\n", cvtResToStr( submitResult ) );
+	}
 
 	VkPresentInfoKHR present_info;
 	present_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -213,18 +236,27 @@ void vk_end_frame( void ) {
 	present_info.pResults = NULL;
 
 	VkResult result = qvkQueuePresentKHR( vk.queue, &present_info );
-	if ( result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR ) {
-		qvkDeviceWaitIdle( vk.device );
+	if ( vk_check_device_lost( result, "vkQueuePresentKHR" ) || vk_check_surface_lost( result, "vkQueuePresentKHR" ) ) {
+		return;
+	}
+	if ( result == VK_ERROR_OUT_OF_DATE_KHR ) {
+		if ( vk_check_device_lost( qvkDeviceWaitIdle( vk.device ), "vkDeviceWaitIdle" ) ) {
+			return;
+		}
 		vk_recreateSwapChain();
 		s_swapchainSuboptimal = qfalse;
 		return;
 	}
 	if ( result == VK_SUBOPTIMAL_KHR ) {
-		s_swapchainSuboptimal = qtrue;
+		if ( vk_swapchainSizeChanged() ) {
+			s_swapchainSuboptimal = qtrue;
+		}
 	}
 	if ( s_swapchainSuboptimal ) {
 		s_swapchainSuboptimal = qfalse;
-		qvkDeviceWaitIdle( vk.device );
+		if ( vk_check_device_lost( qvkDeviceWaitIdle( vk.device ), "vkDeviceWaitIdle" ) ) {
+			return;
+		}
 		vk_recreateSwapChain();
 	}
 }

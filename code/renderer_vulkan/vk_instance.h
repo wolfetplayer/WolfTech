@@ -136,6 +136,12 @@ void vk_clearProcAddress( void );
 
 const char *cvtResToStr( VkResult result );
 
+qboolean vk_restart_pending( void );
+qboolean vk_check_device_lost( VkResult result, const char *what );
+qboolean vk_check_surface_lost( VkResult result, const char *what );
+VkResult vk_wait_for_fence( VkFence fence, const char *what );
+void vk_log_device_fault( void );
+
 #ifndef NDEBUG
 #define VK_CHECK(function_call) { \
 	VkResult result = function_call; \
@@ -211,6 +217,8 @@ struct Vk_Instance {
 	VkPipelineLayout foliage_instanced_pipeline_layout;
 
 	qboolean bindless;
+	qboolean deviceFault;
+	qboolean restartPending;
 	VkDescriptorSetLayout bindless_set_layout;
 	VkDescriptorPool bindless_pool;
 	VkDescriptorSet bindless_set;

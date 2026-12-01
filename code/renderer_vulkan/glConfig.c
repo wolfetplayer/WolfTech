@@ -85,6 +85,12 @@ void R_GetGlConfig( glconfig_t *const pOut ) {
 	*pOut = glConfig;
 }
 
+void R_SetGlConfigDriverInfo( const char *renderer, const char *vendor, const char *version ) {
+	Q_strncpyz( glConfig.renderer_string, renderer, sizeof( glConfig.renderer_string ) );
+	Q_strncpyz( glConfig.vendor_string, vendor, sizeof( glConfig.vendor_string ) );
+	Q_strncpyz( glConfig.version_string, version, sizeof( glConfig.version_string ) );
+}
+
 void R_glConfigInit( void ) {
 	// these values force the UI to disable driver selection
 	glConfig.driverType = GLDRV_ICD;

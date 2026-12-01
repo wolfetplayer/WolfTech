@@ -149,8 +149,19 @@ void vk_end_one_shot_cmd( VkCommandBuffer cmd ) {
 	submit_info.signalSemaphoreCount = 0;
 	submit_info.pSignalSemaphores = NULL;
 
-	VK_CHECK( qvkQueueSubmit( vk.queue, 1, &submit_info, VK_NULL_HANDLE ) );
-	VK_CHECK( qvkQueueWaitIdle( vk.queue ) ); // not per-frame, a wait-idle is fine
+	{
+		VkResult submitResult = qvkQueueSubmit( vk.queue, 1, &submit_info, VK_NULL_HANDLE );
+		if ( submitResult != VK_SUCCESS ) {
+			ri.Printf( PRINT_ALL, "Vulkan: error %s returned by qvkQueueSubmit\n", cvtResToStr( submitResult ) );
+		}
+		if ( !vk_check_device_lost( submitResult, "vkQueueSubmit (upload)" ) ) {
+			VkResult waitResult = qvkQueueWaitIdle( vk.queue ); // not per-frame, a wait-idle is fine
+			if ( waitResult != VK_SUCCESS ) {
+				ri.Printf( PRINT_ALL, "Vulkan: error %s returned by qvkQueueWaitIdle\n", cvtResToStr( waitResult ) );
+			}
+			vk_check_device_lost( waitResult, "vkQueueWaitIdle (upload)" );
+		}
+	}
 
 	qvkFreeCommandBuffers( vk.device, vk.command_pool, 1, &cmd );
 }

@@ -158,6 +158,16 @@ void vk_createSwapChain( VkDevice device, VkSurfaceKHR surface, VkSurfaceFormatK
 	}
 }
 
+qboolean vk_swapchainSizeChanged( void ) {
+	VkSurfaceCapabilitiesKHR caps;
+
+	if ( qvkGetPhysicalDeviceSurfaceCapabilitiesKHR( vk.physical_device, vk.surface, &caps ) != VK_SUCCESS ||
+		 caps.currentExtent.width == 0xFFFFFFFFu ) {
+		return qfalse;
+	}
+	return ( caps.currentExtent.width != vk.swapchain_extent.width || caps.currentExtent.height != vk.swapchain_extent.height ) ? qtrue : qfalse;
+}
+
 void vk_destroySwapChain( void ) {
 	uint32_t i;
 	for ( i = 0; i < vk.swapchain_image_count; i++ ) {

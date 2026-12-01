@@ -5,8 +5,11 @@
 
 #include "VKimpl.h"
 #include "vk_instance.h"
+#include "glConfig.h"
 
 struct Vk_Instance vk;
+
+static PFN_vkGetDeviceFaultInfoEXT qvkGetDeviceFaultInfoEXT;
 
 // Vulkan API functions used by the renderer.
 PFN_vkGetInstanceProcAddr                       qvkGetInstanceProcAddr;
@@ -433,12 +436,14 @@ static void vk_selectQueueFamilyForPresentation( void ) {
 
 
 static void vk_createLogicalDevice( void ) {
-	static const char *device_extensions[1] = {
-		VK_KHR_SWAPCHAIN_EXTENSION_NAME
-	};
-
+	const char *enabledExtensions[2];
+	uint32_t numEnabledExtensions = 0;
 	uint32_t nDevExts = 0;
 	VkBool32 swapchainExtFound = VK_FALSE;
+	VkBool32 deviceFaultExtFound = VK_FALSE;
+	VkPhysicalDeviceFaultFeaturesEXT faultFeatures;
+	qboolean enableDeviceFault = qfalse;
+	void *pNextChain = NULL;
 
 	qvkEnumerateDeviceExtensionProperties( vk.physical_device, NULL, &nDevExts, NULL );
 
@@ -447,9 +452,10 @@ static void vk_createLogicalDevice( void ) {
 
 	uint32_t j;
 	for ( j = 0; j < nDevExts; j++ ) {
-		if ( !strcmp( device_extensions[0], pDeviceExt[j].extensionName ) ) {
+		if ( !strcmp( VK_KHR_SWAPCHAIN_EXTENSION_NAME, pDeviceExt[j].extensionName ) ) {
 			swapchainExtFound = VK_TRUE;
-			break;
+		} else if ( !strcmp( VK_EXT_DEVICE_FAULT_EXTENSION_NAME, pDeviceExt[j].extensionName ) ) {
+			deviceFaultExtFound = VK_TRUE;
 		}
 	}
 	free( pDeviceExt );
@@ -457,6 +463,26 @@ static void vk_createLogicalDevice( void ) {
 	if ( !swapchainExtFound ) {
 		ri.Error( ERR_FATAL, "VK_KHR_SWAPCHAIN_EXTENSION_NAME is not available" );
 	}
+	enabledExtensions[numEnabledExtensions++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+
+	memset( &faultFeatures, 0, sizeof( faultFeatures ) );
+	if ( deviceFaultExtFound && qvkGetPhysicalDeviceFeatures2 != NULL ) {
+		VkPhysicalDeviceFeatures2 features2;
+
+		faultFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT;
+		memset( &features2, 0, sizeof( features2 ) );
+		features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+		features2.pNext = &faultFeatures;
+		qvkGetPhysicalDeviceFeatures2( vk.physical_device, &features2 );
+
+		if ( faultFeatures.deviceFault ) {
+			enableDeviceFault = qtrue;
+			faultFeatures.deviceFaultVendorBinary = VK_FALSE;
+			enabledExtensions[numEnabledExtensions++] = VK_EXT_DEVICE_FAULT_EXTENSION_NAME;
+		}
+	}
+	vk.deviceFault = enableDeviceFault ? qtrue : qfalse;
+	ri.Printf( PRINT_ALL, " Vulkan: device fault reports %s\n", vk.deviceFault ? "on" : "off" );
 
 	const float priority = 1.0f;
 	VkDeviceQueueCreateInfo queue_desc;
@@ -511,8 +537,8 @@ static void vk_createLogicalDevice( void ) {
 	device_desc.pQueueCreateInfos = &queue_desc;
 	device_desc.enabledLayerCount = 0;
 	device_desc.ppEnabledLayerNames = NULL;
-	device_desc.enabledExtensionCount = 1;
-	device_desc.ppEnabledExtensionNames = device_extensions;
+	device_desc.enabledExtensionCount = numEnabledExtensions;
+	device_desc.ppEnabledExtensionNames = enabledExtensions;
 	device_desc.pEnabledFeatures = &vk.features;
 
 	if ( vk.bindless ) {
@@ -522,11 +548,60 @@ static void vk_createLogicalDevice( void ) {
 		enableFeatures12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
 		enableFeatures12.descriptorBindingPartiallyBound = VK_TRUE;
 		enableFeatures12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
-		device_desc.pNext = &enableFeatures12;
+		enableFeatures12.pNext = pNextChain;
+		pNextChain = &enableFeatures12;
 	}
+
+	if ( enableDeviceFault ) {
+		faultFeatures.pNext = pNextChain;
+		pNextChain = &faultFeatures;
+	}
+
+	device_desc.pNext = pNextChain;
 
 	ri.Printf( PRINT_ALL, " Create logical device: vk.device \n" );
 	VK_CHECK( qvkCreateDevice( vk.physical_device, &device_desc, NULL, &vk.device ) );
+
+	qvkGetDeviceFaultInfoEXT = vk.deviceFault ?
+		(PFN_vkGetDeviceFaultInfoEXT)qvkGetDeviceProcAddr( vk.device, "vkGetDeviceFaultInfoEXT" ) : NULL;
+}
+
+static void vk_reportDriverInfo( void ) {
+	VkPhysicalDeviceProperties props;
+	VkPhysicalDeviceDriverProperties driverProps;
+	qboolean haveDriverProps = qfalse;
+	char rendererStr[MAX_STRING_CHARS];
+	char vendorStr[MAX_STRING_CHARS];
+	char versionStr[MAX_STRING_CHARS];
+
+	qvkGetPhysicalDeviceProperties( vk.physical_device, &props );
+
+	memset( &driverProps, 0, sizeof( driverProps ) );
+	if ( vk.instanceVersion >= VK_API_VERSION_1_2 && props.apiVersion >= VK_API_VERSION_1_2 && qvkGetPhysicalDeviceProperties2 != NULL ) {
+		VkPhysicalDeviceProperties2 props2;
+
+		driverProps.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
+		memset( &props2, 0, sizeof( props2 ) );
+		props2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+		props2.pNext = &driverProps;
+		qvkGetPhysicalDeviceProperties2( vk.physical_device, &props2 );
+		haveDriverProps = ( driverProps.driverName[0] != '\0' ) ? qtrue : qfalse;
+	}
+
+	Q_strncpyz( rendererStr, props.deviceName, sizeof( rendererStr ) );
+	Com_sprintf( versionStr, sizeof( versionStr ), "API: %d.%d.%d",
+		(int)VK_VERSION_MAJOR( props.apiVersion ), (int)VK_VERSION_MINOR( props.apiVersion ), (int)VK_VERSION_PATCH( props.apiVersion ) );
+
+	if ( haveDriverProps ) {
+		Q_strncpyz( vendorStr, driverProps.driverName, sizeof( vendorStr ) );
+		Q_strcat( versionStr, sizeof( versionStr ), va( " Driver: %s", driverProps.driverInfo ) );
+	} else {
+		Com_sprintf( vendorStr, sizeof( vendorStr ), "Unknown (0x%04X)", props.vendorID );
+		Q_strcat( versionStr, sizeof( versionStr ), va( " Driver: 0x%08X", props.driverVersion ) );
+	}
+
+	ri.Printf( PRINT_ALL, " Vulkan: GPU %s, driver %s, %s\n", rendererStr, vendorStr, versionStr );
+	R_SetGlConfigDriverInfo( rendererStr, vendorStr, versionStr );
 }
 
 
@@ -652,6 +727,7 @@ void vk_getProcAddress( void ) {
 	vk_selectSurfaceFormat();
 	vk_selectQueueFamilyForPresentation();
 	vk_createLogicalDevice();
+	vk_reportDriverInfo();
 
 	vk_loadDeviceFunctions();
 
@@ -705,4 +781,138 @@ const char *cvtResToStr( VkResult result ) {
 		case VK_ERROR_VALIDATION_FAILED_EXT: return "VK_ERROR_VALIDATION_FAILED_EXT";
 		default: return "UNKNOWN_ERROR";
 	}
+}
+
+#define VK_LOST_SERIES_MSEC  60000
+#define VK_LOST_MAX_RESTARTS 2
+
+qboolean vk_restart_pending( void ) {
+	return vk.restartPending;
+}
+
+void vk_log_device_fault( void ) {
+	static const char *addressTypes[] = {
+		"none", "invalid read", "invalid write", "invalid execute",
+		"instruction pointer (unknown)", "instruction pointer (invalid)", "instruction pointer (fault)"
+	};
+	VkDeviceFaultCountsEXT counts;
+	VkDeviceFaultInfoEXT info;
+	VkDeviceFaultAddressInfoEXT *addresses = NULL;
+	VkDeviceFaultVendorInfoEXT *vendors = NULL;
+	VkResult result;
+	uint32_t i;
+
+	if ( !qvkGetDeviceFaultInfoEXT || vk.device == VK_NULL_HANDLE ) {
+		return;
+	}
+
+	memset( &counts, 0, sizeof( counts ) );
+	counts.sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT;
+	if ( qvkGetDeviceFaultInfoEXT( vk.device, &counts, NULL ) != VK_SUCCESS ) {
+		return;
+	}
+	counts.vendorBinarySize = 0;
+
+	if ( counts.addressInfoCount ) {
+		addresses = calloc( counts.addressInfoCount, sizeof( *addresses ) );
+	}
+	if ( counts.vendorInfoCount ) {
+		vendors = calloc( counts.vendorInfoCount, sizeof( *vendors ) );
+	}
+	if ( !addresses ) {
+		counts.addressInfoCount = 0;
+	}
+	if ( !vendors ) {
+		counts.vendorInfoCount = 0;
+	}
+
+	memset( &info, 0, sizeof( info ) );
+	info.sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT;
+	info.pAddressInfos = addresses;
+	info.pVendorInfos = vendors;
+	result = qvkGetDeviceFaultInfoEXT( vk.device, &counts, &info );
+	if ( result == VK_SUCCESS || result == VK_INCOMPLETE ) {
+		ri.Printf( PRINT_ALL, "Vulkan: device fault: %s\n", info.description[0] ? info.description : "(no description)" );
+		for ( i = 0; i < counts.addressInfoCount; i++ ) {
+			ri.Printf( PRINT_ALL, "  %s at 0x%llx (precision 0x%llx)\n",
+				( (unsigned)addresses[i].addressType < ARRAY_LEN( addressTypes ) ) ? addressTypes[addresses[i].addressType] : "unknown",
+				(unsigned long long)addresses[i].reportedAddress, (unsigned long long)addresses[i].addressPrecision );
+		}
+		for ( i = 0; i < counts.vendorInfoCount; i++ ) {
+			ri.Printf( PRINT_ALL, "  vendor fault: %s (code 0x%llx, data 0x%llx)\n", vendors[i].description,
+				(unsigned long long)vendors[i].vendorFaultCode, (unsigned long long)vendors[i].vendorFaultData );
+		}
+	}
+	free( addresses );
+	free( vendors );
+}
+
+static void vk_request_restart( const char *error, const char *what ) {
+	cvar_t *lostTime, *lostRestarts;
+	int now, restarts;
+
+	if ( vk.restartPending ) {
+		return;
+	}
+	vk.restartPending = qtrue;
+
+	lostTime = ri.Cvar_Get( "r_vkLostTime", "0", CVAR_ROM | CVAR_TEMP );
+	lostRestarts = ri.Cvar_Get( "r_vkLostRestarts", "0", CVAR_ROM | CVAR_TEMP );
+	now = ri.Milliseconds();
+	restarts = ( now - lostTime->integer > VK_LOST_SERIES_MSEC ) ? 1 : lostRestarts->integer + 1;
+	ri.Cvar_Set( "r_vkLostTime", va( "%i", now ) );
+	ri.Cvar_Set( "r_vkLostRestarts", va( "%i", restarts ) );
+
+	if ( restarts > VK_LOST_MAX_RESTARTS ) {
+		ri.Error( ERR_FATAL, "Vulkan: %s in %s, again after restarting the renderer.\n"
+			"This is often a graphics driver problem - try updating your GPU driver.\n"
+			"Workaround: switch to the OpenGL renderer (set cl_renderer to opengl1).\n", error, what );
+	}
+
+	ri.Printf( PRINT_WARNING, "Vulkan: %s in %s, restarting the renderer\n", error, what );
+	ri.Cmd_ExecuteText( EXEC_INSERT, "vid_restart\n" );
+}
+
+qboolean vk_check_device_lost( VkResult result, const char *what ) {
+	if ( result == VK_ERROR_DEVICE_LOST ) {
+		if ( !vk.restartPending ) {
+			vk_log_device_fault();
+		}
+		vk_request_restart( "the GPU device was lost (VK_ERROR_DEVICE_LOST)", what );
+		return qtrue;
+	}
+	return qfalse;
+}
+
+qboolean vk_check_surface_lost( VkResult result, const char *what ) {
+	if ( result == VK_ERROR_SURFACE_LOST_KHR ) {
+		vk_request_restart( "the window surface was lost (VK_ERROR_SURFACE_LOST_KHR)", what );
+		return qtrue;
+	}
+	return qfalse;
+}
+
+#define VK_FENCE_TIMEOUT_NS 10000000000ull
+#define VK_FENCE_HANG_STEPS 3
+
+VkResult vk_wait_for_fence( VkFence fence, const char *what ) {
+	VkResult result;
+	int step;
+
+	for ( step = 1; ; step++ ) {
+		result = qvkWaitForFences( vk.device, 1, &fence, VK_TRUE, VK_FENCE_TIMEOUT_NS );
+		if ( result != VK_TIMEOUT ) {
+			break;
+		}
+		if ( step == VK_FENCE_HANG_STEPS ) {
+			ri.Error( ERR_FATAL, "Vulkan: the GPU stopped responding (%s timed out after %d s).\n"
+				"This is often a graphics driver problem - try updating your GPU driver.\n"
+				"Workaround: switch to the OpenGL renderer (set cl_renderer to opengl1).\n",
+				what, (int)( step * ( VK_FENCE_TIMEOUT_NS / 1000000000ull ) ) );
+		}
+		ri.Printf( PRINT_WARNING, "Vulkan: the GPU hasn't finished a frame for %d s (%s), waiting for a driver reset\n",
+			(int)( step * ( VK_FENCE_TIMEOUT_NS / 1000000000ull ) ), what );
+	}
+	vk_check_device_lost( result, what );
+	return result;
 }

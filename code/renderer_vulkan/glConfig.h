@@ -13,5 +13,6 @@ void R_SetWinResolution( int w, int h );
 void R_glConfigInit( void );
 void R_glConfigClear( void );
 void R_GetGlConfig( glconfig_t *const pOut );
+void R_SetGlConfigDriverInfo( const char *renderer, const char *vendor, const char *version );
 
 #endif // GLCONFIG_H_
