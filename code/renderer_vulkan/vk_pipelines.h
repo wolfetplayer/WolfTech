@@ -80,6 +80,15 @@ typedef struct {
 } vkEntityInstanceVert_t;
 
 typedef struct {
+	float row0[4];
+	float row1[4];
+	float row2[4];
+	float misc0[4];
+	float misc1[4];
+	float misc2[4];
+} vkSkinInstanceData_t;
+
+typedef struct {
 	float pos[3];
 	float uv[2];
 } vkFoliageBaseVert_t;
@@ -159,6 +168,10 @@ VkPipeline vk_getPipelineEntitySkin( VkBool32 blendEnable, VkBlendFactor srcBlen
 VkPipeline vk_getPipelineEntitySkinMultiTex( int combineMode, VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 lightingDiffuse );
 
 VkPipeline vk_getPipelineEntitySkinBindless( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
+										   VkBool32 lightingDiffuse );
+
+VkPipeline vk_getPipelineEntitySkinBindlessInstanced( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
 										   VkBool32 lightingDiffuse );
 

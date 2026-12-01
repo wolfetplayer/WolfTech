@@ -30,6 +30,7 @@ VkShaderModule vk_entity_skin_multitex_vs;
 
 VkShaderModule vk_entity_lerp_bindless_vs;
 VkShaderModule vk_entity_skin_bindless_vs;
+VkShaderModule vk_entity_skin_bindless_instanced_vs;
 VkShaderModule vk_entity_bindless_fs;
 
 VkShaderModule vk_entity_instanced_vs;
@@ -85,6 +86,8 @@ void vk_loadShaderModules( void ) {
 	extern int entity_lerp_bindless_vert_spv_size;
 	extern unsigned char entity_skin_bindless_vert_spv[];
 	extern int entity_skin_bindless_vert_spv_size;
+	extern unsigned char entity_skin_bindless_instanced_vert_spv[];
+	extern int entity_skin_bindless_instanced_vert_spv_size;
 	extern unsigned char entity_bindless_frag_spv[];
 	extern int entity_bindless_frag_spv_size;
 	extern unsigned char entity_instanced_vert_spv[];
@@ -112,6 +115,7 @@ void vk_loadShaderModules( void ) {
 	create_shader_module( entity_skin_multitex_vert_spv, entity_skin_multitex_vert_spv_size, &vk_entity_skin_multitex_vs );
 	create_shader_module( entity_lerp_bindless_vert_spv, entity_lerp_bindless_vert_spv_size, &vk_entity_lerp_bindless_vs );
 	create_shader_module( entity_skin_bindless_vert_spv, entity_skin_bindless_vert_spv_size, &vk_entity_skin_bindless_vs );
+	create_shader_module( entity_skin_bindless_instanced_vert_spv, entity_skin_bindless_instanced_vert_spv_size, &vk_entity_skin_bindless_instanced_vs );
 	create_shader_module( entity_bindless_frag_spv, entity_bindless_frag_spv_size, &vk_entity_bindless_fs );
 	create_shader_module( entity_instanced_vert_spv, entity_instanced_vert_spv_size, &vk_entity_instanced_vs );
 	create_shader_module( world_foliage_instanced_vert_spv, world_foliage_instanced_vert_spv_size, &vk_world_foliage_instanced_vs );
@@ -137,6 +141,7 @@ void vk_destroyShaderModules( void ) {
 	qvkDestroyShaderModule( vk.device, vk_entity_skin_multitex_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_entity_lerp_bindless_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_entity_skin_bindless_vs, NULL );
+	qvkDestroyShaderModule( vk.device, vk_entity_skin_bindless_instanced_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_entity_bindless_fs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_entity_instanced_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_world_foliage_instanced_vs, NULL );

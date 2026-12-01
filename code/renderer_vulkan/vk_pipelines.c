@@ -327,6 +327,32 @@ void vk_createBindlessResources( void ) {
 		desc.setLayoutCount = 2;
 		desc.pSetLayouts = skinSets;
 		VK_CHECK( qvkCreatePipelineLayout( vk.device, &desc, NULL, &vk.entity_skin_bindless_pipeline_layout ) );
+
+		{
+			VkDescriptorSetLayoutBinding instBindings[2];
+			VkDescriptorSetLayoutCreateInfo layoutInfo;
+
+			instBindings[0].binding = 0;
+			instBindings[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			instBindings[0].descriptorCount = 1;
+			instBindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+			instBindings[0].pImmutableSamplers = NULL;
+			instBindings[1] = instBindings[0];
+			instBindings[1].binding = 1;
+
+			layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+			layoutInfo.pNext = NULL;
+			layoutInfo.flags = 0;
+			layoutInfo.bindingCount = 2;
+			layoutInfo.pBindings = instBindings;
+			VK_CHECK( qvkCreateDescriptorSetLayout( vk.device, &layoutInfo, NULL, &vk.skin_instanced_set_layout ) );
+		}
+
+		skinSets[0] = vk.bindless_set_layout;
+		skinSets[1] = vk.skin_instanced_set_layout;
+		desc.setLayoutCount = 2;
+		desc.pSetLayouts = skinSets;
+		VK_CHECK( qvkCreatePipelineLayout( vk.device, &desc, NULL, &vk.entity_skin_bindless_instanced_pipeline_layout ) );
 	}
 
 	vk.bindless_num_free = VK_BINDLESS_MAX_IMAGES;
@@ -345,6 +371,8 @@ void vk_destroyBindlessResources( void ) {
 	qvkDestroyPipelineLayout( vk.device, vk.ui_bindless_pipeline_layout, NULL );
 	qvkDestroyPipelineLayout( vk.device, vk.entity_bindless_pipeline_layout, NULL );
 	qvkDestroyPipelineLayout( vk.device, vk.entity_skin_bindless_pipeline_layout, NULL );
+	qvkDestroyPipelineLayout( vk.device, vk.entity_skin_bindless_instanced_pipeline_layout, NULL );
+	qvkDestroyDescriptorSetLayout( vk.device, vk.skin_instanced_set_layout, NULL );
 	qvkDestroyDescriptorPool( vk.device, vk.bindless_pool, NULL );
 	qvkDestroyDescriptorSetLayout( vk.device, vk.bindless_set_layout, NULL );
 	for ( i = 0; i < VK_BINDLESS_NUM_SAMPLERS; i++ ) {
@@ -1153,6 +1181,8 @@ static void vk_resetEntityLerpBindlessPipelineCache( void );
 static void vk_destroyEntityLerpBindlessPipelineCache( void );
 static void vk_resetEntitySkinBindlessPipelineCache( void );
 static void vk_destroyEntitySkinBindlessPipelineCache( void );
+static void vk_resetEntitySkinBindlessInstancedPipelineCache( void );
+static void vk_destroyEntitySkinBindlessInstancedPipelineCache( void );
 static void vk_resetEntityInstancedPipelineCache( void );
 static void vk_destroyEntityInstancedPipelineCache( void );
 static void vk_resetFoliageInstancedPipelineCache( void );
@@ -1320,6 +1350,7 @@ void vk_create3DPipelines( void ) {
 	vk_resetEntitySkinMTPipelineCache();
 	vk_resetEntityLerpBindlessPipelineCache();
 	vk_resetEntitySkinBindlessPipelineCache();
+	vk_resetEntitySkinBindlessInstancedPipelineCache();
 	vk_resetEntityInstancedPipelineCache();
 	vk_resetFoliageInstancedPipelineCache();
 }
@@ -1335,6 +1366,7 @@ void vk_destroy3DPipelines( void ) {
 	vk_destroyEntitySkinMTPipelineCache();
 	vk_destroyEntityLerpBindlessPipelineCache();
 	vk_destroyEntitySkinBindlessPipelineCache();
+	vk_destroyEntitySkinBindlessInstancedPipelineCache();
 	vk_destroyEntityInstancedPipelineCache();
 	vk_destroyFoliageInstancedPipelineCache();
 
@@ -2148,6 +2180,76 @@ VkPipeline vk_getPipelineEntitySkinBindless( VkBool32 blendEnable, VkBlendFactor
 		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
 
 	return s_cachedEntitySkinBindlessPipelines[s_numCachedEntitySkinBindlessPipelines++];
+}
+
+typedef cachedEntitySkinKey_t cachedEntitySkinBindlessInstancedKey_t;
+
+#define MAX_CACHED_ENTITY_SKIN_BINDLESS_INSTANCED_PIPELINES 32
+static cachedEntitySkinBindlessInstancedKey_t s_cachedEntitySkinBindlessInstancedKeys[MAX_CACHED_ENTITY_SKIN_BINDLESS_INSTANCED_PIPELINES];
+static VkPipeline s_cachedEntitySkinBindlessInstancedPipelines[MAX_CACHED_ENTITY_SKIN_BINDLESS_INSTANCED_PIPELINES];
+static int s_numCachedEntitySkinBindlessInstancedPipelines;
+
+static void vk_resetEntitySkinBindlessInstancedPipelineCache( void ) {
+	s_numCachedEntitySkinBindlessInstancedPipelines = 0;
+}
+
+static void vk_destroyEntitySkinBindlessInstancedPipelineCache( void ) {
+	int i;
+	for ( i = 0; i < s_numCachedEntitySkinBindlessInstancedPipelines; i++ ) {
+		qvkDestroyPipeline( vk.device, s_cachedEntitySkinBindlessInstancedPipelines[i], NULL );
+	}
+	s_numCachedEntitySkinBindlessInstancedPipelines = 0;
+}
+
+VkPipeline vk_getPipelineEntitySkinBindlessInstanced( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
+										   VkBool32 lightingDiffuse ) {
+	VkVertexInputBindingDescription bindings[2];
+	VkVertexInputAttributeDescription skinAttribs[7];
+	VkVertexInputAttributeDescription attribs[10];
+	entityLitSpecData_t spec_data;
+	VkSpecializationMapEntry spec_entries[5];
+	VkSpecializationInfo specInfo;
+	int i;
+
+	for ( i = 0; i < s_numCachedEntitySkinBindlessInstancedPipelines; i++ ) {
+		const cachedEntitySkinBindlessInstancedKey_t *key = &s_cachedEntitySkinBindlessInstancedKeys[i];
+		if ( key->blendEnable == blendEnable && key->srcBlend == srcBlend && key->dstBlend == dstBlend &&
+			 key->cullMode == cullMode && key->alphaTestFunc == alphaTestFunc && key->polygonOffset == polygonOffset &&
+			 key->lightingDiffuse == lightingDiffuse ) {
+			return s_cachedEntitySkinBindlessInstancedPipelines[i];
+		}
+	}
+
+	if ( s_numCachedEntitySkinBindlessInstancedPipelines >= MAX_CACHED_ENTITY_SKIN_BINDLESS_INSTANCED_PIPELINES ) {
+		ri.Printf( PRINT_WARNING, "MAX_CACHED_ENTITY_SKIN_BINDLESS_INSTANCED_PIPELINES hit, falling back to the default pipeline\n" );
+		return blendEnable ? vk.pipeline_3d_blend : vk.pipeline_3d_opaque;
+	}
+
+	GetEntitySkinAttribs( bindings, skinAttribs );
+	memcpy( attribs, skinAttribs, sizeof( skinAttribs ) );
+	bindings[1].stride = sizeof( vkEntityDynamicBindlessVert_t );
+	attribs[7].location = 7; attribs[7].binding = 1; attribs[7].format = VK_FORMAT_R8G8B8A8_UNORM; attribs[7].offset = offsetof( vkEntityDynamicBindlessVert_t, color );
+	attribs[8].location = 8; attribs[8].binding = 1; attribs[8].format = VK_FORMAT_R32G32_SFLOAT; attribs[8].offset = offsetof( vkEntityDynamicBindlessVert_t, uv );
+	attribs[9].location = 9; attribs[9].binding = 1; attribs[9].format = VK_FORMAT_R32_UINT; attribs[9].offset = offsetof( vkEntityDynamicBindlessVert_t, texture );
+
+	GetEntityLitSpecInfo( &spec_data, spec_entries, &specInfo, alphaTestFunc, lightingDiffuse );
+
+	s_cachedEntitySkinBindlessInstancedKeys[s_numCachedEntitySkinBindlessInstancedPipelines].blendEnable = blendEnable;
+	s_cachedEntitySkinBindlessInstancedKeys[s_numCachedEntitySkinBindlessInstancedPipelines].srcBlend = srcBlend;
+	s_cachedEntitySkinBindlessInstancedKeys[s_numCachedEntitySkinBindlessInstancedPipelines].dstBlend = dstBlend;
+	s_cachedEntitySkinBindlessInstancedKeys[s_numCachedEntitySkinBindlessInstancedPipelines].cullMode = cullMode;
+	s_cachedEntitySkinBindlessInstancedKeys[s_numCachedEntitySkinBindlessInstancedPipelines].alphaTestFunc = alphaTestFunc;
+	s_cachedEntitySkinBindlessInstancedKeys[s_numCachedEntitySkinBindlessInstancedPipelines].polygonOffset = polygonOffset;
+	s_cachedEntitySkinBindlessInstancedKeys[s_numCachedEntitySkinBindlessInstancedPipelines].lightingDiffuse = lightingDiffuse;
+	s_cachedEntitySkinBindlessInstancedPipelines[s_numCachedEntitySkinBindlessInstancedPipelines] = create_pipeline_ex( vk_entity_skin_bindless_instanced_vs, vk_entity_bindless_fs,
+		vk.entity_skin_bindless_instanced_pipeline_layout, &specInfo,
+		bindings, 2, attribs, 10, blendEnable, srcBlend, dstBlend, VK_TRUE, cullMode,
+		VK_POLYGON_MODE_FILL, polygonOffset, VK_TRUE,
+		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+
+	return s_cachedEntitySkinBindlessInstancedPipelines[s_numCachedEntitySkinBindlessInstancedPipelines++];
 }
 
 // Multitex twin of the above, mirroring vk_getPipelineMultiTexture's (combine, cull, alphaTest) key.

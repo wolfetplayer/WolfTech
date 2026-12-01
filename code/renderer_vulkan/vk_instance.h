@@ -226,6 +226,8 @@ struct Vk_Instance {
 	VkPipelineLayout ui_bindless_pipeline_layout;
 	VkPipelineLayout entity_bindless_pipeline_layout;
 	VkPipelineLayout entity_skin_bindless_pipeline_layout;
+	VkDescriptorSetLayout skin_instanced_set_layout;
+	VkPipelineLayout entity_skin_bindless_instanced_pipeline_layout;
 	int bindless_free[VK_BINDLESS_MAX_IMAGES];
 	int bindless_num_free;
 

@@ -104,6 +104,25 @@ static VkDescriptorSet s_skinDescriptorSet;
 static uint32_t s_boneUboWrite;
 static VkDeviceSize s_boneUboRegionBase;
 
+#define MAX_SKIN_INSTANCE_SLOTS MAX_SKINNED_ENTITY_DRAWS
+#define MAX_INSTANCE_SURFACES_SKIN 32
+
+static cvar_t *r_vk_skinInstancing;
+
+static VkBuffer s_skinInstBoneBuffer;
+static VkDeviceMemory s_skinInstBoneMemory;
+static float *s_skinInstBoneMapped;
+
+static VkBuffer s_skinInstDataBuffer;
+static VkDeviceMemory s_skinInstDataMemory;
+static vkSkinInstanceData_t *s_skinInstDataMapped;
+
+static VkDescriptorPool s_skinInstDescriptorPool;
+static VkDescriptorSet s_skinInstDescriptorSet;
+
+static uint32_t s_skinInstWrite;
+static uint32_t s_skinInstRegionBase;
+
 // Shared index write cursor into s_indexMapped (plain integers, agnostic to which vertex buffer they pair with -- both the lerp and skin immediate-draw paths share it); persists across every vk_entity_draw_all call this frame, reset only in vk_entity_begin_frame.
 static uint32_t s_idxWrite;
 
@@ -125,6 +144,8 @@ void vk_entity_begin_frame( void ) {
 	s_boneUboRegionBase = (VkDeviceSize)vk_current_frame_slot() * MAX_SKINNED_ENTITY_DRAWS * s_boneUboStride;
 	s_instanceWrite = 0;
 	s_instanceRegionBase = vk_current_frame_slot() * (uint32_t)MAX_INSTANCED_ENTITIES;
+	s_skinInstWrite = 0;
+	s_skinInstRegionBase = vk_current_frame_slot() * (uint32_t)MAX_SKIN_INSTANCE_SLOTS;
 }
 
 extern uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties );
@@ -229,6 +250,65 @@ void vk_entity_init( void ) {
 		write.pTexelBufferView = NULL;
 		qvkUpdateDescriptorSets( vk.device, 1, &write, 0, NULL );
 	}
+
+	if ( !r_vk_skinInstancing ) {
+		r_vk_skinInstancing = ri.Cvar_Get( "r_vk_skinInstancing", "1", 0 );
+	}
+
+	if ( vk.bindless ) {
+		VkDeviceSize boneArenaSize = (VkDeviceSize)MDX_MAX_BONES * 16 * sizeof( float ) * MAX_SKIN_INSTANCE_SLOTS * VK_FRAMES_IN_FLIGHT;
+		VkDeviceSize instDataSize = (VkDeviceSize)sizeof( vkSkinInstanceData_t ) * MAX_SKIN_INSTANCE_SLOTS * VK_FRAMES_IN_FLIGHT;
+		VkDescriptorPoolSize poolSize;
+		VkDescriptorPoolCreateInfo poolDesc;
+		VkDescriptorSetAllocateInfo allocInfo;
+		VkDescriptorBufferInfo bufInfos[2];
+		VkWriteDescriptorSet writes[2];
+
+		create_mapped_buffer( boneArenaSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+			&s_skinInstBoneBuffer, &s_skinInstBoneMemory, (void **)&s_skinInstBoneMapped );
+		create_mapped_buffer( instDataSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+			&s_skinInstDataBuffer, &s_skinInstDataMemory, (void **)&s_skinInstDataMapped );
+
+		poolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		poolSize.descriptorCount = 2;
+		poolDesc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+		poolDesc.pNext = NULL;
+		poolDesc.flags = 0;
+		poolDesc.maxSets = 1;
+		poolDesc.poolSizeCount = 1;
+		poolDesc.pPoolSizes = &poolSize;
+		VK_CHECK( qvkCreateDescriptorPool( vk.device, &poolDesc, NULL, &s_skinInstDescriptorPool ) );
+
+		allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		allocInfo.pNext = NULL;
+		allocInfo.descriptorPool = s_skinInstDescriptorPool;
+		allocInfo.descriptorSetCount = 1;
+		allocInfo.pSetLayouts = &vk.skin_instanced_set_layout;
+		VK_CHECK( qvkAllocateDescriptorSets( vk.device, &allocInfo, &s_skinInstDescriptorSet ) );
+
+		bufInfos[0].buffer = s_skinInstBoneBuffer;
+		bufInfos[0].offset = 0;
+		bufInfos[0].range = VK_WHOLE_SIZE;
+		bufInfos[1].buffer = s_skinInstDataBuffer;
+		bufInfos[1].offset = 0;
+		bufInfos[1].range = VK_WHOLE_SIZE;
+
+		writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		writes[0].pNext = NULL;
+		writes[0].dstSet = s_skinInstDescriptorSet;
+		writes[0].dstBinding = 0;
+		writes[0].dstArrayElement = 0;
+		writes[0].descriptorCount = 1;
+		writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		writes[0].pImageInfo = NULL;
+		writes[0].pBufferInfo = &bufInfos[0];
+		writes[0].pTexelBufferView = NULL;
+		writes[1] = writes[0];
+		writes[1].dstBinding = 1;
+		writes[1].pBufferInfo = &bufInfos[1];
+
+		qvkUpdateDescriptorSets( vk.device, 2, writes, 0, NULL );
+	}
 }
 
 static void ClearNormalCache( void ); // defined below, alongside the cache it clears
@@ -257,6 +337,13 @@ void vk_entity_shutdown( void ) {
 	qvkDestroyDescriptorPool( vk.device, s_skinDescriptorPool, NULL ); // frees s_skinDescriptorSet too
 	destroy_mapped_buffer( s_boneUboBuffer, s_boneUboMemory, s_boneUboMapped );
 	s_boneUboMapped = NULL;
+	if ( vk.bindless ) {
+		qvkDestroyDescriptorPool( vk.device, s_skinInstDescriptorPool, NULL );
+		destroy_mapped_buffer( s_skinInstBoneBuffer, s_skinInstBoneMemory, s_skinInstBoneMapped );
+		s_skinInstBoneMapped = NULL;
+		destroy_mapped_buffer( s_skinInstDataBuffer, s_skinInstDataMemory, s_skinInstDataMapped );
+		s_skinInstDataMapped = NULL;
+	}
 
 	ClearNormalCache(); // defensive: a surf pointer could theoretically be reused by different model data after a full reload
 }
@@ -1495,6 +1582,70 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 	}
 }
 
+static qboolean AllocSkinInstanceSlot( uint32_t *outSlot ) {
+	static qboolean warned = qfalse;
+
+	if ( s_skinInstWrite >= MAX_SKIN_INSTANCE_SLOTS ) {
+		if ( !warned ) {
+			ri.Printf( PRINT_WARNING, "vk_entity: MAX_SKIN_INSTANCE_SLOTS hit, dropping remaining instanced skinned entities this frame\n" );
+			warned = qtrue;
+		}
+		return qfalse;
+	}
+	*outSlot = s_skinInstRegionBase + s_skinInstWrite;
+	s_skinInstWrite++;
+	return qtrue;
+}
+
+static void WriteSkinInstanceBonesMDS( const mdsHeader_t *mds, const refEntity_t *ent, uint32_t slot ) {
+	float mats[MDX_MAX_BONES][16];
+
+	R_CalcAllBoneMatricesMDS( mds, ent, mats );
+	memcpy( s_skinInstBoneMapped + (size_t)slot * MDX_MAX_BONES * 16, mats, sizeof( mats ) );
+}
+
+static void WriteSkinInstanceBonesMDM( const refEntity_t *ent, uint32_t slot ) {
+	float mats[MDX_MAX_BONES][16];
+
+	if ( !R_CalcAllBoneMatricesMDM( ent, mats ) ) {
+		static const float identity[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+		int i;
+		for ( i = 0; i < MDX_MAX_BONES; i++ ) {
+			memcpy( mats[i], identity, sizeof( identity ) );
+		}
+	}
+	memcpy( s_skinInstBoneMapped + (size_t)slot * MDX_MAX_BONES * 16, mats, sizeof( mats ) );
+}
+
+static void WriteSkinInstanceData( uint32_t slot, const refEntity_t *ent,
+									 const vec3_t ambient, const vec3_t directed, const vec3_t lightDirWorld ) {
+	vkSkinInstanceData_t *dst = &s_skinInstDataMapped[slot];
+
+	dst->row0[0] = ent->axis[0][0]; dst->row0[1] = ent->axis[1][0]; dst->row0[2] = ent->axis[2][0]; dst->row0[3] = ent->origin[0];
+	dst->row1[0] = ent->axis[0][1]; dst->row1[1] = ent->axis[1][1]; dst->row1[2] = ent->axis[2][1]; dst->row1[3] = ent->origin[1];
+	dst->row2[0] = ent->axis[0][2]; dst->row2[1] = ent->axis[1][2]; dst->row2[2] = ent->axis[2][2]; dst->row2[3] = ent->origin[2];
+	memcpy( &dst->misc0[0], &slot, sizeof( float ) );
+	dst->misc0[1] = ambient[0]; dst->misc0[2] = ambient[1]; dst->misc0[3] = ambient[2];
+	dst->misc1[0] = directed[0]; dst->misc1[1] = directed[1]; dst->misc1[2] = directed[2]; dst->misc1[3] = lightDirWorld[0];
+	dst->misc2[0] = lightDirWorld[1]; dst->misc2[1] = lightDirWorld[2]; dst->misc2[2] = 0.0f; dst->misc2[3] = 0.0f;
+}
+
+static qboolean SkinInstanceMatches( const refEntity_t *a, const refEntity_t *b ) {
+	if ( a->hModel != b->hModel ) {
+		return qfalse;
+	}
+	if ( a->customShader != b->customShader || a->customSkin != b->customSkin ) {
+		return qfalse;
+	}
+	if ( memcmp( a->shaderRGBA, b->shaderRGBA, sizeof( a->shaderRGBA ) ) != 0 ) {
+		return qfalse;
+	}
+	if ( a->shaderTexCoord[0] != b->shaderTexCoord[0] || a->shaderTexCoord[1] != b->shaderTexCoord[1] ) {
+		return qfalse;
+	}
+	return qtrue;
+}
+
 // Writes refent's bone matrices into this frame's next bone-UBO slot and returns the dynamic byte
 // offset to bind set 1 at for it, shared across all of this entity's surfaces (bones don't vary per
 // surface). qfalse only when this frame's skinned-draw budget (MAX_SKINNED_ENTITY_DRAWS) is used up;
@@ -2186,6 +2337,405 @@ static void DrawInstancedMDCGroups( const refEntity_t *entities, int numEntities
 	}
 }
 
+static qboolean MDSModelInstanceEligible( const refEntity_t *ent, const mdsHeader_t *mds, shader_t *shaders[MAX_INSTANCE_SURFACES_SKIN] ) {
+	const mdsSurface_t *surf;
+	int s;
+
+	if ( mds->numSurfaces < 1 || mds->numSurfaces > MAX_INSTANCE_SURFACES_SKIN ) {
+		return qfalse;
+	}
+	surf = (const mdsSurface_t *)( (const byte *)mds + mds->ofsSurfaces );
+	for ( s = 0; s < mds->numSurfaces; s++ ) {
+		qhandle_t shaderHandle;
+		shader_t *shaderPtr;
+
+		if ( !Q_stricmp( surf->name, "h_blink" ) ) {
+			shaders[s] = NULL;
+			surf = (const mdsSurface_t *)( (const byte *)surf + surf->ofsEnd );
+			continue;
+		}
+		if ( surf->numVerts > SKIN_SCRATCH_VERTS ) {
+			return qfalse;
+		}
+		shaderHandle = ResolveShaderDirect( ent->customShader, ent->customSkin, surf->name, surf->shaderIndex );
+		shaderPtr = R_GetShaderByHandle( shaderHandle );
+		if ( !shaderPtr || shaderPtr->numStages < 1 ) {
+			return qfalse;
+		}
+		if ( ShaderNeedsRealVertexPosition( shaderPtr, qfalse ) ) {
+			return qfalse;
+		}
+		shaders[s] = shaderPtr;
+		surf = (const mdsSurface_t *)( (const byte *)surf + surf->ofsEnd );
+	}
+	return qtrue;
+}
+
+static qboolean MDMModelInstanceEligible( const refEntity_t *ent, const mdmHeader_t *mdm, shader_t *shaders[MAX_INSTANCE_SURFACES_SKIN] ) {
+	const mdmSurface_t *surf;
+	int s;
+
+	if ( mdm->numSurfaces < 1 || mdm->numSurfaces > MAX_INSTANCE_SURFACES_SKIN ) {
+		return qfalse;
+	}
+	surf = (const mdmSurface_t *)( (const byte *)mdm + mdm->ofsSurfaces );
+	for ( s = 0; s < mdm->numSurfaces; s++ ) {
+		qhandle_t shaderHandle;
+		shader_t *shaderPtr;
+
+		if ( !Q_stricmp( surf->name, "h_blink" ) ) {
+			shaders[s] = NULL;
+			surf = (const mdmSurface_t *)( (const byte *)surf + surf->ofsEnd );
+			continue;
+		}
+		if ( surf->numVerts > SKIN_SCRATCH_VERTS ) {
+			return qfalse;
+		}
+		shaderHandle = ResolveShaderDirect( ent->customShader, ent->customSkin, surf->name, surf->shaderIndex );
+		shaderPtr = R_GetShaderByHandle( shaderHandle );
+		if ( !shaderPtr || shaderPtr->numStages < 1 ) {
+			return qfalse;
+		}
+		if ( ShaderNeedsRealVertexPosition( shaderPtr, qfalse ) ) {
+			return qfalse;
+		}
+		shaders[s] = shaderPtr;
+		surf = (const mdmSurface_t *)( (const byte *)surf + surf->ofsEnd );
+	}
+	return qtrue;
+}
+
+static uint32_t DrawInstancedMDSGroup( const mdsHeader_t *mds, entityModelAnimData_t *animData,
+										 shader_t *const shaders[MAX_INSTANCE_SURFACES_SKIN],
+										 const refEntity_t *entities, const int *groupMembers, int numMembers ) {
+	const mdsSurface_t *surf = (const mdsSurface_t *)( (const byte *)mds + mds->ofsSurfaces );
+	uint32_t instBase;
+	uint32_t numWritten = 0;
+	int i, s;
+
+	if ( !vk.bindless ) {
+		return 0;
+	}
+
+	instBase = 0;
+	for ( i = 0; i < numMembers; i++ ) {
+		const refEntity_t *member = &entities[groupMembers[i]];
+		vec3_t ambient, directed, lightDirWorld;
+		uint32_t slot;
+
+		if ( !AllocSkinInstanceSlot( &slot ) ) {
+			break;
+		}
+		if ( numWritten == 0 ) {
+			instBase = slot;
+		}
+		WriteSkinInstanceBonesMDS( mds, member, slot );
+		ComputeEntityLighting( member, ambient, directed, lightDirWorld );
+		WriteSkinInstanceData( slot, member, ambient, directed, lightDirWorld );
+		numWritten++;
+	}
+	if ( numWritten < INSTANCE_MIN_GROUP_SIZE ) {
+		return 0;
+	}
+
+	for ( s = 0; s < mds->numSurfaces; s++ ) {
+		shader_t *shaderPtr = shaders[s];
+		const entitySurfAnimBuffer_t *animBuf;
+		VkDeviceSize staticOffset = 0;
+		uint32_t idxBase, vertBase;
+		int st;
+
+		if ( !shaderPtr || s >= animData->numSurfaces ) {
+			goto nextMDSInstSurf;
+		}
+		animBuf = &animData->surfaces[s];
+		if ( !ReserveLerpSurface( surf->numVerts, shaderPtr->numStages, surf->numTriangles, s_lerpBindlessVertWrite, s_idxWrite ) ) {
+			goto nextMDSInstSurf;
+		}
+
+		WriteMDSSurfaceUVOnly( surf, s_baseScratch );
+		vertBase = s_lerpBindlessVertWrite;
+		WriteLerpStageVerticesBindless( shaderPtr, entities[groupMembers[0]].shaderRGBA, entities[groupMembers[0]].shaderTexCoord, NULL,
+			surf->numVerts, s_baseScratch, &s_lerpBindlessVertexMapped[s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite] );
+		idxBase = s_idxWrite;
+		WriteIndices( surf->numTriangles, (const byte *)surf + surf->ofsTriangles, s_idxRegionBase + idxBase );
+
+		for ( st = 0; st < shaderPtr->numStages; st++ ) {
+			const shaderStage_t *stage = &shaderPtr->stages[st];
+			image_t *stageImage = R_GetStageImage( stage );
+			VkDeviceSize dynOffset;
+			VkPipeline pipeline;
+
+			if ( !stageImage || stageImage->vk_bindless_index < 0 ) {
+				continue;
+			}
+
+			dynOffset = (VkDeviceSize)( s_lerpBindlessVertRegionBase + vertBase + (uint32_t)st * (uint32_t)surf->numVerts ) * sizeof( vkEntityDynamicBindlessVert_t );
+
+			pipeline = vk_getPipelineEntitySkinBindlessInstanced( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
+				stage->rgbGen == CGEN_LIGHTING_DIFFUSE );
+
+			vk_bind_pipeline_cached( pipeline );
+			qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &animBuf->buffer, &staticOffset );
+			qvkCmdBindVertexBuffers( vk.command_buffer, 1, 1, &s_lerpBindlessVertexBuffer, &dynOffset );
+			vk_bind_descriptor_set_cached( vk.entity_skin_bindless_instanced_pipeline_layout, 0, vk.bindless_set, 0, NULL );
+			vk_bind_descriptor_set_cached( vk.entity_skin_bindless_instanced_pipeline_layout, 1, s_skinInstDescriptorSet, 0, NULL );
+			qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
+			qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)surf->numTriangles * 3, numWritten, 0, 0, instBase );
+		}
+
+		s_lerpBindlessVertWrite += (uint32_t)surf->numVerts * (uint32_t)shaderPtr->numStages;
+		s_idxWrite += (uint32_t)surf->numTriangles * 3;
+
+	nextMDSInstSurf:
+		surf = (const mdsSurface_t *)( (const byte *)surf + surf->ofsEnd );
+	}
+
+	return numWritten;
+}
+
+static uint32_t DrawInstancedMDMGroup( entityModelAnimData_t *animData,
+										 shader_t *const shaders[MAX_INSTANCE_SURFACES_SKIN],
+										 const refEntity_t *entities, const int *groupMembers, int numMembers,
+										 const mdmHeader_t *mdm ) {
+	const mdmSurface_t *surf = (const mdmSurface_t *)( (const byte *)mdm + mdm->ofsSurfaces );
+	uint32_t instBase;
+	uint32_t numWritten = 0;
+	int i, s;
+
+	if ( !vk.bindless ) {
+		return 0;
+	}
+
+	instBase = 0;
+	for ( i = 0; i < numMembers; i++ ) {
+		const refEntity_t *member = &entities[groupMembers[i]];
+		vec3_t ambient, directed, lightDirWorld;
+		uint32_t slot;
+
+		if ( !AllocSkinInstanceSlot( &slot ) ) {
+			break;
+		}
+		if ( numWritten == 0 ) {
+			instBase = slot;
+		}
+		WriteSkinInstanceBonesMDM( member, slot );
+		ComputeEntityLighting( member, ambient, directed, lightDirWorld );
+		WriteSkinInstanceData( slot, member, ambient, directed, lightDirWorld );
+		numWritten++;
+	}
+	if ( numWritten < INSTANCE_MIN_GROUP_SIZE ) {
+		return 0;
+	}
+
+	for ( s = 0; s < mdm->numSurfaces; s++ ) {
+		shader_t *shaderPtr = shaders[s];
+		const entitySurfAnimBuffer_t *animBuf;
+		VkDeviceSize staticOffset = 0;
+		uint32_t idxBase, vertBase;
+		int st;
+
+		if ( !shaderPtr || s >= animData->numSurfaces ) {
+			goto nextMDMInstSurf;
+		}
+		animBuf = &animData->surfaces[s];
+		if ( !ReserveLerpSurface( surf->numVerts, shaderPtr->numStages, surf->numTriangles, s_lerpBindlessVertWrite, s_idxWrite ) ) {
+			goto nextMDMInstSurf;
+		}
+
+		WriteMDMSurfaceUVOnly( surf, s_baseScratch );
+		vertBase = s_lerpBindlessVertWrite;
+		WriteLerpStageVerticesBindless( shaderPtr, entities[groupMembers[0]].shaderRGBA, entities[groupMembers[0]].shaderTexCoord, NULL,
+			surf->numVerts, s_baseScratch, &s_lerpBindlessVertexMapped[s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite] );
+		idxBase = s_idxWrite;
+		WriteIndices( surf->numTriangles, (const byte *)surf + surf->ofsTriangles, s_idxRegionBase + idxBase );
+
+		for ( st = 0; st < shaderPtr->numStages; st++ ) {
+			const shaderStage_t *stage = &shaderPtr->stages[st];
+			image_t *stageImage = R_GetStageImage( stage );
+			VkDeviceSize dynOffset;
+			VkPipeline pipeline;
+
+			if ( !stageImage || stageImage->vk_bindless_index < 0 ) {
+				continue;
+			}
+
+			dynOffset = (VkDeviceSize)( s_lerpBindlessVertRegionBase + vertBase + (uint32_t)st * (uint32_t)surf->numVerts ) * sizeof( vkEntityDynamicBindlessVert_t );
+
+			pipeline = vk_getPipelineEntitySkinBindlessInstanced( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
+				stage->rgbGen == CGEN_LIGHTING_DIFFUSE );
+
+			vk_bind_pipeline_cached( pipeline );
+			qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &animBuf->buffer, &staticOffset );
+			qvkCmdBindVertexBuffers( vk.command_buffer, 1, 1, &s_lerpBindlessVertexBuffer, &dynOffset );
+			vk_bind_descriptor_set_cached( vk.entity_skin_bindless_instanced_pipeline_layout, 0, vk.bindless_set, 0, NULL );
+			vk_bind_descriptor_set_cached( vk.entity_skin_bindless_instanced_pipeline_layout, 1, s_skinInstDescriptorSet, 0, NULL );
+			qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
+			qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)surf->numTriangles * 3, numWritten, 0, 0, instBase );
+		}
+
+		s_lerpBindlessVertWrite += (uint32_t)surf->numVerts * (uint32_t)shaderPtr->numStages;
+		s_idxWrite += (uint32_t)surf->numTriangles * 3;
+
+	nextMDMInstSurf:
+		surf = (const mdmSurface_t *)( (const byte *)surf + surf->ofsEnd );
+	}
+
+	return numWritten;
+}
+
+static void DrawInstancedMDSGroups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled ) {
+	int groupMembers[MAX_SKIN_INSTANCE_SLOTS];
+	shader_t *shaders[MAX_INSTANCE_SURFACES_SKIN];
+	float push_data[32];
+	qboolean pushedConstants = qfalse;
+	int e;
+
+	if ( !r_vk_skinInstancing || !r_vk_skinInstancing->integer || !vk.bindless ) {
+		return;
+	}
+
+	for ( e = 0; e < numEntities; e++ ) {
+		const refEntity_t *ent = &entities[e];
+		const model_t *model;
+		entityModelAnimData_t *animData;
+		int numMembers, i, written;
+
+		if ( handled[e] ) {
+			continue;
+		}
+		model = R_GetModelByHandle( ent->hModel );
+		if ( !model || model->type != MOD_MDS || !model->mds ) {
+			continue;
+		}
+		if ( ( ent->renderfx & ( RF_DEPTHHACK | RF_BLINK ) ) != 0 ) {
+			continue;
+		}
+		if ( vk_shadows_entity_casts( ent ) ) {
+			continue;
+		}
+		if ( !MDSModelInstanceEligible( ent, model->mds, shaders ) ) {
+			continue;
+		}
+		animData = (entityModelAnimData_t *)model->vkAnimData;
+		if ( !animData ) {
+			continue;
+		}
+
+		groupMembers[0] = e;
+		numMembers = 1;
+
+		for ( i = e + 1; i < numEntities && numMembers < MAX_SKIN_INSTANCE_SLOTS; i++ ) {
+			if ( handled[i] ) {
+				continue;
+			}
+			if ( ( entities[i].renderfx & ( RF_DEPTHHACK | RF_BLINK ) ) != 0 ) {
+				continue;
+			}
+			if ( !SkinInstanceMatches( ent, &entities[i] ) ) {
+				continue;
+			}
+			if ( vk_shadows_entity_casts( &entities[i] ) ) {
+				continue;
+			}
+			groupMembers[numMembers++] = i;
+		}
+
+		if ( numMembers < INSTANCE_MIN_GROUP_SIZE ) {
+			continue;
+		}
+
+		if ( !pushedConstants ) {
+			BuildInstancedPushConstants( mvp, fogPush, push_data );
+			qvkCmdPushConstants( vk.command_buffer, vk.entity_skin_bindless_instanced_pipeline_layout,
+				VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), push_data );
+			pushedConstants = qtrue;
+		}
+
+		written = (int)DrawInstancedMDSGroup( model->mds, animData, shaders, entities, groupMembers, numMembers );
+		for ( i = 0; i < written; i++ ) {
+			handled[groupMembers[i]] = qtrue;
+		}
+	}
+}
+
+static void DrawInstancedMDMGroups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled ) {
+	int groupMembers[MAX_SKIN_INSTANCE_SLOTS];
+	shader_t *shaders[MAX_INSTANCE_SURFACES_SKIN];
+	float push_data[32];
+	qboolean pushedConstants = qfalse;
+	int e;
+
+	if ( !r_vk_skinInstancing || !r_vk_skinInstancing->integer || !vk.bindless ) {
+		return;
+	}
+
+	for ( e = 0; e < numEntities; e++ ) {
+		const refEntity_t *ent = &entities[e];
+		const model_t *model;
+		entityModelAnimData_t *animData;
+		int numMembers, i, written;
+
+		if ( handled[e] ) {
+			continue;
+		}
+		model = R_GetModelByHandle( ent->hModel );
+		if ( !model || model->type != MOD_MDM || !model->mdm ) {
+			continue;
+		}
+		if ( ( ent->renderfx & ( RF_DEPTHHACK | RF_BLINK ) ) != 0 ) {
+			continue;
+		}
+		if ( vk_shadows_entity_casts( ent ) ) {
+			continue;
+		}
+		if ( !MDMModelInstanceEligible( ent, model->mdm, shaders ) ) {
+			continue;
+		}
+		animData = (entityModelAnimData_t *)model->vkAnimData;
+		if ( !animData ) {
+			continue;
+		}
+
+		groupMembers[0] = e;
+		numMembers = 1;
+
+		for ( i = e + 1; i < numEntities && numMembers < MAX_SKIN_INSTANCE_SLOTS; i++ ) {
+			if ( handled[i] ) {
+				continue;
+			}
+			if ( ( entities[i].renderfx & ( RF_DEPTHHACK | RF_BLINK ) ) != 0 ) {
+				continue;
+			}
+			if ( !SkinInstanceMatches( ent, &entities[i] ) ) {
+				continue;
+			}
+			if ( vk_shadows_entity_casts( &entities[i] ) ) {
+				continue;
+			}
+			groupMembers[numMembers++] = i;
+		}
+
+		if ( numMembers < INSTANCE_MIN_GROUP_SIZE ) {
+			continue;
+		}
+
+		if ( !pushedConstants ) {
+			BuildInstancedPushConstants( mvp, fogPush, push_data );
+			qvkCmdPushConstants( vk.command_buffer, vk.entity_skin_bindless_instanced_pipeline_layout,
+				VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), push_data );
+			pushedConstants = qtrue;
+		}
+
+		written = (int)DrawInstancedMDMGroup( animData, shaders, entities, groupMembers, numMembers, model->mdm );
+		for ( i = 0; i < written; i++ ) {
+			handled[groupMembers[i]] = qtrue;
+		}
+	}
+}
+
 static cvar_t *r_vk_debugWeapon;
 static int s_weaponDbgFrame = 0;
 
@@ -2206,6 +2756,8 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 	memset( handled, 0, sizeof( handled ) );
 	DrawInstancedMD3Groups( entities, numEntities, mvp, fogPush, handled );
 	DrawInstancedMDCGroups( entities, numEntities, mvp, fogPush, handled );
+	DrawInstancedMDSGroups( entities, numEntities, mvp, fogPush, handled );
+	DrawInstancedMDMGroups( entities, numEntities, mvp, fogPush, handled );
 
 	for ( e = 0; e < numEntities; e++ ) {
 		const refEntity_t *ent = &entities[e];
