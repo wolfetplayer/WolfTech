@@ -19,6 +19,6 @@ void vk_entity_begin_frame( void );
 qboolean vk_entity_has_mesh( const refEntity_t *ent );
 
 void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12],
-						  const cullPlane_t frustum[NUM_FRUSTUM_PLANES] );
+						  const cullPlane_t frustum[NUM_FRUSTUM_PLANES], const refdef_t *fd );
 
 #endif // VK_ENTITY_H_

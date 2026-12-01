@@ -875,14 +875,14 @@ qboolean R_CalcAllBoneMatricesMDM( const refEntity_t *refent, float outMat4[MDX_
 	return qtrue;
 }
 
-void R_SkinMDSSurface( const mdsHeader_t *mds, const mdsSurface_t *surf, const refEntity_t *refent, vec3_t *outPos ) {
+void R_SkinMDSSurface( const mdsHeader_t *mds, const mdsSurface_t *surf, const refEntity_t *refent, int numVerts, vec3_t *outPos ) {
 	const int *boneRefs = (const int *)( (const byte *)surf + surf->ofsBoneReferences );
 	const mdsVertex_t *v = (const mdsVertex_t *)( (const byte *)surf + surf->ofsVerts );
 	int i, k;
 
 	R_CalcBones( (mdsHeader_t *)mds, refent, boneRefs, surf->numBoneReferences );
 
-	for ( i = 0; i < surf->numVerts; i++ ) {
+	for ( i = 0; i < numVerts; i++ ) {
 		VectorClear( outPos[i] );
 		for ( k = 0; k < v->numWeights; k++ ) {
 			const mdsWeight_t *w = &v->weights[k];
@@ -892,13 +892,13 @@ void R_SkinMDSSurface( const mdsHeader_t *mds, const mdsSurface_t *surf, const r
 	}
 }
 
-void R_SkinMDMSurface( const mdmSurface_t *surf, const refEntity_t *refent, vec3_t *outPos ) {
+void R_SkinMDMSurface( const mdmSurface_t *surf, const refEntity_t *refent, int numVerts, vec3_t *outPos ) {
 	const int *boneRefs = (const int *)( (const byte *)surf + surf->ofsBoneReferences );
 	const mdmVertex_t *v = (const mdmVertex_t *)( (const byte *)surf + surf->ofsVerts );
 	qboolean skinned = R_MDM_CalcBones( refent, boneRefs, surf->numBoneReferences );
 	int i, k;
 
-	for ( i = 0; i < surf->numVerts; i++ ) {
+	for ( i = 0; i < numVerts; i++ ) {
 		VectorClear( outPos[i] );
 		for ( k = 0; k < v->numWeights; k++ ) {
 			const mdmWeight_t *w = &v->weights[k];

@@ -303,7 +303,7 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 		int numEntities;
 		const refEntity_t *entities = R_GetSceneEntities( &numEntities );
 		vk_profile_zone_begin( VKPROF_ENTITIES );
-		vk_entity_draw_all( entities, numEntities, viewProj, fogPush, frustum );
+		vk_entity_draw_all( entities, numEntities, viewProj, fogPush, frustum, fd );
 		vk_draw3d_entity_markers( entities, numEntities, 16.0f, viewProj, fogPush );
 		vk_profile_zone_end( VKPROF_ENTITIES );
 	}
