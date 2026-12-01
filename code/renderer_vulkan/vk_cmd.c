@@ -132,3 +132,29 @@ void vk_bind_descriptor_set_cached( VkPipelineLayout layout, uint32_t firstSet, 
 		slot->dynamicOffsets[i] = pDynamicOffsets[i];
 	}
 }
+
+
+void vk_bind_descriptor_sets01_cached( VkPipelineLayout layout, VkDescriptorSet set0, VkDescriptorSet set1 ) {
+	VkDescriptorSet sets[2];
+
+	if ( s_boundSetSlots[0].valid && s_boundSetSlots[0].layout == layout && s_boundSetSlots[0].set == set0 &&
+			s_boundSetSlots[0].dynamicOffsetCount == 0 &&
+			s_boundSetSlots[1].valid && s_boundSetSlots[1].layout == layout && s_boundSetSlots[1].set == set1 &&
+			s_boundSetSlots[1].dynamicOffsetCount == 0 ) {
+		return;
+	}
+
+	sets[0] = set0;
+	sets[1] = set1;
+	qvkCmdBindDescriptorSets( vk.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 2, sets, 0, NULL );
+
+	s_boundSetSlots[0].valid = qtrue;
+	s_boundSetSlots[0].layout = layout;
+	s_boundSetSlots[0].set = set0;
+	s_boundSetSlots[0].dynamicOffsetCount = 0;
+
+	s_boundSetSlots[1].valid = qtrue;
+	s_boundSetSlots[1].layout = layout;
+	s_boundSetSlots[1].set = set1;
+	s_boundSetSlots[1].dynamicOffsetCount = 0;
+}

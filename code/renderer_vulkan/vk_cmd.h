@@ -11,6 +11,7 @@ void vk_reset_bind_cache( void );
 void vk_bind_pipeline_cached( VkPipeline pipeline );
 void vk_bind_descriptor_set_cached( VkPipelineLayout layout, uint32_t firstSet, VkDescriptorSet set,
 	uint32_t dynamicOffsetCount, const uint32_t *pDynamicOffsets );
+void vk_bind_descriptor_sets01_cached( VkPipelineLayout layout, VkDescriptorSet set0, VkDescriptorSet set1 );
 
 void record_image_layout_transition(
 	VkCommandBuffer cmdBuf,

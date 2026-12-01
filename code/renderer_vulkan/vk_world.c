@@ -2498,8 +2498,7 @@ static void DrawMergedStaticWorldBatches( const float mvp[16], const float fogPu
 
 	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_staticVertexBuffer, &zeroOffset );
 	qvkCmdBindIndexBuffer( vk.command_buffer, s_cullOutBuffer, 0, VK_INDEX_TYPE_UINT32 );
-	vk_bind_descriptor_set_cached( vk.world_static_bindless_pipeline_layout, 0, vk.bindless_set, 0, NULL );
-	vk_bind_descriptor_set_cached( vk.world_static_bindless_pipeline_layout, 1, s_worldInstDescSet, 0, NULL );
+	vk_bind_descriptor_sets01_cached( vk.world_static_bindless_pipeline_layout, vk.bindless_set, s_worldInstDescSet );
 
 	for ( b = 0; b < WORLD_STATIC_NUM_BUCKETS; b++ ) {
 		int ct, at;
