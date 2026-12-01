@@ -17,6 +17,14 @@ static qboolean s_tablesBuilt = qfalse;
 
 static float s_shaderTime; // seconds
 
+#define NOISE_SIZE 256
+#define NOISE_MASK ( NOISE_SIZE - 1 )
+#define NOISE_VAL(a) s_noisePerm[(a) & NOISE_MASK]
+#define NOISE_INDEX(x, y, z, t) NOISE_VAL( (x) + NOISE_VAL( (y) + NOISE_VAL( (z) + NOISE_VAL(t) ) ) )
+
+static float s_noiseTable[NOISE_SIZE];
+static int s_noisePerm[NOISE_SIZE];
+
 static void BuildTables( void ) {
 	int i;
 
@@ -38,7 +46,52 @@ static void BuildTables( void ) {
 		}
 	}
 
+	{
+		unsigned int seed = 1001;
+		for ( i = 0; i < NOISE_SIZE; i++ ) {
+			seed = seed * 1103515245u + 12345u;
+			s_noiseTable[i] = ( (float)( ( seed >> 8 ) & 0xFFFF ) / 65535.0f ) * 2.0f - 1.0f;
+			seed = seed * 1103515245u + 12345u;
+			s_noisePerm[i] = (int)( ( seed >> 8 ) & 0xFF );
+		}
+	}
+
 	s_tablesBuilt = qtrue;
+}
+
+static float GetNoiseValue( int x, int y, int z, int t ) {
+	return s_noiseTable[ NOISE_INDEX( x, y, z, t ) ];
+}
+
+static float R_NoiseGet4f( float x, float y, float z, float t ) {
+	int ix, iy, iz, it, i;
+	float fx, fy, fz, ft;
+	float front[4], back[4];
+	float fvalue, bvalue, value[2];
+
+	ix = (int)floorf( x ); fx = x - (float)ix;
+	iy = (int)floorf( y ); fy = y - (float)iy;
+	iz = (int)floorf( z ); fz = z - (float)iz;
+	it = (int)floorf( t ); ft = t - (float)it;
+
+	for ( i = 0; i < 2; i++ ) {
+		front[0] = GetNoiseValue( ix, iy, iz, it + i );
+		front[1] = GetNoiseValue( ix + 1, iy, iz, it + i );
+		front[2] = GetNoiseValue( ix, iy + 1, iz, it + i );
+		front[3] = GetNoiseValue( ix + 1, iy + 1, iz, it + i );
+
+		back[0] = GetNoiseValue( ix, iy, iz + 1, it + i );
+		back[1] = GetNoiseValue( ix + 1, iy, iz + 1, it + i );
+		back[2] = GetNoiseValue( ix, iy + 1, iz + 1, it + i );
+		back[3] = GetNoiseValue( ix + 1, iy + 1, iz + 1, it + i );
+
+		fvalue = LERP( LERP( front[0], front[1], fx ), LERP( front[2], front[3], fx ), fy );
+		bvalue = LERP( LERP( back[0], back[1], fx ), LERP( back[2], back[3], fx ), fy );
+
+		value[i] = LERP( fvalue, bvalue, fz );
+	}
+
+	return LERP( value[0], value[1], ft );
 }
 
 void R_SetShaderTime( int timeMs ) {
@@ -68,15 +121,20 @@ static const float *TableForFunc( genFunc_t func ) {
 	case GF_SQUARE: return s_squareTable;
 	case GF_SAWTOOTH: return s_sawToothTable;
 	case GF_INVERSE_SAWTOOTH: return s_inverseSawToothTable;
-	case GF_NOISE: return s_sinTable; // no Perlin noise subsystem here -- sine is a documented stand-in
+	case GF_NOISE: return s_sinTable;
 	default: return s_sinTable;
 	}
 }
 
 static float EvalWaveForm( const waveForm_t *wf ) {
-	const float *table = TableForFunc( wf->func );
 	float phase = wf->phase + s_shaderTime * wf->frequency;
-	return wf->base + table[ (int)( phase * FUNCTABLE_SIZE ) & FUNCTABLE_MASK ] * wf->amplitude;
+	if ( wf->func == GF_NOISE ) {
+		return wf->base + R_NoiseGet4f( 0.0f, 0.0f, 0.0f, phase ) * wf->amplitude;
+	}
+	{
+		const float *table = TableForFunc( wf->func );
+		return wf->base + table[ (int)( phase * FUNCTABLE_SIZE ) & FUNCTABLE_MASK ] * wf->amplitude;
+	}
 }
 
 static float EvalWaveFormClamped( const waveForm_t *wf ) {
