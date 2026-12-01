@@ -1241,17 +1241,8 @@ CL_CGameRendering
 =====================
 */
 void CL_CGameRendering( stereoFrame_t stereo ) {
-	int cgRenderStart = Sys_Milliseconds();
-
 	VM_Call( cgvm, CG_DRAW_ACTIVE_FRAME, cl.serverTime, stereo, clc.demoplaying );
 	VM_Debug( 0 );
-
-	{
-		int cgRenderMs = Sys_Milliseconds() - cgRenderStart;
-		if ( cgRenderMs > 5 ) {
-			Com_Printf( "CL_CGameRendering: %d ms\n", cgRenderMs );
-		}
-	}
 }
 
 
