@@ -19,6 +19,8 @@ void R_CalcStageColorAlpha( const shaderStage_t *stage, const byte *entityColor,
 
 qboolean R_StageColorAlphaIsVertexInvariant( const shaderStage_t *stage );
 
+byte R_CalcNormalZFadeAlpha( const shaderStage_t *stage, const float normal[3], const float fireRiseDir[3], const byte *entityColor );
+
 // worldPos is the vertex's world-space xyz (TMOD_TURBULENT wiggles by position, not just by UV).
 // entityTranslate is refEntity_t.shaderTexCoord (TMOD_ENTITY_TRANSLATE's scroll offset), or NULL where
 // there's no entity context (world surfaces, scene polys).
@@ -27,6 +29,6 @@ void R_CalcStageTexCoord( const shaderStage_t *stage, float baseS, float baseT, 
 
 void R_CalcEnvironmentTexCoord( const float normal[3], const float viewerOrigin[3], const float pos[3], float outST[2] );
 
-void R_DeformPosition( const shader_t *shader, const float basePos[3], const float normal[3], float texS, float outPos[3] );
+void R_DeformPosition( const shader_t *shader, const float basePos[3], const float normal[3], float texS, const float fireRiseDir[3], float outPos[3] );
 
 #endif // TR_SHADE_CALC_H_

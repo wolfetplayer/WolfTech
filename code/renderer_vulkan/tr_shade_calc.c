@@ -234,11 +234,49 @@ qboolean R_StageColorAlphaIsVertexInvariant( const shaderStage_t *stage ) {
 	case AGEN_SKIP:
 	case AGEN_VERTEX:
 	case AGEN_ONE_MINUS_VERTEX:
+	case AGEN_NORMALZFADE:
 		return qfalse;
 	default:
 		break;
 	}
 	return qtrue;
+}
+
+byte R_CalcNormalZFadeAlpha( const shaderStage_t *stage, const float normal[3], const float fireRiseDir[3], const byte *entityColor ) {
+	float alpha, range, lowest, highest, dot;
+
+	if ( !normal || !fireRiseDir ) {
+		return 255;
+	}
+
+	lowest = stage->zFadeBounds[0];
+	highest = stage->zFadeBounds[1];
+	if ( lowest <= -999.0f || highest <= -999.0f ) {
+		lowest = -1.0f;
+		highest = 1.0f;
+	}
+	range = highest - lowest;
+	if ( range <= 0.0f ) {
+		return 255;
+	}
+
+	dot = DotProduct( normal, fireRiseDir );
+
+	if ( dot >= highest || dot <= lowest ) {
+		return 0;
+	}
+
+	if ( dot < lowest + range * 0.5f ) {
+		alpha = (float)stage->constantColor[3] * ( ( dot - lowest ) / ( range * 0.5f ) );
+	} else {
+		alpha = (float)stage->constantColor[3] * ( 1.0f - ( ( dot - lowest - range * 0.5f ) / ( range * 0.5f ) ) );
+	}
+
+	if ( entityColor ) {
+		alpha *= (float)entityColor[3] / 255.0f;
+	}
+
+	return ByteFromUnit( alpha / 255.0f );
 }
 
 void R_CalcStageTexCoord( const shaderStage_t *stage, float baseS, float baseT, const float worldPos[3],
@@ -329,7 +367,7 @@ void R_CalcEnvironmentTexCoord( const float normal[3], const float viewerOrigin[
 	outST[1] = 0.5f - reflected[2] * 0.5f;
 }
 
-void R_DeformPosition( const shader_t *shader, const float basePos[3], const float normal[3], float texS, float outPos[3] ) {
+void R_DeformPosition( const shader_t *shader, const float basePos[3], const float normal[3], float texS, const float fireRiseDir[3], float outPos[3] ) {
 	int i;
 
 	outPos[0] = basePos[0]; outPos[1] = basePos[1]; outPos[2] = basePos[2];
@@ -347,11 +385,32 @@ void R_DeformPosition( const shader_t *shader, const float basePos[3], const flo
 		}
 
 		case DEFORM_WAVE: {
-			// Matches code/renderer's RB_CalcDeformVertexes, minus the Ridah fire-rise (negative-frequency) hack, which needs an entity fireRiseDir this renderer has no equivalent for.
 			float scale;
+
+			if ( ds->deformationWave.frequency < 0.0f ) {
+				waveForm_t wf;
+				float off, dot;
+
+				if ( !normal || !fireRiseDir ) break;
+
+				wf = ds->deformationWave;
+				wf.frequency = -wf.frequency;
+				off = ( outPos[0] + outPos[1] + outPos[2] ) * ds->deformationSpread;
+				wf.phase += off;
+				scale = EvalWaveForm( &wf );
+
+				dot = DotProduct( normal, fireRiseDir );
+				if ( dot * scale > 0.0f ) {
+					outPos[0] += fireRiseDir[0] * dot * scale;
+					outPos[1] += fireRiseDir[1] * dot * scale;
+					outPos[2] += fireRiseDir[2] * dot * scale;
+				}
+				break;
+			}
+
 			if ( !normal ) break;
 			if ( ds->deformationWave.frequency == 0.0f ) {
-				scale = EvalWaveForm( &ds->deformationWave ); // same for every vertex -- no spatial spread when freq is 0
+				scale = EvalWaveForm( &ds->deformationWave );
 			} else {
 				waveForm_t wf = ds->deformationWave;
 				wf.phase += ( outPos[0] + outPos[1] + outPos[2] ) * ds->deformationSpread;

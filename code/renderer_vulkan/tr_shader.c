@@ -6,6 +6,7 @@
 
 #include "tr_local.h"
 #include "tr_shader.h"
+#include "glConfig.h"
 
 static shader_t shaders[MAX_SHADERS];
 static int numShaders;
@@ -166,6 +167,11 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 	byte constantColor[4];
 	qboolean isLightmapStage = qfalse;
 	qboolean isWhiteImageStage = qfalse;
+	glconfig_t config;
+	qboolean compressionAvailable;
+
+	R_GetGlConfig( &config );
+	compressionAvailable = ( config.textureCompression != TC_NONE );
 
 	imageName[0] = '\0';
 	memset( &rgbWave, 0, sizeof( rgbWave ) );
@@ -181,7 +187,45 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 		}
 		if ( token[0] == '}' ) {
 			break;
-		} else if ( !Q_stricmp( token, "map" ) || !Q_stricmp( token, "clampmap" ) ) {
+		}
+
+		if ( !Q_stricmp( token, "mapcomp" ) ) {
+			if ( compressionAvailable ) {
+				token = "map";
+			} else {
+				COM_ParseExt( text, qfalse );
+				SkipRestOfLine( text );
+				continue;
+			}
+		} else if ( !Q_stricmp( token, "mapnocomp" ) ) {
+			if ( !compressionAvailable ) {
+				token = "map";
+			} else {
+				COM_ParseExt( text, qfalse );
+				SkipRestOfLine( text );
+				continue;
+			}
+		} else if ( !Q_stricmp( token, "animmapcomp" ) ) {
+			if ( compressionAvailable ) {
+				token = "animmap";
+			} else {
+				while ( token[0] ) {
+					token = COM_ParseExt( text, qfalse );
+				}
+				continue;
+			}
+		} else if ( !Q_stricmp( token, "animmapnocomp" ) ) {
+			if ( !compressionAvailable ) {
+				token = "animmap";
+			} else {
+				while ( token[0] ) {
+					token = COM_ParseExt( text, qfalse );
+				}
+				continue;
+			}
+		}
+
+		if ( !Q_stricmp( token, "map" ) || !Q_stricmp( token, "clampmap" ) ) {
 			token = COM_ParseExt( text, qfalse );
 			if ( !Q_stricmp( token, "$lightmap" ) ) {
 				isLightmapStage = qtrue;
@@ -288,6 +332,18 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 			} else if ( !Q_stricmp( token, "portal" ) ) {
 				alphaGen = AGEN_PORTAL;
 				COM_ParseExt( text, qfalse ); // range value -- not wired, see the shader-level "portal" keyword (tr_portal.c) for the actual trigger
+			} else if ( !Q_stricmp( token, "normalzfade" ) ) {
+				alphaGen = AGEN_NORMALZFADE;
+				token = COM_ParseExt( text, qfalse );
+				constantColor[3] = token[0] ? (byte)( 255 * atof( token ) ) : 255;
+				token = COM_ParseExt( text, qfalse );
+				if ( token[0] ) {
+					stage->zFadeBounds[0] = (float)atof( token );
+					stage->zFadeBounds[1] = (float)atof( COM_ParseExt( text, qfalse ) );
+				} else {
+					stage->zFadeBounds[0] = -1.0f;
+					stage->zFadeBounds[1] = 1.0f;
+				}
 			} else {
 				ri.Printf( PRINT_WARNING, "WARNING: unknown alphaGen '%s'\n", token );
 			}

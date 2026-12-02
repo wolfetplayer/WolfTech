@@ -1117,6 +1117,10 @@ static void LerpMDSSurfaceVerts( const refEntity_t *ent, const mdsHeader_t *mds,
 		out[i].pos[1] = ent->origin[1] + local[0] * ent->axis[0][1] + local[1] * ent->axis[1][1] + local[2] * ent->axis[2][1];
 		out[i].pos[2] = ent->origin[2] + local[0] * ent->axis[0][2] + local[1] * ent->axis[1][2] + local[2] * ent->axis[2][2];
 
+		out[i].normal[0] = v->normal[0];
+		out[i].normal[1] = v->normal[1];
+		out[i].normal[2] = v->normal[2];
+
 		out[i].uv[0] = v->texCoords[0];
 		out[i].uv[1] = v->texCoords[1];
 
@@ -1147,6 +1151,10 @@ static void LerpMDMSurfaceVerts( const refEntity_t *ent, const mdmSurface_t *sur
 		out[i].pos[0] = ent->origin[0] + local[0] * ent->axis[0][0] + local[1] * ent->axis[1][0] + local[2] * ent->axis[2][0];
 		out[i].pos[1] = ent->origin[1] + local[0] * ent->axis[0][1] + local[1] * ent->axis[1][1] + local[2] * ent->axis[2][1];
 		out[i].pos[2] = ent->origin[2] + local[0] * ent->axis[0][2] + local[1] * ent->axis[1][2] + local[2] * ent->axis[2][2];
+
+		out[i].normal[0] = v->normal[0];
+		out[i].normal[1] = v->normal[1];
+		out[i].normal[2] = v->normal[2];
 
 		out[i].uv[0] = v->texCoords[0];
 		out[i].uv[1] = v->texCoords[1];
@@ -1242,6 +1250,21 @@ static qboolean ReserveLerpSurface( int numVerts, int numStages, int numTriangle
 		   idxWrite + (uint32_t)numTriangles * 3 <= ENTITY_MAX_INDEXES;
 }
 
+static void ComputeFireRiseDirWorld( const refEntity_t *ent, vec3_t outDir ) {
+	if ( VectorCompare( ent->fireRiseDir, vec3_origin ) ) {
+		VectorSet( outDir, 0.0f, 0.0f, 1.0f );
+	} else {
+		VectorCopy( ent->fireRiseDir, outDir );
+	}
+	VectorScale( outDir, 0.4f + 0.6f * fabsf( outDir[2] ), outDir );
+}
+
+static void RotateLocalNormalToWorld( const float normal[3], const refEntity_t *ent, vec3_t outNormal ) {
+	outNormal[0] = normal[0] * ent->axis[0][0] + normal[1] * ent->axis[1][0] + normal[2] * ent->axis[2][0];
+	outNormal[1] = normal[0] * ent->axis[0][1] + normal[1] * ent->axis[1][1] + normal[2] * ent->axis[2][1];
+	outNormal[2] = normal[0] * ent->axis[0][2] + normal[1] * ent->axis[1][2] + normal[2] * ent->axis[2][2];
+}
+
 static void CalcStageBaseST( const shaderStage_t *stage, const entityBaseVert_t *v, const float *localViewOrigin, float outBaseST[2] ) {
 	if ( stage->tcGen == TCGEN_ENVIRONMENT && localViewOrigin ) {
 		R_CalcEnvironmentTexCoord( v->normal, localViewOrigin, v->localPos, outBaseST );
@@ -1252,12 +1275,17 @@ static void CalcStageBaseST( const shaderStage_t *stage, const entityBaseVert_t 
 }
 
 static void WriteLerpStageVertices( const shader_t *shader, const byte *entityColor, const float *shaderTexCoord,
-									  const float *localViewOrigin, int numVerts, const entityBaseVert_t *base, vkEntityDynamicVert_t *out ) {
+									  const float *localViewOrigin, const refEntity_t *fireEnt, int numVerts, const entityBaseVert_t *base, vkEntityDynamicVert_t *out ) {
 	int v, s;
 	static const byte baseColor[4] = { 255, 255, 255, 255 };
 
 	byte stageColor[MAX_SHADER_STAGES][4];
 	qboolean stageInvariant[MAX_SHADER_STAGES];
+	vec3_t fireRiseWorld;
+
+	if ( fireEnt ) {
+		ComputeFireRiseDirWorld( fireEnt, fireRiseWorld );
+	}
 
 	for ( s = 0; s < shader->numStages; s++ ) {
 		stageInvariant[s] = R_StageColorAlphaIsVertexInvariant( &shader->stages[s] );
@@ -1268,7 +1296,17 @@ static void WriteLerpStageVertices( const shader_t *shader, const byte *entityCo
 
 	for ( v = 0; v < numVerts; v++ ) {
 		float deformed[3];
-		R_DeformPosition( shader, base[v].pos, NULL, 0.0f, deformed ); // no per-vertex normal here -- wave/bulge pass through, same as before
+		vec3_t worldNormal;
+		const float *deformNormal = NULL;
+		const float *deformFireRise = NULL;
+
+		if ( fireEnt ) {
+			RotateLocalNormalToWorld( base[v].normal, fireEnt, worldNormal );
+			deformNormal = worldNormal;
+			deformFireRise = fireRiseWorld;
+		}
+
+		R_DeformPosition( shader, base[v].pos, deformNormal, 0.0f, deformFireRise, deformed );
 
 		for ( s = 0; s < shader->numStages; s++ ) {
 			const shaderStage_t *stage = &shader->stages[s];
@@ -1281,6 +1319,9 @@ static void WriteLerpStageVertices( const shader_t *shader, const byte *entityCo
 				color = stageColor[s];
 			} else {
 				R_CalcStageColorAlpha( stage, entityColor, baseColor, computedColor );
+				if ( stage->alphaGen == AGEN_NORMALZFADE && fireEnt ) {
+					computedColor[3] = R_CalcNormalZFadeAlpha( stage, worldNormal, fireRiseWorld, entityColor );
+				}
 				color = computedColor;
 			}
 			CalcStageBaseST( stage, &base[v], localViewOrigin, baseST );
@@ -1293,13 +1334,18 @@ static void WriteLerpStageVertices( const shader_t *shader, const byte *entityCo
 }
 
 static void WriteLerpStageVerticesBindless( const shader_t *shader, const byte *entityColor, const float *shaderTexCoord,
-									  const float *localViewOrigin, int numVerts, const entityBaseVert_t *base, vkEntityDynamicBindlessVert_t *out ) {
+									  const float *localViewOrigin, const refEntity_t *fireEnt, int numVerts, const entityBaseVert_t *base, vkEntityDynamicBindlessVert_t *out ) {
 	int v, s;
 	static const byte baseColor[4] = { 255, 255, 255, 255 };
 
 	byte stageColor[MAX_SHADER_STAGES][4];
 	qboolean stageInvariant[MAX_SHADER_STAGES];
 	uint32_t stageTexture[MAX_SHADER_STAGES];
+	vec3_t fireRiseWorld;
+
+	if ( fireEnt ) {
+		ComputeFireRiseDirWorld( fireEnt, fireRiseWorld );
+	}
 
 	for ( s = 0; s < shader->numStages; s++ ) {
 		image_t *stageImage = R_GetStageImage( &shader->stages[s] );
@@ -1312,7 +1358,17 @@ static void WriteLerpStageVerticesBindless( const shader_t *shader, const byte *
 
 	for ( v = 0; v < numVerts; v++ ) {
 		float deformed[3];
-		R_DeformPosition( shader, base[v].pos, NULL, 0.0f, deformed ); // no per-vertex normal here -- wave/bulge pass through, same as before
+		vec3_t worldNormal;
+		const float *deformNormal = NULL;
+		const float *deformFireRise = NULL;
+
+		if ( fireEnt ) {
+			RotateLocalNormalToWorld( base[v].normal, fireEnt, worldNormal );
+			deformNormal = worldNormal;
+			deformFireRise = fireRiseWorld;
+		}
+
+		R_DeformPosition( shader, base[v].pos, deformNormal, 0.0f, deformFireRise, deformed );
 
 		for ( s = 0; s < shader->numStages; s++ ) {
 			const shaderStage_t *stage = &shader->stages[s];
@@ -1325,6 +1381,9 @@ static void WriteLerpStageVerticesBindless( const shader_t *shader, const byte *
 				color = stageColor[s];
 			} else {
 				R_CalcStageColorAlpha( stage, entityColor, baseColor, computedColor );
+				if ( stage->alphaGen == AGEN_NORMALZFADE && fireEnt ) {
+					computedColor[3] = R_CalcNormalZFadeAlpha( stage, worldNormal, fireRiseWorld, entityColor );
+				}
 				color = computedColor;
 			}
 			CalcStageBaseST( stage, &base[v], localViewOrigin, baseST );
@@ -1338,14 +1397,19 @@ static void WriteLerpStageVerticesBindless( const shader_t *shader, const byte *
 }
 
 static void WriteLerpMultiTexVertices( const shader_t *shader, const byte *entityColor, const float *shaderTexCoord,
-										 const float *localViewOrigin, int numVerts, const entityBaseVert_t *base, vkEntityDynamicMTVert_t *out ) {
+										 const float *localViewOrigin, const refEntity_t *fireEnt, int numVerts, const entityBaseVert_t *base, vkEntityDynamicMTVert_t *out ) {
 	const shaderStage_t *stage0 = &shader->stages[0];
 	const shaderStage_t *stage1 = &shader->stages[1];
 	static const byte baseColor[4] = { 255, 255, 255, 255 };
 
 	qboolean stage0Invariant = R_StageColorAlphaIsVertexInvariant( stage0 );
 	byte stage0Color[4];
+	vec3_t fireRiseWorld;
 	int v;
+
+	if ( fireEnt ) {
+		ComputeFireRiseDirWorld( fireEnt, fireRiseWorld );
+	}
 
 	if ( stage0Invariant ) {
 		R_CalcStageColorAlpha( stage0, entityColor, baseColor, stage0Color );
@@ -1353,15 +1417,27 @@ static void WriteLerpMultiTexVertices( const shader_t *shader, const byte *entit
 
 	for ( v = 0; v < numVerts; v++ ) {
 		float deformed[3];
+		vec3_t worldNormal;
+		const float *deformNormal = NULL;
+		const float *deformFireRise = NULL;
 		const byte *color;
 		byte computedColor[4];
 		float st0[2], st1[2], baseST0[2], baseST1[2];
 
-		R_DeformPosition( shader, base[v].pos, NULL, 0.0f, deformed ); // no per-vertex normal here -- wave/bulge pass through, same as before
+		if ( fireEnt ) {
+			RotateLocalNormalToWorld( base[v].normal, fireEnt, worldNormal );
+			deformNormal = worldNormal;
+			deformFireRise = fireRiseWorld;
+		}
+
+		R_DeformPosition( shader, base[v].pos, deformNormal, 0.0f, deformFireRise, deformed );
 		if ( stage0Invariant ) {
 			color = stage0Color;
 		} else {
 			R_CalcStageColorAlpha( stage0, entityColor, baseColor, computedColor );
+			if ( stage0->alphaGen == AGEN_NORMALZFADE && fireEnt ) {
+				computedColor[3] = R_CalcNormalZFadeAlpha( stage0, worldNormal, fireRiseWorld, entityColor );
+			}
 			color = computedColor;
 		}
 		CalcStageBaseST( stage0, &base[v], localViewOrigin, baseST0 );
@@ -1473,7 +1549,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			return;
 		}
 
-		WriteLerpMultiTexVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, numVerts, baseVerts,
+		WriteLerpMultiTexVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, ent, numVerts, baseVerts,
 			&s_lerpMtVertexMapped[s_lerpMtVertRegionBase + s_lerpMtVertWrite] );
 		WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + s_idxWrite );
 		qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + s_idxWrite ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
@@ -1507,7 +1583,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			int s;
 			uint32_t idxBase = s_idxWrite;
 
-			WriteLerpStageVerticesBindless( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, numVerts, baseVerts,
+			WriteLerpStageVerticesBindless( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, ent, numVerts, baseVerts,
 				&s_lerpBindlessVertexMapped[s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite] );
 			WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + idxBase );
 			qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
@@ -1552,7 +1628,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 		int s;
 		uint32_t idxBase = s_idxWrite;
 
-		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, numVerts, baseVerts,
+		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, ent, numVerts, baseVerts,
 			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite] );
 		WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + idxBase );
 		qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
@@ -1745,7 +1821,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			return;
 		}
 
-		WriteLerpMultiTexVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL /* no env-mapped normal/localPos on the MDS/MDM skin path */, numVerts, baseVerts,
+		WriteLerpMultiTexVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, ent, numVerts, baseVerts,
 			&s_lerpMtVertexMapped[s_lerpMtVertRegionBase + s_lerpMtVertWrite] );
 		WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + s_idxWrite );
 		qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + s_idxWrite ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
@@ -1780,7 +1856,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			int s;
 			uint32_t idxBase = s_idxWrite;
 
-			WriteLerpStageVerticesBindless( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL /* no env-mapped normal/localPos on the MDS/MDM skin path */, numVerts, baseVerts,
+			WriteLerpStageVerticesBindless( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, ent, numVerts, baseVerts,
 				&s_lerpBindlessVertexMapped[s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite] );
 			WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + idxBase );
 			qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
@@ -1826,7 +1902,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 		int s;
 		uint32_t idxBase = s_idxWrite;
 
-		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL /* no env-mapped normal/localPos on the MDS/MDM skin path */, numVerts, baseVerts,
+		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, ent, numVerts, baseVerts,
 			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite] );
 		WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + idxBase );
 		qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
@@ -2203,7 +2279,7 @@ static void DrawInstancedMD3Group( const refEntity_t *ent, const md3Header_t *md
 
 		LerpSurfaceVerts( ent, surf, ent->frame, ent->frame, 0.0f, s_baseScratch );
 		vertBase = s_lerpVertWrite;
-		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, surf->numVerts, s_baseScratch,
+		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, ent, surf->numVerts, s_baseScratch,
 			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite] );
 		idxBase = s_idxWrite;
 		WriteIndices( surf->numTriangles, (const byte *)surf + surf->ofsTriangles, s_idxRegionBase + idxBase );
@@ -2272,7 +2348,7 @@ static void DrawInstancedMDCGroup( const refEntity_t *ent, const mdcHeader_t *md
 
 		LerpMDCSurfaceVerts( ent, surf, ent->frame, ent->frame, 0.0f, s_baseScratch );
 		vertBase = s_lerpVertWrite;
-		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, surf->numVerts, s_baseScratch,
+		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, ent, surf->numVerts, s_baseScratch,
 			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite] );
 		idxBase = s_idxWrite;
 		WriteIndices( surf->numTriangles, (const byte *)surf + surf->ofsTriangles, s_idxRegionBase + idxBase );
@@ -2579,7 +2655,7 @@ static uint32_t DrawInstancedMDSGroup( const mdsHeader_t *mds, entityModelAnimDa
 
 		WriteMDSSurfaceUVOnly( surf, surf->numVerts, s_baseScratch );
 		vertBase = s_lerpBindlessVertWrite;
-		WriteLerpStageVerticesBindless( shaderPtr, entities[groupMembers[0]].shaderRGBA, entities[groupMembers[0]].shaderTexCoord, NULL,
+		WriteLerpStageVerticesBindless( shaderPtr, entities[groupMembers[0]].shaderRGBA, entities[groupMembers[0]].shaderTexCoord, NULL, NULL,
 			surf->numVerts, s_baseScratch, &s_lerpBindlessVertexMapped[s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite] );
 		idxBase = s_idxWrite;
 		WriteIndices( surf->numTriangles, (const byte *)surf + surf->ofsTriangles, s_idxRegionBase + idxBase );
@@ -2670,7 +2746,7 @@ static uint32_t DrawInstancedMDMGroup( entityModelAnimData_t *animData,
 
 		WriteMDMSurfaceUVOnly( surf, surf->numVerts, s_baseScratch );
 		vertBase = s_lerpBindlessVertWrite;
-		WriteLerpStageVerticesBindless( shaderPtr, entities[groupMembers[0]].shaderRGBA, entities[groupMembers[0]].shaderTexCoord, NULL,
+		WriteLerpStageVerticesBindless( shaderPtr, entities[groupMembers[0]].shaderRGBA, entities[groupMembers[0]].shaderTexCoord, NULL, NULL,
 			surf->numVerts, s_baseScratch, &s_lerpBindlessVertexMapped[s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite] );
 		idxBase = s_idxWrite;
 		WriteIndices( surf->numTriangles, (const byte *)surf + surf->ofsTriangles, s_idxRegionBase + idxBase );

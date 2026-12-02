@@ -59,7 +59,8 @@ typedef enum {
 	AGEN_LIGHTING_SPECULAR,
 	AGEN_WAVEFORM,
 	AGEN_PORTAL,
-	AGEN_CONST
+	AGEN_CONST,
+	AGEN_NORMALZFADE
 } alphaGen_t;
 
 typedef enum {
@@ -128,6 +129,8 @@ typedef struct shaderStage_s {
 	alphaGen_t alphaGen;
 	waveForm_t alphaWave;
 	byte constantColor[4]; // CGEN_CONST (rgb) / AGEN_CONST (alpha)
+
+	float zFadeBounds[2];
 
 	int numTexMods;
 	texModInfo_t texMods[TR_MAX_TEXMODS];
