@@ -8,6 +8,9 @@
 uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties );
 uint32_t vk_find_memory_type_preferred( uint32_t type_bits, VkMemoryPropertyFlags preferred, VkMemoryPropertyFlags fallback );
 
+void vk_allocate_memory_preferred( const VkMemoryRequirements *mem_reqs, VkMemoryPropertyFlags preferred,
+	VkMemoryPropertyFlags fallback, VkDeviceMemory *outMem );
+
 VkCommandBuffer vk_begin_one_shot_cmd( void );
 void vk_end_one_shot_cmd( VkCommandBuffer cmd );
 

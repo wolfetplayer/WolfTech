@@ -270,7 +270,6 @@ static qboolean IsTransparentBatch( const shader_t *shader );
 static void create_dynamic_vertex_buffer( VkDeviceSize bytes, VkBuffer *outBuf, VkDeviceMemory *outMem, void **outMapped ) {
 	VkBufferCreateInfo buf_desc;
 	VkMemoryRequirements mem_reqs;
-	VkMemoryAllocateInfo alloc_info;
 
 	buf_desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	buf_desc.pNext = NULL;
@@ -284,13 +283,9 @@ static void create_dynamic_vertex_buffer( VkDeviceSize bytes, VkBuffer *outBuf, 
 
 	qvkGetBufferMemoryRequirements( vk.device, *outBuf, &mem_reqs );
 
-	alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-	alloc_info.pNext = NULL;
-	alloc_info.allocationSize = mem_reqs.size;
-	alloc_info.memoryTypeIndex = vk_find_memory_type_preferred( mem_reqs.memoryTypeBits,
+	vk_allocate_memory_preferred( &mem_reqs,
 		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT );
-	VK_CHECK( qvkAllocateMemory( vk.device, &alloc_info, NULL, outMem ) );
+		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, outMem );
 	VK_CHECK( qvkBindBufferMemory( vk.device, *outBuf, *outMem, 0 ) );
 
 	VK_CHECK( qvkMapMemory( vk.device, *outMem, 0, VK_WHOLE_SIZE, 0, outMapped ) );
@@ -300,7 +295,6 @@ static void create_mapped_storage_buffer( VkDeviceSize bytes, VkBufferUsageFlags
 	VkBuffer *outBuf, VkDeviceMemory *outMem, void **outMapped ) {
 	VkBufferCreateInfo buf_desc;
 	VkMemoryRequirements mem_reqs;
-	VkMemoryAllocateInfo alloc_info;
 
 	buf_desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	buf_desc.pNext = NULL;
@@ -314,13 +308,9 @@ static void create_mapped_storage_buffer( VkDeviceSize bytes, VkBufferUsageFlags
 
 	qvkGetBufferMemoryRequirements( vk.device, *outBuf, &mem_reqs );
 
-	alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-	alloc_info.pNext = NULL;
-	alloc_info.allocationSize = mem_reqs.size;
-	alloc_info.memoryTypeIndex = vk_find_memory_type_preferred( mem_reqs.memoryTypeBits,
+	vk_allocate_memory_preferred( &mem_reqs,
 		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT );
-	VK_CHECK( qvkAllocateMemory( vk.device, &alloc_info, NULL, outMem ) );
+		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, outMem );
 	VK_CHECK( qvkBindBufferMemory( vk.device, *outBuf, *outMem, 0 ) );
 
 	VK_CHECK( qvkMapMemory( vk.device, *outMem, 0, VK_WHOLE_SIZE, 0, outMapped ) );
@@ -732,8 +722,6 @@ static void BuildFoliageCache( void ) {
 			instances[outInst + i2].color[3] = instanceSrc[i2].color[3];
 		}
 
-		totalExpandedVerts += (uint64_t)numInstances * (uint64_t)surf->numIndexes * (uint64_t)shader->numStages;
-
 		outInst += numInstances;
 		outSurf++;
 	}
@@ -761,6 +749,8 @@ static void BuildFoliageCache( void ) {
 				surfs[i].gpuFirstIndex = gpuTotalIndexes;
 				gpuTotalVerts += (uint32_t)surfs[i].numVerts;
 				gpuTotalIndexes += (uint32_t)surfs[i].numIndexes;
+			} else if ( shader ) {
+				totalExpandedVerts += (uint64_t)surfs[i].numInstances * (uint64_t)surfs[i].numIndexes * (uint64_t)shader->numStages;
 			}
 		}
 

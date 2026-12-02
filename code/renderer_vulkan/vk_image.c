@@ -88,6 +88,37 @@ uint32_t vk_find_memory_type_preferred( uint32_t type_bits, VkMemoryPropertyFlag
 	return 0;
 }
 
+void vk_allocate_memory_preferred( const VkMemoryRequirements *mem_reqs, VkMemoryPropertyFlags preferred,
+	VkMemoryPropertyFlags fallback, VkDeviceMemory *outMem ) {
+	VkMemoryAllocateInfo alloc_info;
+	uint32_t index;
+
+	alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+	alloc_info.pNext = NULL;
+	alloc_info.allocationSize = mem_reqs->size;
+
+	if ( vk_try_find_memory_type( mem_reqs->memoryTypeBits, preferred, &index ) ) {
+		VkResult result;
+
+		alloc_info.memoryTypeIndex = index;
+		result = qvkAllocateMemory( vk.device, &alloc_info, NULL, outMem );
+		if ( result == VK_SUCCESS ) {
+			return;
+		}
+		if ( result != VK_ERROR_OUT_OF_DEVICE_MEMORY && result != VK_ERROR_OUT_OF_HOST_MEMORY ) {
+			ri.Error( ERR_FATAL, "Vulkan: error %s returned by qvkAllocateMemory", cvtResToStr( result ) );
+		}
+		ri.Printf( PRINT_WARNING, "Vulkan: preferred memory type %u exhausted (%s), falling back\n",
+			index, cvtResToStr( result ) );
+	}
+
+	if ( !vk_try_find_memory_type( mem_reqs->memoryTypeBits, fallback, &index ) ) {
+		ri.Error( ERR_FATAL, "Vulkan: failed to find a suitable memory type" );
+	}
+	alloc_info.memoryTypeIndex = index;
+	VK_CHECK( qvkAllocateMemory( vk.device, &alloc_info, NULL, outMem ) );
+}
+
 VkCommandBuffer vk_begin_one_shot_cmd( void ) {
 	VkCommandBuffer cmd;
 
