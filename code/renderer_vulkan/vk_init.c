@@ -10,6 +10,7 @@
 #include "vk_shaders.h"
 #include "vk_pipelines.h"
 #include "vk_depth.h"
+#include "vk_soft.h"
 #include "vk_draw2d.h"
 #include "vk_draw3d.h"
 #include "vk_entity.h"
@@ -43,12 +44,16 @@ void vk_initialize( void ) {
 	vk_createDepthResources( (uint32_t)width, (uint32_t)height );
 
 	vk_createRenderPass();
+	vk_createSoftRenderPass();
 
 	vk_createFrameBuffers( (uint32_t)width, (uint32_t)height );
 
 	vk_createPipelineLayout();
 	vk_createPipelineCache();
 	vk_createBindlessResources();
+
+	vk_soft_init();
+	vk_soft_createResources( (uint32_t)width, (uint32_t)height );
 
 	vk_loadShaderModules();
 
@@ -85,6 +90,9 @@ void vk_shutdown( void ) {
 
 	vk_destroyShaderModules();
 
+	vk_soft_destroyResources();
+	vk_soft_shutdown();
+
 	vk_destroyBindlessResources();
 	vk_destroyPipelineCache();
 	vk_destroyPipelineLayout(); // frees vk.descriptor_pool
@@ -92,6 +100,7 @@ void vk_shutdown( void ) {
 	vk_destroyFrameBuffers();
 
 	vk_destroyRenderPass();
+	vk_destroySoftRenderPass();
 
 	vk_destroyDepthResources();
 

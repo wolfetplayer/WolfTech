@@ -12,6 +12,7 @@
 #include "vk_instance.h"
 #include "vk_frame.h"
 #include "vk_depth.h"
+#include "vk_soft.h"
 #include "vk_pipelines.h"
 #include "glConfig.h"
 #include "vk_swapchain.h"
@@ -33,6 +34,7 @@ void vk_recreateSwapChain( void ) {
 	if ( vk.swapchain != VK_NULL_HANDLE ) {
 		ri.Printf( PRINT_ALL, " Recreate swap chain \n" );
 		vk_destroyFrameBuffers();
+		vk_soft_destroyResources();
 		vk_destroyDepthResources();
 		vk_destroy_sync_primitives();
 		vk_destroySwapChain(); // leaves vk.swapchain == VK_NULL_HANDLE
@@ -64,6 +66,7 @@ void vk_recreateSwapChain( void ) {
 	R_SetWinResolution( (int)vk.swapchain_extent.width, (int)vk.swapchain_extent.height );
 
 	vk_createDepthResources( vk.swapchain_extent.width, vk.swapchain_extent.height );
+	vk_soft_createResources( vk.swapchain_extent.width, vk.swapchain_extent.height );
 	vk_createFrameBuffers( vk.swapchain_extent.width, vk.swapchain_extent.height );
 }
 

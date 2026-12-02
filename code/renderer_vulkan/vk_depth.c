@@ -28,7 +28,14 @@ static VkFormat find_depth_format( void ) {
 }
 
 void vk_createDepthResources( uint32_t width, uint32_t height ) {
+	VkFormatProperties formatProps;
+
 	vk.depth_format = find_depth_format();
+
+	qvkGetPhysicalDeviceFormatProperties( vk.physical_device, vk.depth_format, &formatProps );
+	vk.depthTransferSampledSupported = ( ( formatProps.optimalTilingFeatures & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT ) &&
+		( formatProps.optimalTilingFeatures & VK_FORMAT_FEATURE_TRANSFER_DST_BIT ) &&
+		( formatProps.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT ) ) ? qtrue : qfalse;
 
 	VkImageCreateInfo image_desc;
 	image_desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -43,7 +50,8 @@ void vk_createDepthResources( uint32_t width, uint32_t height ) {
 	image_desc.arrayLayers = 1;
 	image_desc.samples = VK_SAMPLE_COUNT_1_BIT;
 	image_desc.tiling = VK_IMAGE_TILING_OPTIMAL;
-	image_desc.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+	image_desc.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+		( vk.depthTransferSampledSupported ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0 );
 	image_desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	image_desc.queueFamilyIndexCount = 0;
 	image_desc.pQueueFamilyIndices = NULL;

@@ -7,6 +7,7 @@
 #include "vk_pipelines.h"
 #include "vk_frame.h"
 #include "vk_cmd.h"
+#include "vk_soft.h"
 #include "tr_shader.h"
 #include "tr_shade_calc.h"
 #include "tr_scene.h"
@@ -106,8 +107,32 @@ static void write_scratch_vert_mt( vkMultiTexVertex_t *out, const float pos[3], 
 	out->uv1[0] = uv1[0]; out->uv1[1] = uv1[1];
 }
 
-void vk_poly_draw( const float mvp[16], const float fogPush[12] ) {
+#define VK_POLY_SOFT_FADE_DEPTH 24.0f
+#define VK_POLY_SOFT_NEAR_START 4.0f
+#define VK_POLY_SOFT_NEAR_FADE 16.0f
+
+static int vk_poly_softMode( const shaderStage_t *stage ) {
+	if ( stage->depthWrite || !stage->blendEnabled ) {
+		return -1;
+	}
+	if ( stage->srcBlend == VK_BLEND_FACTOR_SRC_ALPHA ) {
+		return 0;
+	}
+	if ( stage->srcBlend == VK_BLEND_FACTOR_ONE &&
+		 ( stage->dstBlend == VK_BLEND_FACTOR_ONE || stage->dstBlend == VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR ||
+		   stage->dstBlend == VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA ) ) {
+		return 1;
+	}
+	if ( ( stage->srcBlend == VK_BLEND_FACTOR_DST_COLOR && stage->dstBlend == VK_BLEND_FACTOR_ZERO ) ||
+		 ( stage->srcBlend == VK_BLEND_FACTOR_ZERO && stage->dstBlend == VK_BLEND_FACTOR_SRC_COLOR ) ) {
+		return 2;
+	}
+	return -1;
+}
+
+void vk_poly_draw( const float mvp[16], const float fogPush[12], qboolean softEnabled, float softLinA, float softLinB ) {
 	float push_data[32];
+	float softPushData[40];
 	VkDeviceSize vb_offset = (VkDeviceSize)s_regionBase * sizeof( vk2d_vertex_t );
 	VkDeviceSize mtVbOffset = (VkDeviceSize)s_mtRegionBase * sizeof( vkMultiTexVertex_t );
 	int numPolys, i;
@@ -221,11 +246,38 @@ void vk_poly_draw( const float mvp[16], const float fogPush[12] ) {
 				boundVertexBuffer = s_vertexBuffer;
 			}
 
-			pipeline = vk_getPipeline3D( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
-				vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc, VK_FALSE, VK_FALSE, shader->polygonOffset, stage->depthWrite );
-			vk_bind_pipeline_cached( pipeline );
-			vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageImage->vk_descriptor, 0, NULL );
-			qvkCmdDraw( vk.command_buffer, vertCount, 1, firstVert, 0 );
+			{
+				int softMode = softEnabled ? vk_poly_softMode( stage ) : -1;
+
+				if ( softMode >= 0 ) {
+					pipeline = vk_getPipelineSoftPoly( stage->srcBlend, stage->dstBlend, vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc );
+				}
+				if ( softMode < 0 || pipeline == VK_NULL_HANDLE ) {
+					softMode = -1;
+					pipeline = vk_getPipeline3D( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+						vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc, VK_FALSE, VK_FALSE, shader->polygonOffset, stage->depthWrite );
+				}
+				vk_bind_pipeline_cached( pipeline );
+
+				if ( softMode >= 0 ) {
+					memset( softPushData, 0, sizeof( softPushData ) );
+					memcpy( softPushData, mvp, 16 * sizeof( float ) );
+					memcpy( softPushData + 16, fogPush, 12 * sizeof( float ) );
+					softPushData[32] = softLinA;
+					softPushData[33] = softLinB;
+					softPushData[34] = 1.0f / VK_POLY_SOFT_FADE_DEPTH;
+					softPushData[35] = (float)softMode;
+					softPushData[36] = VK_POLY_SOFT_NEAR_START;
+					softPushData[37] = 1.0f / VK_POLY_SOFT_NEAR_FADE;
+					qvkCmdPushConstants( vk.command_buffer, vk.poly_soft_pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+						0, sizeof( softPushData ), softPushData );
+					vk_bind_descriptor_sets01_cached( vk.poly_soft_pipeline_layout, stageImage->vk_descriptor, vk_soft_getDescriptorSet() );
+				} else {
+					vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageImage->vk_descriptor, 0, NULL );
+				}
+
+				qvkCmdDraw( vk.command_buffer, vertCount, 1, firstVert, 0 );
+			}
 		}
 	}
 

@@ -107,6 +107,9 @@ typedef struct {
 void vk_createRenderPass( void );
 void vk_destroyRenderPass( void );
 
+void vk_createSoftRenderPass( void );
+void vk_destroySoftRenderPass( void );
+
 void vk_createFrameBuffers( uint32_t width, uint32_t height );
 void vk_destroyFrameBuffers( void );
 
@@ -134,6 +137,8 @@ VkCullModeFlags vk_cullModeForShader( cullType_t cullType );
 VkPipeline vk_getPipeline3D( VkDeviceSize vertexStride, VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 							  VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 clipPlane, VkBool32 mirror,
 							  VkBool32 polygonOffset, VkBool32 depthWrite );
+
+VkPipeline vk_getPipelineSoftPoly( VkBlendFactor srcBlend, VkBlendFactor dstBlend, VkCullModeFlags cullMode, int32_t alphaTestFunc );
 
 
 VkPipeline vk_getPipeline2D( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend );

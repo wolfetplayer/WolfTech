@@ -52,6 +52,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "vk_entity.h"
 #include "vk_sky.h"
 #include "vk_poly.h"
+#include "vk_soft.h"
 #include "vk_world.h"
 #include "vk_flares.h"
 #include "vk_shadows.h"
@@ -326,7 +327,13 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 	vk_profile_zone_end( VKPROF_SHADOWS );
 
 	vk_profile_zone_begin( VKPROF_POLY );
-	vk_poly_draw( viewProj, fogPush );
+	{
+		qboolean softEnabled = !( fd->rdflags & RDF_NOWORLDMODEL ) && !isSkyboxPortalScene && !R_InPortalView() && vk_soft_available();
+		if ( softEnabled ) {
+			softEnabled = vk_soft_beginPass();
+		}
+		vk_poly_draw( viewProj, fogPush, softEnabled, projMatrix[14], projMatrix[10] );
+	}
 	vk_profile_zone_end( VKPROF_POLY );
 
 	// Coronas are real-world effects (torches, treasure glow, fuses) -- skip the sky room and any mirror/portal recursion.

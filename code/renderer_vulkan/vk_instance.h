@@ -187,9 +187,15 @@ struct Vk_Instance {
 	VkImage depth_image;
 	VkDeviceMemory depth_memory;
 	VkImageView depth_view;
+	qboolean depthTransferSampledSupported;
 
 	VkRenderPass render_pass;
 	VkFramebuffer framebuffers[MAX_SWAPCHAIN_IMAGES];
+
+	qboolean softParticlesSupported;
+	VkRenderPass render_pass_soft;
+	VkDescriptorSetLayout soft_depth_set_layout;
+	VkPipelineLayout poly_soft_pipeline_layout;
 
 	VkPipelineCache pipeline_cache;
 

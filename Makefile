@@ -2001,12 +2001,14 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/vk_draw3d.o \
   $(B)/renderer_vulkan/vk_sky.o \
   $(B)/renderer_vulkan/vk_poly.o \
+  $(B)/renderer_vulkan/vk_soft.o \
   $(B)/renderer_vulkan/vk_flares.o \
   $(B)/renderer_vulkan/vk_shadows.o \
   $(B)/renderer_vulkan/vk_profile.o \
   $(B)/renderer_vulkan/vk_screenshot.o \
   $(B)/renderer_vulkan/shaders/Compiled/single_texture_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/single_texture_frag.o \
+  $(B)/renderer_vulkan/shaders/Compiled/single_texture_soft_frag.o \
   $(B)/renderer_vulkan/shaders/Compiled/single_texture_clip_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_lightmap_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_lightmap_frag.o \

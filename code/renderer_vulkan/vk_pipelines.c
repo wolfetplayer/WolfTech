@@ -84,6 +84,75 @@ void vk_destroyRenderPass( void ) {
 	qvkDestroyRenderPass( vk.device, vk.render_pass, NULL );
 }
 
+void vk_createSoftRenderPass( void ) {
+	VkAttachmentDescription attachments[2];
+	attachments[0].flags = 0;
+	attachments[0].format = vk.surface_format.format;
+	attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+	attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[0].initialLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+	attachments[0].finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+
+	attachments[1].flags = 0;
+	attachments[1].format = vk.depth_format;
+	attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+	attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+	attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+	attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+	VkAttachmentReference color_ref;
+	color_ref.attachment = 0;
+	color_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+	VkAttachmentReference depth_ref;
+	depth_ref.attachment = 1;
+	depth_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+	VkSubpassDescription subpass;
+	subpass.flags = 0;
+	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+	subpass.inputAttachmentCount = 0;
+	subpass.pInputAttachments = NULL;
+	subpass.colorAttachmentCount = 1;
+	subpass.pColorAttachments = &color_ref;
+	subpass.pResolveAttachments = NULL;
+	subpass.pDepthStencilAttachment = &depth_ref;
+	subpass.preserveAttachmentCount = 0;
+	subpass.pPreserveAttachments = NULL;
+
+	VkSubpassDependency dependency;
+	dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+	dependency.dstSubpass = 0;
+	dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+	dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+	dependency.srcAccessMask = 0;
+	dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	dependency.dependencyFlags = 0;
+
+	VkRenderPassCreateInfo desc;
+	desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+	desc.pNext = NULL;
+	desc.flags = 0;
+	desc.attachmentCount = 2;
+	desc.pAttachments = attachments;
+	desc.subpassCount = 1;
+	desc.pSubpasses = &subpass;
+	desc.dependencyCount = 1;
+	desc.pDependencies = &dependency;
+
+	VK_CHECK( qvkCreateRenderPass( vk.device, &desc, NULL, &vk.render_pass_soft ) );
+}
+
+void vk_destroySoftRenderPass( void ) {
+	qvkDestroyRenderPass( vk.device, vk.render_pass_soft, NULL );
+}
+
 void vk_createFrameBuffers( uint32_t width, uint32_t height ) {
 	uint32_t i;
 	for ( i = 0; i < vk.swapchain_image_count; i++ ) {
@@ -590,6 +659,48 @@ void vk_createPipelineLayout( void ) {
 		vk.foliage_instanced_pipeline_layout = VK_NULL_HANDLE;
 	}
 
+	vk.softParticlesSupported = ( vk.depthTransferSampledSupported && vk.deviceProperties.limits.maxPushConstantsSize >= 160 ) ? qtrue : qfalse;
+
+	if ( vk.softParticlesSupported ) {
+		VkDescriptorSetLayoutBinding binding;
+		VkDescriptorSetLayoutCreateInfo setDesc;
+		VkPushConstantRange push_range;
+		VkPipelineLayoutCreateInfo desc;
+		VkDescriptorSetLayout softSets[2];
+
+		binding.binding = 0;
+		binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		binding.descriptorCount = 1;
+		binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+		binding.pImmutableSamplers = NULL;
+
+		setDesc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+		setDesc.pNext = NULL;
+		setDesc.flags = 0;
+		setDesc.bindingCount = 1;
+		setDesc.pBindings = &binding;
+		VK_CHECK( qvkCreateDescriptorSetLayout( vk.device, &setDesc, NULL, &vk.soft_depth_set_layout ) );
+
+		softSets[0] = vk.set_layout;
+		softSets[1] = vk.soft_depth_set_layout;
+
+		push_range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+		push_range.offset = 0;
+		push_range.size = 160;
+
+		desc.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+		desc.pNext = NULL;
+		desc.flags = 0;
+		desc.setLayoutCount = 2;
+		desc.pSetLayouts = softSets;
+		desc.pushConstantRangeCount = 1;
+		desc.pPushConstantRanges = &push_range;
+		VK_CHECK( qvkCreatePipelineLayout( vk.device, &desc, NULL, &vk.poly_soft_pipeline_layout ) );
+	} else {
+		vk.soft_depth_set_layout = VK_NULL_HANDLE;
+		vk.poly_soft_pipeline_layout = VK_NULL_HANDLE;
+	}
+
 	{
 		// vk_getMultiTextureDescriptor's cache allocates from this -- same 2-binding layout as the world lightmap pass.
 		VkDescriptorPoolSize poolSize;
@@ -612,6 +723,10 @@ void vk_createPipelineLayout( void ) {
 
 void vk_destroyPipelineLayout( void ) {
 	qvkDestroyDescriptorPool( vk.device, s_multiTexDescriptorPool, NULL );
+	if ( vk.softParticlesSupported ) {
+		qvkDestroyPipelineLayout( vk.device, vk.poly_soft_pipeline_layout, NULL );
+		qvkDestroyDescriptorSetLayout( vk.device, vk.soft_depth_set_layout, NULL );
+	}
 	if ( vk.static_lightmap_pipeline_layout != VK_NULL_HANDLE ) {
 		qvkDestroyPipelineLayout( vk.device, vk.static_lightmap_pipeline_layout, NULL );
 	}
@@ -1176,6 +1291,72 @@ static void vk_warmPipelineCache3D( void ) {
 		VK_CULL_MODE_BACK_BIT, 0, VK_TRUE, VK_TRUE, VK_FALSE, VK_TRUE );
 }
 
+#define MAX_CACHED_SOFT_POLY_PIPELINES 16
+
+typedef struct {
+	VkBlendFactor srcBlend;
+	VkBlendFactor dstBlend;
+	VkCullModeFlags cullMode;
+	int32_t alphaTestFunc;
+} cachedSoftPolyKey_t;
+
+static cachedSoftPolyKey_t s_cachedSoftPolyKeys[MAX_CACHED_SOFT_POLY_PIPELINES];
+static VkPipeline s_cachedSoftPolyPipelines[MAX_CACHED_SOFT_POLY_PIPELINES];
+static int s_numCachedSoftPolyPipelines;
+
+static void vk_resetPipelineCacheSoftPoly( void ) {
+	s_numCachedSoftPolyPipelines = 0;
+}
+
+static void vk_destroyPipelineCacheSoftPoly( void ) {
+	int i;
+	for ( i = 0; i < s_numCachedSoftPolyPipelines; i++ ) {
+		qvkDestroyPipeline( vk.device, s_cachedSoftPolyPipelines[i], NULL );
+	}
+	s_numCachedSoftPolyPipelines = 0;
+}
+
+VkPipeline vk_getPipelineSoftPoly( VkBlendFactor srcBlend, VkBlendFactor dstBlend, VkCullModeFlags cullMode, int32_t alphaTestFunc ) {
+	VkVertexInputBindingDescription binding2d;
+	VkVertexInputAttributeDescription attribs2d[3];
+	vk2d_spec_data_t spec_data;
+	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationInfo specInfo;
+	int i;
+
+	if ( !vk.softParticlesSupported ) {
+		return VK_NULL_HANDLE;
+	}
+
+	for ( i = 0; i < s_numCachedSoftPolyPipelines; i++ ) {
+		const cachedSoftPolyKey_t *key = &s_cachedSoftPolyKeys[i];
+		if ( key->srcBlend == srcBlend && key->dstBlend == dstBlend && key->cullMode == cullMode && key->alphaTestFunc == alphaTestFunc ) {
+			return s_cachedSoftPolyPipelines[i];
+		}
+	}
+
+	if ( s_numCachedSoftPolyPipelines >= MAX_CACHED_SOFT_POLY_PIPELINES ) {
+		ri.Printf( PRINT_WARNING, "MAX_CACHED_SOFT_POLY_PIPELINES hit, falling back to no soft fade\n" );
+		return VK_NULL_HANDLE;
+	}
+
+	Get2DAttribs( &binding2d, attribs2d );
+	GetSpecInfo( &spec_data, spec_entries, &specInfo, qtrue, alphaTestFunc, qfalse );
+
+	s_cachedSoftPolyKeys[s_numCachedSoftPolyPipelines].srcBlend = srcBlend;
+	s_cachedSoftPolyKeys[s_numCachedSoftPolyPipelines].dstBlend = dstBlend;
+	s_cachedSoftPolyKeys[s_numCachedSoftPolyPipelines].cullMode = cullMode;
+	s_cachedSoftPolyKeys[s_numCachedSoftPolyPipelines].alphaTestFunc = alphaTestFunc;
+
+	s_cachedSoftPolyPipelines[s_numCachedSoftPolyPipelines] = create_pipeline_ex( vk_single_texture_vs, vk_single_texture_soft_fs,
+		vk.poly_soft_pipeline_layout, &specInfo, &binding2d, 1, attribs2d, 3, VK_TRUE, srcBlend, dstBlend, VK_TRUE, cullMode,
+		VK_POLYGON_MODE_FILL, VK_FALSE, VK_FALSE,
+		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+
+	return s_cachedSoftPolyPipelines[s_numCachedSoftPolyPipelines++];
+}
+
 // Key space is tiny in practice (almost always one blend mode per sky shader) -- a linear-scanned cache like vk_getPipeline3D's, just much smaller.
 #define MAX_CACHED_SKY_CLOUD_PIPELINES 8
 static VkBlendFactor s_skyCloudSrc[MAX_CACHED_SKY_CLOUD_PIPELINES];
@@ -1426,6 +1607,7 @@ void vk_create3DPipelines( void ) {
 
 	vk_resetPipelineCache3D();
 	vk_warmPipelineCache3D();
+	vk_resetPipelineCacheSoftPoly();
 	vk_resetPipelineCacheSkyCloud();
 	vk_resetEntityLerpPipelineCache();
 	vk_resetEntityLerpMTPipelineCache();
@@ -1442,6 +1624,7 @@ void vk_destroy3DPipelines( void ) {
 	int ct, at;
 
 	vk_destroyPipelineCache3D();
+	vk_destroyPipelineCacheSoftPoly();
 	vk_destroyPipelineCacheSkyCloud();
 	vk_destroyEntityLerpPipelineCache();
 	vk_destroyEntityLerpMTPipelineCache();
