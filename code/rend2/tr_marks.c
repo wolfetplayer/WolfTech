@@ -839,3 +839,324 @@ int R_MarkFragments( int orientation, const vec3_t *points, const vec3_t project
 	return returnedFragments;
 }
 
+
+#define MAX_DECAL_LOCAL_FRAGMENTS  64
+#define MAX_DECAL_LOCAL_POINTS     256
+
+int r_numDecalFragmentPolys;
+int r_numDecalFragmentVerts;
+
+static void R_EmitDecalFragment( const decalProjector_t *dp, const vec3_t baseAxis1, const vec3_t baseAxis2,
+								  float baseTexCoordScale, const vec3_t center, const float *pts, int numPts ) {
+	srfPoly_t *poly;
+	polyVert_t *v;
+	shader_t *sh;
+	qboolean hasST;
+	int j;
+
+	if ( numPts < 0 ) {
+		hasST = qtrue;
+		numPts = -numPts;
+	} else {
+		hasST = qfalse;
+	}
+
+	if ( r_numDecalFragmentPolys >= MAX_DECAL_FRAGMENT_POLYS
+		 || r_numDecalFragmentVerts + numPts > MAX_DECAL_FRAGMENT_VERTS ) {
+		return;
+	}
+
+	poly = &backEndData->decalFragmentPolys[r_numDecalFragmentPolys];
+	poly->surfaceType = SF_POLY;
+	poly->hShader = dp->shader;
+	poly->fogIndex = 0;
+	poly->numVerts = numPts;
+	poly->verts = &backEndData->decalFragmentVerts[r_numDecalFragmentVerts];
+
+	for ( j = 0, v = poly->verts ; j < numPts ; j++, v++ ) {
+		vec3_t delta;
+
+		VectorCopy( pts + 5 * j, v->xyz );
+
+		if ( hasST ) {
+			v->st[0] = pts[5 * j + 3];
+			v->st[1] = pts[5 * j + 4];
+		} else {
+			VectorSubtract( v->xyz, center, delta );
+			v->st[0] = 0.5 + DotProduct( delta, baseAxis1 ) * baseTexCoordScale;
+			v->st[1] = 0.5 + DotProduct( delta, baseAxis2 ) * baseTexCoordScale;
+		}
+
+		*(int *)v->modulate = *(int *)dp->color;
+	}
+
+	r_numDecalFragmentPolys++;
+	r_numDecalFragmentVerts += numPts;
+
+	sh = R_GetShaderByHandle( poly->hShader );
+	R_AddDrawSurf( (void *)poly, sh, poly->fogIndex, qfalse, qfalse, 0 );
+}
+
+static void R_AddDecalProjectorSurfaces( const decalProjector_t *dp ) {
+	int numsurfaces, numPlanes;
+	int i, j, k, m, n;
+	surfaceType_t *surfaces[4096];
+	vec3_t mins, maxs;
+	vec3_t normals[MAX_VERTS_ON_POLY + 2];
+	float dists[MAX_VERTS_ON_POLY + 2];
+	vec3_t clipPoints[2][MAX_VERTS_ON_POLY];
+	int numClipPoints;
+	float *v;
+	srfBspSurface_t *cv;
+	glIndex_t *tri;
+	srfVert_t *dv;
+	vec3_t normal;
+	vec3_t projectionDir;
+	vec3_t v1, v2;
+	float radius;
+	vec3_t center;
+	vec3_t baseAxis[3];
+	float baseTexCoordScale;
+	int numPoints = 4;
+	markFragment_t localFragments[MAX_DECAL_LOCAL_FRAGMENTS];
+	vec5_t localPoints[MAX_DECAL_LOCAL_POINTS];
+	markFragment_t *mf;
+	int returnedFragments, returnedPoints;
+
+	tr.viewCount++;
+
+	VectorClear( center );
+	for ( i = 0 ; i < numPoints ; i++ ) {
+		VectorAdd( dp->points[i], center, center );
+	}
+	VectorScale( center, 1.0 / numPoints, center );
+
+	radius = VectorNormalize2( dp->projection, projectionDir ) / 2.0;
+	if ( radius <= 0 ) {
+		return;
+	}
+	bestdist = 0;
+	VectorNegate( projectionDir, bestnormal );
+
+	VectorCopy( projectionDir, baseAxis[0] );
+	PerpendicularVector( baseAxis[1], baseAxis[0] );
+	RotatePointAroundVector( baseAxis[2], baseAxis[0], baseAxis[1], (float)dp->orientation );
+	CrossProduct( baseAxis[0], baseAxis[2], baseAxis[1] );
+	baseTexCoordScale = 0.5 * 1.0 / radius;
+
+	ClearBounds( mins, maxs );
+	for ( i = 0 ; i < numPoints ; i++ ) {
+		vec3_t temp;
+
+		AddPointToBounds( dp->points[i], mins, maxs );
+		VectorMA( dp->points[i], 1, dp->projection, temp );
+		AddPointToBounds( temp, mins, maxs );
+		VectorMA( dp->points[i], -20, projectionDir, temp );
+		AddPointToBounds( temp, mins, maxs );
+	}
+
+	for ( i = 0 ; i < numPoints ; i++ ) {
+		VectorSubtract( dp->points[( i + 1 ) % numPoints], dp->points[i], v1 );
+		VectorAdd( dp->points[i], dp->projection, v2 );
+		VectorSubtract( dp->points[i], v2, v2 );
+		CrossProduct( v1, v2, normals[i] );
+		VectorNormalize( normals[i] );
+		dists[i] = DotProduct( normals[i], dp->points[i] );
+	}
+	VectorCopy( projectionDir, normals[numPoints] );
+	dists[numPoints] = DotProduct( normals[numPoints], dp->points[0] ) - radius;
+	VectorCopy( projectionDir, normals[numPoints + 1] );
+	VectorInverse( normals[numPoints + 1] );
+	dists[numPoints + 1] = DotProduct( normals[numPoints + 1], dp->points[0] ) - radius;
+	numPlanes = numPoints + 2;
+
+	numsurfaces = 0;
+	R_BoxSurfaces_r( tr.world->nodes, mins, maxs, surfaces, 4096, &numsurfaces, projectionDir );
+
+	VectorNegate( bestnormal, bestnormal );
+
+	returnedPoints = 0;
+	returnedFragments = 0;
+
+	for ( i = 0 ; i < numsurfaces && returnedFragments < MAX_DECAL_LOCAL_FRAGMENTS ; i++ ) {
+
+		if ( *surfaces[i] == SF_GRID ) {
+
+			cv = (srfBspSurface_t *) surfaces[i];
+			for ( m = 0 ; m < cv->height - 1 && returnedFragments < MAX_DECAL_LOCAL_FRAGMENTS ; m++ ) {
+				for ( n = 0 ; n < cv->width - 1 && returnedFragments < MAX_DECAL_LOCAL_FRAGMENTS ; n++ ) {
+					vec3_t fNormal;
+
+					numClipPoints = 3;
+
+					dv = cv->verts + m * cv->width + n;
+
+					VectorCopy( dv[0].xyz, clipPoints[0][0] );
+					R_VaoUnpackNormal( fNormal, dv[0].normal );
+					VectorMA( clipPoints[0][0], MARKER_OFFSET, fNormal, clipPoints[0][0] );
+					VectorCopy( dv[cv->width].xyz, clipPoints[0][1] );
+					R_VaoUnpackNormal( fNormal, dv[cv->width].normal );
+					VectorMA( clipPoints[0][1], MARKER_OFFSET, fNormal, clipPoints[0][1] );
+					VectorCopy( dv[1].xyz, clipPoints[0][2] );
+					R_VaoUnpackNormal( fNormal, dv[1].normal );
+					VectorMA( clipPoints[0][2], MARKER_OFFSET, fNormal, clipPoints[0][2] );
+					VectorSubtract( clipPoints[0][0], clipPoints[0][1], v1 );
+					VectorSubtract( clipPoints[0][2], clipPoints[0][1], v2 );
+					CrossProduct( v1, v2, normal );
+					VectorNormalize( normal );
+					if ( DotProduct( normal, projectionDir ) < -0.1 ) {
+						R_AddMarkFragments( numClipPoints, clipPoints,
+											numPlanes, normals, dists,
+											MAX_DECAL_LOCAL_POINTS, (float *)localPoints,
+											MAX_DECAL_LOCAL_FRAGMENTS, localFragments,
+											&returnedPoints, &returnedFragments, mins, maxs );
+						if ( returnedFragments == MAX_DECAL_LOCAL_FRAGMENTS ) {
+							break;
+						}
+					}
+
+					VectorCopy( dv[1].xyz, clipPoints[0][0] );
+					R_VaoUnpackNormal( fNormal, dv[1].normal );
+					VectorMA( clipPoints[0][0], MARKER_OFFSET, fNormal, clipPoints[0][0] );
+					VectorCopy( dv[cv->width].xyz, clipPoints[0][1] );
+					R_VaoUnpackNormal( fNormal, dv[cv->width].normal );
+					VectorMA( clipPoints[0][1], MARKER_OFFSET, fNormal, clipPoints[0][1] );
+					VectorCopy( dv[cv->width + 1].xyz, clipPoints[0][2] );
+					R_VaoUnpackNormal( fNormal, dv[cv->width + 1].normal );
+					VectorMA( clipPoints[0][2], MARKER_OFFSET, fNormal, clipPoints[0][2] );
+					VectorSubtract( clipPoints[0][0], clipPoints[0][1], v1 );
+					VectorSubtract( clipPoints[0][2], clipPoints[0][1], v2 );
+					CrossProduct( v1, v2, normal );
+					VectorNormalize( normal );
+					if ( DotProduct( normal, projectionDir ) < -0.05 ) {
+						R_AddMarkFragments( numClipPoints, clipPoints,
+											numPlanes, normals, dists,
+											MAX_DECAL_LOCAL_POINTS, (float *)localPoints,
+											MAX_DECAL_LOCAL_FRAGMENTS, localFragments,
+											&returnedPoints, &returnedFragments, mins, maxs );
+					}
+				}
+			}
+
+		} else if ( *surfaces[i] == SF_FACE ) {
+
+			vec3_t axis[3];
+			float texCoordScale, dot;
+			vec3_t originalPoints[4];
+			vec3_t newCenter, delta;
+			int oldNumPoints;
+			float epsilon = 0.5;
+			vec3_t lnormals[MAX_VERTS_ON_POLY + 2];
+			float ldists[MAX_VERTS_ON_POLY + 2];
+			vec3_t lmins, lmaxs;
+			int localNumPlanes;
+
+			srfBspSurface_t *surf = ( srfBspSurface_t * ) surfaces[i];
+
+			dot = DotProduct( center, surf->cullPlane.normal );
+			dot -= surf->cullPlane.dist;
+			if ( dot < -epsilon && DotProduct( surf->cullPlane.normal, projectionDir ) >= 0.01 ) {
+				continue;
+			} else if ( fabs( dot ) > radius ) {
+				continue;
+			}
+			VectorMA( center, -dot, bestnormal, newCenter );
+
+			dot = DotProduct( newCenter, surf->cullPlane.normal );
+			dot -= surf->cullPlane.dist;
+			VectorMA( newCenter, -dot, surf->cullPlane.normal, newCenter );
+
+			VectorMA( newCenter, MARKER_OFFSET, surf->cullPlane.normal, newCenter );
+
+			VectorNormalize2( surf->cullPlane.normal, axis[0] );
+			PerpendicularVector( axis[1], axis[0] );
+			RotatePointAroundVector( axis[2], axis[0], axis[1], (float)dp->orientation );
+			CrossProduct( axis[0], axis[2], axis[1] );
+
+			texCoordScale = 0.5 * 1.0 / radius;
+
+			for ( j = 0 ; j < 3 ; j++ ) {
+				originalPoints[0][j] = newCenter[j] - radius * axis[1][j] - radius * axis[2][j];
+				originalPoints[1][j] = newCenter[j] + radius * axis[1][j] - radius * axis[2][j];
+				originalPoints[2][j] = newCenter[j] + radius * axis[1][j] + radius * axis[2][j];
+				originalPoints[3][j] = newCenter[j] - radius * axis[1][j] + radius * axis[2][j];
+			}
+
+			ClearBounds( lmins, lmaxs );
+
+			for ( j = 0 ; j < 4 ; j++ ) {
+				AddPointToBounds( originalPoints[j], lmins, lmaxs );
+
+				VectorSubtract( originalPoints[( j + 1 ) % numPoints], originalPoints[j], v1 );
+				VectorSubtract( originalPoints[j], surf->cullPlane.normal, v2 );
+				VectorSubtract( originalPoints[j], v2, v2 );
+				CrossProduct( v1, v2, lnormals[j] );
+				VectorNormalize( lnormals[j] );
+				ldists[j] = DotProduct( lnormals[j], originalPoints[j] );
+			}
+			localNumPlanes = numPoints;
+
+			for ( k = 0, tri = surf->indexes ; k < surf->numIndexes && returnedFragments < MAX_DECAL_LOCAL_FRAGMENTS ; k += 3, tri += 3 ) {
+				for ( j = 0 ; j < 3 ; j++ ) {
+					v = surf->verts[tri[j]].xyz;
+					VectorMA( v, MARKER_OFFSET, surf->cullPlane.normal, clipPoints[0][j] );
+				}
+
+				oldNumPoints = returnedPoints;
+
+				R_AddMarkFragments( 3, clipPoints,
+									localNumPlanes, lnormals, ldists,
+									MAX_DECAL_LOCAL_POINTS, (float *)localPoints,
+									MAX_DECAL_LOCAL_FRAGMENTS, localFragments,
+									&returnedPoints, &returnedFragments, lmins, lmaxs );
+
+				if ( oldNumPoints != returnedPoints ) {
+					localFragments[returnedFragments - 1].numPoints *= -1;
+
+					for ( j = 0 ; j < ( returnedPoints - oldNumPoints ) ; j++ ) {
+						VectorSubtract( (float *)localPoints + 5 * ( oldNumPoints + j ), newCenter, delta );
+						*( (float *)localPoints + 5 * ( oldNumPoints + j ) + 3 ) = 0.5 + DotProduct( delta, axis[1] ) * texCoordScale;
+						*( (float *)localPoints + 5 * ( oldNumPoints + j ) + 4 ) = 0.5 + DotProduct( delta, axis[2] ) * texCoordScale;
+					}
+				}
+			}
+
+		} else if ( *surfaces[i] == SF_TRIANGLES && r_marksOnTriangleMeshes->integer ) {
+
+			srfBspSurface_t *surf = (srfBspSurface_t *) surfaces[i];
+
+			for ( k = 0, tri = surf->indexes ; k < surf->numIndexes && returnedFragments < MAX_DECAL_LOCAL_FRAGMENTS ; k += 3, tri += 3 ) {
+				vec3_t fNormal;
+
+				for ( j = 0 ; j < 3 ; j++ ) {
+					v = surf->verts[tri[j]].xyz;
+					R_VaoUnpackNormal( fNormal, surf->verts[tri[j]].normal );
+					VectorMA( v, MARKER_OFFSET, fNormal, clipPoints[0][j] );
+				}
+
+				R_AddMarkFragments( 3, clipPoints,
+									numPlanes, normals, dists,
+									MAX_DECAL_LOCAL_POINTS, (float *)localPoints,
+									MAX_DECAL_LOCAL_FRAGMENTS, localFragments,
+									&returnedPoints, &returnedFragments, mins, maxs );
+			}
+		}
+	}
+
+	for ( i = 0, mf = localFragments ; i < returnedFragments ; i++, mf++ ) {
+		R_EmitDecalFragment( dp, baseAxis[1], baseAxis[2], baseTexCoordScale, center,
+							 (float *)localPoints + 5 * mf->firstPoint, mf->numPoints );
+	}
+}
+
+void R_AddDecalSurfaces( void ) {
+	int p;
+
+	if ( !tr.world || tr.refdef.numDecalProjectors <= 0 ) {
+		return;
+	}
+
+	for ( p = 0 ; p < tr.refdef.numDecalProjectors ; p++ ) {
+		R_AddDecalProjectorSurfaces( &tr.refdef.decalProjectors[p] );
+	}
+}

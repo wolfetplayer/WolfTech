@@ -237,6 +237,10 @@ static void RE_AddCoronaToScene( const vec3_t org, float r, float g, float b, fl
 	R_AddCoronaToScene( org, r, g, b, scale, id, flags );
 }
 
+static void RE_ProjectDecal( qhandle_t hShader, int orientation, const vec3_t points[4], const vec3_t projection, const byte color[4] ) {
+	R_ProjectDecal( hShader, orientation, points, projection, color );
+}
+
 // The guts of RE_RenderScene -- see tr_main.h; tr_portal.c calls this recursively for a mirror/portal's destination view.
 void R_RenderViewInternal( const refdef_t *fd ) {
 	float viewMatrix[16], projMatrix[16], viewProj[16], fogPush[12];
@@ -290,6 +294,8 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 		vk_profile_zone_begin( VKPROF_FOLIAGE );
 		vk_world_draw_foliage( fd, viewProj, fogPush );
 		vk_profile_zone_end( VKPROF_FOLIAGE );
+
+		R_AddDecalFragmentsToScene();
 
 		if ( !isSkyboxPortalScene ) {
 			R_NoteMainSceneRendered();
@@ -594,6 +600,7 @@ refexport_t *GetRefAPI( int apiVersion, refimport_t *rimp ) {
 	re.AddPolysToScene = RE_AddPolysToScene;
 	re.AddLightToScene = RE_AddLightToScene;
 	re.AddCoronaToScene = RE_AddCoronaToScene;
+	re.ProjectDecal = RE_ProjectDecal;
 	re.SetFog = R_SetFog;
 	re.RenderScene = RE_RenderScene;
 

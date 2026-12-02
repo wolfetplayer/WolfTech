@@ -139,3 +139,5 @@ equ trap_Alloc					-901
 ; keynum -> display string, for HUD keybind prompts
 equ trap_Key_KeynumToStringBuf	-902
 
+equ trap_R_ProjectDecal		-903
+

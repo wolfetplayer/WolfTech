@@ -45,6 +45,9 @@ int r_firstScenePoly;
 
 int r_numpolyverts;
 
+int r_numDecalProjectors;
+int r_firstSceneDecalProjector;
+
 int skyboxportal;
 int drawskyboxportal;
 
@@ -71,6 +74,12 @@ void R_InitNextFrame( void ) {
 	r_firstScenePoly = 0;
 
 	r_numpolyverts = 0;
+
+	r_numDecalProjectors = 0;
+	r_firstSceneDecalProjector = 0;
+
+	r_numDecalFragmentPolys = 0;
+	r_numDecalFragmentVerts = 0;
 }
 
 
@@ -85,6 +94,7 @@ void RE_ClearScene( void ) {
 	r_firstSceneCorona = r_numcoronas;
 	r_firstSceneEntity = r_numentities;
 	r_firstScenePoly = r_numpolys;
+	r_firstSceneDecalProjector = r_numDecalProjectors;
 }
 
 /*
@@ -267,6 +277,27 @@ void RE_AddPolysToScene( qhandle_t hShader, int numVerts, const polyVert_t *vert
 		}
 		poly->fogIndex = fogIndex;
 	}
+}
+
+void RE_ProjectDecal( qhandle_t hShader, int orientation, const vec3_t points[4], const vec3_t projection, const byte color[4] ) {
+	decalProjector_t *dp;
+
+	if ( !tr.registered || !hShader ) {
+		return;
+	}
+
+	if ( r_numDecalProjectors >= MAX_DECAL_PROJECTORS ) {
+		return;
+	}
+
+	dp = &backEndData->decalProjectors[r_numDecalProjectors];
+	dp->shader = hShader;
+	dp->orientation = orientation;
+	memcpy( dp->points, points, sizeof( dp->points ) );
+	VectorCopy( projection, dp->projection );
+	memcpy( dp->color, color, sizeof( dp->color ) );
+
+	r_numDecalProjectors++;
 }
 // done.
 
@@ -490,6 +521,9 @@ void RE_RenderScene( const refdef_t *fd ) {
 
 	tr.refdef.numPolys = r_numpolys - r_firstScenePoly;
 	tr.refdef.polys = &backEndData->polys[r_firstScenePoly];
+
+	tr.refdef.numDecalProjectors = r_numDecalProjectors - r_firstSceneDecalProjector;
+	tr.refdef.decalProjectors = &backEndData->decalProjectors[r_firstSceneDecalProjector];
 
 	// turn off dynamic lighting globally by clearing all the
 	// dlights if it needs to be disabled or if vertex lighting is enabled

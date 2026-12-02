@@ -233,7 +233,9 @@ typedef enum {
 	CG_ALLOC = 900,
 
 	// keynum -> display string (e.g. "F", "MOUSE2"), for HUD prompts that need to show a live keybind
-	CG_KEY_KEYNUMTOSTRINGBUF = 901
+	CG_KEY_KEYNUMTOSTRINGBUF = 901,
+
+	CG_R_PROJECTDECAL = 902
 
 } cgameImport_t;
 

@@ -6,4 +6,6 @@
 int R_MarkFragments( int orientation, const vec3_t *points, const vec3_t projection,
 					  int maxPoints, float *pointBuffer, int maxFragments, markFragment_t *fragmentBuffer );
 
+void R_AddDecalFragmentsToScene( void );
+
 #endif // TR_MARKS_H_

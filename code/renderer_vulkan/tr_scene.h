@@ -6,6 +6,7 @@
 #define MAX_SCENE_POLYS 512
 #define MAX_SCENE_POLY_VERTS 4096
 #define MAX_SCENE_CORONAS 64
+#define MAX_SCENE_DECAL_PROJECTORS 32
 
 typedef struct {
 	vec3_t origin;
@@ -29,12 +30,21 @@ typedef struct {
 	int flags; // bit 0: caller-side visibility gate (e.g. cg_ents.c's "empty corona" fade trick); other bits unused here
 } sceneCorona_t;
 
+typedef struct {
+	qhandle_t shader;
+	int orientation;
+	vec3_t points[4];
+	vec3_t projection;
+	byte color[4];
+} decalProjector_t;
+
 void R_ClearScene( void );
 void R_AddRefEntityToScene( const refEntity_t *ent );
 void R_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b );
 void RE_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts );
 void RE_AddPolysToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts, int numPolys );
 void R_AddCoronaToScene( const vec3_t org, float r, float g, float b, float scale, int id, int flags );
+void R_ProjectDecal( qhandle_t hShader, int orientation, const vec3_t points[4], const vec3_t projection, const byte color[4] );
 
 // Returns the current frame's entity array (contiguous) and its count via outCount.
 const refEntity_t *R_GetSceneEntities( int *outCount );
@@ -44,6 +54,7 @@ const dlight_t *R_GetSceneDlights( int *outCount );
 
 // Returns the current frame's corona array (contiguous) and its count via outCount.
 const sceneCorona_t *R_GetSceneCoronas( int *outCount );
+const decalProjector_t *R_GetSceneDecalProjectors( int *outCount );
 
 // Returns the current frame's poly array (contiguous) and its count via outCount; verts come from R_GetScenePolyVerts.
 const scenePoly_t *R_GetScenePolys( int *outCount );

@@ -3121,6 +3121,38 @@ typedef struct {
 	qhandle_t shader;
 } shadowPart_t;
 
+static void CG_ProjectShadowDecal( qhandle_t shader, const vec3_t origin, const vec3_t dir, float orientation,
+									float r, float g, float b, float a, float radius ) {
+	vec3_t axis[3], points[4], projection;
+	byte color[4];
+	int i;
+
+	if ( radius <= 0 ) {
+		return;
+	}
+
+	VectorNormalize2( dir, axis[0] );
+	PerpendicularVector( axis[1], axis[0] );
+	RotatePointAroundVector( axis[2], axis[0], axis[1], orientation );
+	CrossProduct( axis[0], axis[2], axis[1] );
+
+	for ( i = 0 ; i < 3 ; i++ ) {
+		points[0][i] = origin[i] - radius * axis[1][i] - radius * axis[2][i];
+		points[1][i] = origin[i] + radius * axis[1][i] - radius * axis[2][i];
+		points[2][i] = origin[i] + radius * axis[1][i] + radius * axis[2][i];
+		points[3][i] = origin[i] - radius * axis[1][i] + radius * axis[2][i];
+	}
+
+	VectorScale( axis[0], radius * 2, projection );
+
+	color[0] = (byte)( r * 255 );
+	color[1] = (byte)( g * 255 );
+	color[2] = (byte)( b * 255 );
+	color[3] = (byte)( a * 255 );
+
+	trap_R_ProjectDecal( shader, (int)orientation, points, projection, color );
+}
+
 static qboolean CG_PlayerShadow( centity_t *cent, float *shadowPlane ) {
 	vec3_t end;
 	trace_t trace;
@@ -3215,8 +3247,8 @@ static qboolean CG_PlayerShadow( centity_t *cent, float *shadowPlane ) {
 			}
 		}
 		alpha *= distfade;
-		CG_ImpactMark( cgs.media.shadowTorsoShader, trace.endpos, trace.plane.normal,
-					   0, alpha,alpha,alpha,1, qfalse, 18 * scale, qtrue, -1 );
+		CG_ProjectShadowDecal( cgs.media.shadowTorsoShader, trace.endpos, trace.plane.normal,
+								0, alpha, alpha, alpha, 1, 18 * scale );
 	} else {
 		distfade = 0.0;
 	}
@@ -3245,8 +3277,8 @@ static qboolean CG_PlayerShadow( centity_t *cent, float *shadowPlane ) {
 
 				AxisToAngles( axis, angles );
 
-				CG_ImpactMark( shadowParts[tagIndex].shader, origin, trace.plane.normal,
-							   angles[YAW] /*cent->pe.legs.yawAngle*/, alpha,alpha,alpha,1, qfalse, shadowParts[tagIndex].size * scale, qtrue, -1 );
+				CG_ProjectShadowDecal( shadowParts[tagIndex].shader, origin, trace.plane.normal,
+										angles[YAW], alpha, alpha, alpha, 1, shadowParts[tagIndex].size * scale );
 			}
 		}
 	}

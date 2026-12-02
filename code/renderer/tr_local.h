@@ -512,9 +512,20 @@ typedef struct {
 	int numPolys;
 	struct srfPoly_s    *polys;
 
+	int numDecalProjectors;
+	struct decalProjector_s *decalProjectors;
+
 	int numDrawSurfs;
 	struct drawSurf_s   *drawSurfs;
 } trRefdef_t;
+
+typedef struct decalProjector_s {
+	qhandle_t shader;
+	int orientation;
+	vec3_t points[4];
+	vec3_t projection;
+	byte color[4];
+} decalProjector_t;
 
 
 //=================================================================================
@@ -1792,6 +1803,11 @@ MARKERS, POLYGON PROJECTION ON WORLD POLYGONS
 int R_MarkFragments( int orientation, const vec3_t *points, const vec3_t projection,
 					 int maxPoints, vec3_t pointBuffer, int maxFragments, markFragment_t *fragmentBuffer );
 
+void RE_ProjectDecal( qhandle_t hShader, int orientation, const vec3_t points[4], const vec3_t projection, const byte color[4] );
+void R_AddDecalSurfaces( void );
+extern int r_numDecalFragmentPolys;
+extern int r_numDecalFragmentVerts;
+
 
 /*
 ============================================================
@@ -2059,6 +2075,10 @@ typedef enum {
 #define MAX_POLYVERTS   8192
 // done.
 
+#define MAX_DECAL_PROJECTORS       32
+#define MAX_DECAL_FRAGMENT_POLYS   256
+#define MAX_DECAL_FRAGMENT_VERTS   2048
+
 // all of the information needed by the back end must be
 // contained in a backEndData_t
 typedef struct {
@@ -2068,6 +2088,9 @@ typedef struct {
 	trRefEntity_t entities[MAX_REFENTITIES];
 	srfPoly_t *polys;//[MAX_POLYS];
 	polyVert_t *polyVerts;//[MAX_POLYVERTS];
+	decalProjector_t decalProjectors[MAX_DECAL_PROJECTORS];
+	srfPoly_t decalFragmentPolys[MAX_DECAL_FRAGMENT_POLYS];
+	polyVert_t decalFragmentVerts[MAX_DECAL_FRAGMENT_VERTS];
 	renderCommandList_t commands;
 } backEndData_t;
 

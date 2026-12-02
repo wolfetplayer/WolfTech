@@ -6,6 +6,7 @@
 #include "tr_local.h"
 #include "tr_bsp.h"
 #include "tr_marks.h"
+#include "tr_scene.h"
 
 #define MAX_VERTS_ON_POLY 64
 
@@ -227,6 +228,47 @@ static void ClipSurfaceNewMapping( const bspSurface_t *surf, const vec3_t center
 	}
 }
 
+#define MAX_DECAL_CANDIDATE_SURFACES 4096
+
+static void R_BoxSurfaces_r( int nodeNum, const vec3_t mins, const vec3_t maxs, int *outSurfaces, int maxOut, int *outCount ) {
+	for ( ;; ) {
+		const dnode_t *node;
+		int i;
+
+		if ( nodeNum < 0 ) {
+			const dleaf_t *leaf = &tr_world.leafs[-nodeNum - 1];
+
+			for ( i = 0; i < leaf->numLeafSurfaces; i++ ) {
+				int surfIdx = tr_world.leafSurfaces[leaf->firstLeafSurface + i];
+				int j;
+
+				if ( *outCount >= maxOut ) {
+					return;
+				}
+				for ( j = 0; j < *outCount; j++ ) {
+					if ( outSurfaces[j] == surfIdx ) {
+						break;
+					}
+				}
+				if ( j == *outCount ) {
+					outSurfaces[(*outCount)++] = surfIdx;
+				}
+			}
+			return;
+		}
+
+		node = &tr_world.nodes[nodeNum];
+		if ( mins[0] > node->maxs[0] || maxs[0] < node->mins[0]
+			 || mins[1] > node->maxs[1] || maxs[1] < node->mins[1]
+			 || mins[2] > node->maxs[2] || maxs[2] < node->mins[2] ) {
+			return;
+		}
+
+		R_BoxSurfaces_r( node->children[0], mins, maxs, outSurfaces, maxOut, outCount );
+		nodeNum = node->children[1];
+	}
+}
+
 int R_MarkFragments( int orientation, const vec3_t *points, const vec3_t projection,
 					  int maxPoints, float *pointBuffer, int maxFragments, markFragment_t *fragmentBuffer ) {
 	const int numPoints = 4; // cgame's CG_ImpactMark always passes a 4-corner quad
@@ -289,42 +331,173 @@ int R_MarkFragments( int orientation, const vec3_t *points, const vec3_t project
 	VectorNegate( projectionDir, normals[numPoints + 1] );
 	dists[numPoints + 1] = DotProduct( normals[numPoints + 1], points[0] ) - clipPlaneDepth;
 
-	for ( surfIdx = 0; surfIdx < tr_world.numSurfaces; surfIdx++ ) {
-		const bspSurface_t *surf = &tr_world.surfaces[surfIdx];
-		const bspShader_t *shader;
-		vec3_t surfMins, surfMaxs;
-		int k;
+	{
+		int candidates[MAX_DECAL_CANDIDATE_SURFACES];
+		int numCandidates = 0;
+		int ci;
 
-		// MST_PATCH stores raw control points here, not triangles -- scoped out, see the header comment.
-		if ( surf->surfaceType != MST_PLANAR && surf->surfaceType != MST_TRIANGLE_SOUP ) {
-			continue;
-		}
+		R_BoxSurfaces_r( 0, mins, maxs, candidates, MAX_DECAL_CANDIDATE_SURFACES, &numCandidates );
 
-		shader = &tr_world.shaders[surf->shaderNum];
-		if ( ( shader->surfaceFlags & ( SURF_NOIMPACT | SURF_NOMARKS ) ) || ( shader->contentFlags & CONTENTS_FOG ) ) {
-			continue;
-		}
+		for ( ci = 0; ci < numCandidates; ci++ ) {
+			surfIdx = candidates[ci];
+			{
+				const bspSurface_t *surf = &tr_world.surfaces[surfIdx];
+				const bspShader_t *shader;
 
-		ClearBounds( surfMins, surfMaxs );
-		for ( k = 0; k < surf->numVerts; k++ ) {
-			AddPointToBounds( tr_world.drawVerts[surf->firstVert + k].xyz, surfMins, surfMaxs );
-		}
-		if ( surfMins[0] > maxs[0] || surfMaxs[0] < mins[0] || surfMins[1] > maxs[1] || surfMaxs[1] < mins[1] ||
-			 surfMins[2] > maxs[2] || surfMaxs[2] < mins[2] ) {
-			continue; // surface's bounds don't overlap the decal's -- see the AABB test above
-		}
+				if ( surf->surfaceType != MST_PLANAR && surf->surfaceType != MST_TRIANGLE_SOUP ) {
+					continue;
+				}
 
-		if ( !oldMapping && surf->surfaceType == MST_PLANAR ) {
-			ClipSurfaceNewMapping( surf, center, projectionDir, radius, orientation, maxPoints, pointBuffer,
-								   maxFragments, fragmentBuffer, &returnedPoints, &returnedFragments );
-		} else {
-			ClipSurfaceOldStyle( surf, normals, dists, numPoints + 2, maxPoints, pointBuffer,
-								maxFragments, fragmentBuffer, &returnedPoints, &returnedFragments );
-		}
-		if ( returnedFragments >= maxFragments ) {
-			return returnedFragments;
+				shader = &tr_world.shaders[surf->shaderNum];
+				if ( ( shader->surfaceFlags & ( SURF_NOIMPACT | SURF_NOMARKS ) ) || ( shader->contentFlags & CONTENTS_FOG ) ) {
+					continue;
+				}
+
+				if ( !oldMapping && surf->surfaceType == MST_PLANAR ) {
+					ClipSurfaceNewMapping( surf, center, projectionDir, radius, orientation, maxPoints, pointBuffer,
+										   maxFragments, fragmentBuffer, &returnedPoints, &returnedFragments );
+				} else {
+					ClipSurfaceOldStyle( surf, normals, dists, numPoints + 2, maxPoints, pointBuffer,
+										maxFragments, fragmentBuffer, &returnedPoints, &returnedFragments );
+				}
+				if ( returnedFragments >= maxFragments ) {
+					return returnedFragments;
+				}
+			}
 		}
 	}
 
 	return returnedFragments;
+}
+
+void R_AddDecalFragmentsToScene( void ) {
+	int numProjectors;
+	const decalProjector_t *projectors;
+	int p;
+
+	if ( !tr_world.loaded ) {
+		return;
+	}
+
+	projectors = R_GetSceneDecalProjectors( &numProjectors );
+
+	for ( p = 0; p < numProjectors; p++ ) {
+		const decalProjector_t *dp = &projectors[p];
+		const int numPoints = 4;
+		vec3_t projectionDir, negProjection;
+		vec3_t normals[6];
+		float dists[6];
+		float radius, aabbClipDepth, clipPlaneDepth;
+		vec3_t mins, maxs, center;
+		int returnedPoints = 0, returnedFragments = 0;
+		int i;
+		float pointBuffer[256 * 5];
+		markFragment_t fragmentBuffer[64];
+		int candidates[MAX_DECAL_CANDIDATE_SURFACES];
+		int numCandidates = 0;
+		int ci;
+
+		radius = VectorNormalize2( dp->projection, projectionDir ) * 0.5f;
+		if ( radius <= 0.0f ) {
+			continue;
+		}
+		aabbClipDepth = radius * 11.0f;
+		clipPlaneDepth = radius;
+
+		VectorClear( center );
+		for ( i = 0; i < numPoints; i++ ) {
+			VectorAdd( center, dp->points[i], center );
+		}
+		VectorScale( center, 1.0f / numPoints, center );
+
+		ClearBounds( mins, maxs );
+		for ( i = 0; i < numPoints; i++ ) {
+			vec3_t temp;
+			AddPointToBounds( dp->points[i], mins, maxs );
+			VectorMA( dp->points[i], aabbClipDepth, projectionDir, temp );
+			AddPointToBounds( temp, mins, maxs );
+			VectorMA( dp->points[i], -aabbClipDepth, projectionDir, temp );
+			AddPointToBounds( temp, mins, maxs );
+		}
+
+		VectorNegate( dp->projection, negProjection );
+		for ( i = 0; i < numPoints; i++ ) {
+			vec3_t edge, toCenter;
+			VectorSubtract( dp->points[( i + 1 ) % numPoints], dp->points[i], edge );
+			CrossProduct( edge, negProjection, normals[i] );
+			VectorNormalize( normals[i] );
+			VectorSubtract( center, dp->points[i], toCenter );
+			if ( DotProduct( toCenter, normals[i] ) < 0.0f ) {
+				VectorNegate( normals[i], normals[i] );
+			}
+			dists[i] = DotProduct( normals[i], dp->points[i] );
+		}
+		VectorCopy( projectionDir, normals[numPoints] );
+		dists[numPoints] = DotProduct( normals[numPoints], dp->points[0] ) - clipPlaneDepth;
+		VectorNegate( projectionDir, normals[numPoints + 1] );
+		dists[numPoints + 1] = DotProduct( normals[numPoints + 1], dp->points[0] ) - clipPlaneDepth;
+
+		R_BoxSurfaces_r( 0, mins, maxs, candidates, MAX_DECAL_CANDIDATE_SURFACES, &numCandidates );
+
+		for ( ci = 0; ci < numCandidates; ci++ ) {
+			int surfIdx = candidates[ci];
+			const bspSurface_t *surf = &tr_world.surfaces[surfIdx];
+			const bspShader_t *shader;
+
+			if ( surf->surfaceType != MST_PLANAR && surf->surfaceType != MST_TRIANGLE_SOUP ) {
+				continue;
+			}
+
+			shader = &tr_world.shaders[surf->shaderNum];
+			if ( ( shader->surfaceFlags & ( SURF_NOIMPACT | SURF_NOMARKS ) ) || ( shader->contentFlags & CONTENTS_FOG ) ) {
+				continue;
+			}
+
+			if ( surf->surfaceType == MST_PLANAR ) {
+				ClipSurfaceNewMapping( surf, center, projectionDir, radius, dp->orientation, 256, pointBuffer,
+									   64, fragmentBuffer, &returnedPoints, &returnedFragments );
+			} else {
+				ClipSurfaceOldStyle( surf, normals, dists, numPoints + 2, 256, pointBuffer,
+									64, fragmentBuffer, &returnedPoints, &returnedFragments );
+			}
+			if ( returnedFragments >= 64 ) {
+				break;
+			}
+		}
+
+		for ( i = 0; i < returnedFragments; i++ ) {
+			const markFragment_t *mf = &fragmentBuffer[i];
+			polyVert_t verts[64];
+			qboolean hasST = mf->numPoints < 0;
+			int numVerts = hasST ? -mf->numPoints : mf->numPoints;
+			vec3_t baseAxis[3];
+			float baseTexCoordScale = 0.5f / radius;
+			int j;
+
+			if ( !hasST ) {
+				VectorCopy( projectionDir, baseAxis[0] );
+				PerpendicularVector( baseAxis[1], baseAxis[0] );
+				RotatePointAroundVector( baseAxis[2], baseAxis[0], baseAxis[1], (float)dp->orientation );
+				CrossProduct( baseAxis[0], baseAxis[2], baseAxis[1] );
+			}
+
+			for ( j = 0; j < numVerts; j++ ) {
+				const float *pt = &pointBuffer[5 * ( mf->firstPoint + j )];
+
+				VectorCopy( pt, verts[j].xyz );
+				if ( hasST ) {
+					verts[j].st[0] = pt[3];
+					verts[j].st[1] = pt[4];
+				} else {
+					vec3_t delta;
+					VectorSubtract( verts[j].xyz, center, delta );
+					verts[j].st[0] = 0.5f + DotProduct( delta, baseAxis[1] ) * baseTexCoordScale;
+					verts[j].st[1] = 0.5f + DotProduct( delta, baseAxis[2] ) * baseTexCoordScale;
+				}
+				*(int *)verts[j].modulate = *(int *)dp->color;
+			}
+
+			RE_AddPolyToScene( dp->shader, numVerts, verts );
+		}
+	}
 }

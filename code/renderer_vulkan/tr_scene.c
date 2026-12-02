@@ -25,6 +25,10 @@ static sceneCorona_t s_coronas[MAX_SCENE_CORONAS];
 static int s_numCoronas;
 static int s_firstSceneCorona;
 
+static decalProjector_t s_decalProjectors[MAX_SCENE_DECAL_PROJECTORS];
+static int s_numDecalProjectors;
+static int s_firstSceneDecalProjector;
+
 void R_ClearScene( void ) {
 	s_numEntities = 0;
 	s_firstSceneEntity = 0;
@@ -35,6 +39,8 @@ void R_ClearScene( void ) {
 	s_numPolyVerts = 0;
 	s_numCoronas = 0;
 	s_firstSceneCorona = 0;
+	s_numDecalProjectors = 0;
+	s_firstSceneDecalProjector = 0;
 }
 
 void R_AdvanceSceneWindow( void ) {
@@ -42,6 +48,7 @@ void R_AdvanceSceneWindow( void ) {
 	s_firstSceneDlight = s_numDlights;
 	s_firstScenePoly = s_numPolys;
 	s_firstSceneCorona = s_numCoronas;
+	s_firstSceneDecalProjector = s_numDecalProjectors;
 }
 
 void R_AddRefEntityToScene( const refEntity_t *ent ) {
@@ -136,6 +143,26 @@ void R_AddCoronaToScene( const vec3_t org, float r, float g, float b, float scal
 const sceneCorona_t *R_GetSceneCoronas( int *outCount ) {
 	*outCount = s_numCoronas - s_firstSceneCorona;
 	return &s_coronas[s_firstSceneCorona];
+}
+
+void R_ProjectDecal( qhandle_t hShader, int orientation, const vec3_t points[4], const vec3_t projection, const byte color[4] ) {
+	decalProjector_t *dp;
+
+	if ( !hShader || s_numDecalProjectors >= MAX_SCENE_DECAL_PROJECTORS ) {
+		return;
+	}
+
+	dp = &s_decalProjectors[s_numDecalProjectors++];
+	dp->shader = hShader;
+	dp->orientation = orientation;
+	memcpy( dp->points, points, sizeof( dp->points ) );
+	VectorCopy( projection, dp->projection );
+	memcpy( dp->color, color, sizeof( dp->color ) );
+}
+
+const decalProjector_t *R_GetSceneDecalProjectors( int *outCount ) {
+	*outCount = s_numDecalProjectors - s_firstSceneDecalProjector;
+	return &s_decalProjectors[s_firstSceneDecalProjector];
 }
 
 static qboolean s_portalRenderedThisFrame;

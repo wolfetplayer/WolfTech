@@ -1576,6 +1576,8 @@ R_GenerateDrawSurfs
 void R_GenerateDrawSurfs( void ) {
 	R_AddWorldSurfaces();
 
+	R_AddDecalSurfaces();
+
 	R_AddPolygonSurfaces();
 
 	// set the projection matrix with the minimum zfar
