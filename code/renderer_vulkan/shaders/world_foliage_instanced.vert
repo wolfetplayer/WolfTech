@@ -26,21 +26,54 @@ out gl_PerVertex {
 
 void main() {
     vec3 worldPos = in_position + in_inst_origin;
-    gl_Position = mvp * vec4(worldPos, 1.0);
-    frag_tex_coord = in_tex_coord;
-    frag_clip_dist = 1.0;
-
     vec4 baseColor = in_inst_color;
     float outer = clipPlane.w;
+
     if (outer > 0.0) {
         float fovScale = camPos.w;
         float inner = fogColor.a;
         vec3 toInst = in_inst_origin - camPos.xyz;
         float z = fovScale * dot(toInst, clipPlane.xyz);
+
+        if (z < -64.0) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            frag_color = vec4(0.0);
+            frag_tex_coord = vec2(0.0);
+            frag_fogFactor = 0.0;
+            frag_clip_dist = 1.0;
+            return;
+        }
+
+        mat4 mt = transpose(mvp);
+        vec4 rowX = mt[0];
+        vec4 rowY = mt[1];
+        vec4 rowW = mt[3];
+        vec4 planes[4];
+        planes[0] = rowW + rowX;
+        planes[1] = rowW - rowX;
+        planes[2] = rowW + rowY;
+        planes[3] = rowW - rowY;
+
+        for (int i = 0; i < 4; i++) {
+            float invLen = inversesqrt(dot(planes[i].xyz, planes[i].xyz));
+            float planeDist = (dot(planes[i].xyz, in_inst_origin) + planes[i].w) * invLen;
+            if (planeDist < -64.0) {
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                frag_color = vec4(0.0);
+                frag_tex_coord = vec2(0.0);
+                frag_fogFactor = 0.0;
+                frag_clip_dist = 1.0;
+                return;
+            }
+        }
+
         float invRange = 1.0 / max(outer - inner, 0.0001);
         baseColor.a = clamp((outer - z) * invRange, 0.0, 1.0);
     }
 
+    gl_Position = mvp * vec4(worldPos, 1.0);
+    frag_tex_coord = in_tex_coord;
+    frag_clip_dist = 1.0;
     frag_color = baseColor * colorMul + colorAdd;
 
     if (fogParams.w != 0.0) {
