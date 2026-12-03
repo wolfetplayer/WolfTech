@@ -633,6 +633,31 @@ static qboolean FoliageShaderGpuEligible( const shader_t *shader ) {
 	return qtrue;
 }
 
+#define MAX_FOLIAGE_MODELS 256
+
+static qboolean FoliageSameModel( const foliageSurf_t *a, const foliageSurf_t *b ) {
+	int v, k;
+
+	if ( a->numVerts != b->numVerts || a->numIndexes != b->numIndexes ) {
+		return qfalse;
+	}
+	for ( v = 0; v < a->numVerts; v++ ) {
+		const drawVert_t *av = &tr_world.drawVerts[a->firstVert + v];
+		const drawVert_t *bv = &tr_world.drawVerts[b->firstVert + v];
+
+		if ( av->xyz[0] != bv->xyz[0] || av->xyz[1] != bv->xyz[1] || av->xyz[2] != bv->xyz[2] ||
+			 av->st[0] != bv->st[0] || av->st[1] != bv->st[1] ) {
+			return qfalse;
+		}
+	}
+	for ( k = 0; k < a->numIndexes; k++ ) {
+		if ( tr_world.drawIndexes[a->firstIndex + k] != tr_world.drawIndexes[b->firstIndex + k] ) {
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
 static void BuildFoliageCache( void ) {
 	int firstWorldSurf = ( tr_world.numSubmodels > 0 ) ? tr_world.submodels[0].firstSurface : 0;
 	int numWorldSurfs = ( tr_world.numSubmodels > 0 ) ? tr_world.submodels[0].numSurfaces : tr_world.numSurfaces;
@@ -738,17 +763,34 @@ static void BuildFoliageCache( void ) {
 
 	{
 		uint32_t gpuTotalVerts = 0, gpuTotalIndexes = 0;
-		int i;
+		int i, numModels = 0;
+		int models[MAX_FOLIAGE_MODELS];
 
 		for ( i = 0; i < outSurf; i++ ) {
 			shader_t *shader = R_GetShaderByHandle( surfs[i].shader );
 
 			surfs[i].gpuEligible = shader ? FoliageShaderGpuEligible( shader ) : qfalse;
 			if ( surfs[i].gpuEligible ) {
-				surfs[i].gpuFirstVert = gpuTotalVerts;
-				surfs[i].gpuFirstIndex = gpuTotalIndexes;
-				gpuTotalVerts += (uint32_t)surfs[i].numVerts;
-				gpuTotalIndexes += (uint32_t)surfs[i].numIndexes;
+				int j;
+
+				for ( j = 0; j < numModels; j++ ) {
+					if ( FoliageSameModel( &surfs[i], &surfs[models[j]] ) ) {
+						break;
+					}
+				}
+
+				if ( j < numModels ) {
+					surfs[i].gpuFirstVert = surfs[models[j]].gpuFirstVert;
+					surfs[i].gpuFirstIndex = surfs[models[j]].gpuFirstIndex;
+				} else {
+					surfs[i].gpuFirstVert = gpuTotalVerts;
+					surfs[i].gpuFirstIndex = gpuTotalIndexes;
+					gpuTotalVerts += (uint32_t)surfs[i].numVerts;
+					gpuTotalIndexes += (uint32_t)surfs[i].numIndexes;
+					if ( numModels < MAX_FOLIAGE_MODELS ) {
+						models[numModels++] = i;
+					}
+				}
 			} else if ( shader ) {
 				totalExpandedVerts += (uint64_t)surfs[i].numInstances * (uint64_t)surfs[i].numIndexes * (uint64_t)shader->numStages;
 			}
@@ -758,20 +800,18 @@ static void BuildFoliageCache( void ) {
 			vkFoliageBaseVert_t *gpuVerts = malloc( (size_t)gpuTotalVerts * sizeof( vkFoliageBaseVert_t ) );
 			uint32_t *gpuIndexes = malloc( (size_t)gpuTotalIndexes * sizeof( uint32_t ) );
 
-			for ( i = 0; i < outSurf; i++ ) {
+			for ( i = 0; i < numModels; i++ ) {
+				const foliageSurf_t *msurf = &surfs[models[i]];
 				int v, k;
 
-				if ( !surfs[i].gpuEligible ) {
-					continue;
-				}
-				for ( v = 0; v < surfs[i].numVerts; v++ ) {
-					const drawVert_t *src = &tr_world.drawVerts[surfs[i].firstVert + v];
-					vkFoliageBaseVert_t *dst = &gpuVerts[surfs[i].gpuFirstVert + v];
+				for ( v = 0; v < msurf->numVerts; v++ ) {
+					const drawVert_t *src = &tr_world.drawVerts[msurf->firstVert + v];
+					vkFoliageBaseVert_t *dst = &gpuVerts[msurf->gpuFirstVert + v];
 					VectorCopy( src->xyz, dst->pos );
 					dst->uv[0] = src->st[0]; dst->uv[1] = src->st[1];
 				}
-				for ( k = 0; k < surfs[i].numIndexes; k++ ) {
-					gpuIndexes[surfs[i].gpuFirstIndex + k] = (uint32_t)tr_world.drawIndexes[surfs[i].firstIndex + k];
+				for ( k = 0; k < msurf->numIndexes; k++ ) {
+					gpuIndexes[msurf->gpuFirstIndex + k] = (uint32_t)tr_world.drawIndexes[msurf->firstIndex + k];
 				}
 			}
 
