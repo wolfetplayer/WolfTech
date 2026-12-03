@@ -67,8 +67,17 @@ void main() {
             }
         }
 
+        float ditherZ = z;
+        uint radix = uint(gl_InstanceIndex) & 3u;
+        if ((radix & 1u) != 0u) {
+            ditherZ *= 1.25;
+            if ((radix & 2u) != 0u) {
+                ditherZ *= 1.25;
+            }
+        }
+
         float invRange = 1.0 / max(outer - inner, 0.0001);
-        baseColor.a = clamp((outer - z) * invRange, 0.0, 1.0);
+        baseColor.a = clamp((outer - ditherZ) * invRange, 0.0, 1.0);
     }
 
     gl_Position = mvp * vec4(worldPos, 1.0);
