@@ -3985,7 +3985,6 @@ static bind_t g_bindings[] =
 	{"+mlook",           '/',         -1, -1, -1},
 	{"centerview",       K_END,          -1, -1, -1},
 	{"+zoom",            'z',             -1, -1, -1},
-	{"weaponbank 1", 'v',         -1, -1, -1},
 	{"weaponslot 1", -1,         -1, -1, -1},
 	{"weaponslot 2", -1,         -1, -1, -1},
 	{"weaponslot 3", -1,         -1, -1, -1},
