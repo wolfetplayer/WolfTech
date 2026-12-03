@@ -2798,7 +2798,8 @@ void vk_world_draw_transparent( const float mvp[16], const float fogPush[12] ) {
 	}
 }
 
-static void DrawFoliageInstanced( const foliageSurf_t *fsurf, const shader_t *shader, const float mvp[16], const float fogPush[12],
+static void DrawFoliageInstanced( const foliageSurf_t *fsurf, uint32_t firstInstance, uint32_t numInstances, const shader_t *shader,
+									const float mvp[16], const float fogPush[12],
 									const vec3_t camPos, const vec3_t viewAxis0, float fovScale, float cullScale ) {
 	VkDeviceSize vertOffset = (VkDeviceSize)fsurf->gpuFirstVert * sizeof( vkFoliageBaseVert_t );
 	VkDeviceSize instOffset = 0;
@@ -2845,7 +2846,7 @@ static void DrawFoliageInstanced( const foliageSurf_t *fsurf, const shader_t *sh
 			vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc );
 		vk_bind_pipeline_cached( pipeline );
 		vk_bind_descriptor_set_cached( vk.foliage_instanced_pipeline_layout, 0, stageDescriptor, 0, NULL );
-		qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)fsurf->numIndexes, (uint32_t)fsurf->numInstances, 0, 0, (uint32_t)fsurf->firstInstance );
+		qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)fsurf->numIndexes, numInstances, 0, 0, firstInstance );
 	}
 }
 
@@ -2876,7 +2877,22 @@ void vk_world_draw_foliage( const refdef_t *fd, const float mvp[16], const float
 		}
 
 		if ( fsurf->gpuEligible ) {
-			DrawFoliageInstanced( fsurf, shader, mvp, fogPush, fd->vieworg, fd->viewaxis[0], fovScale, cullScale );
+			uint32_t firstInstance = (uint32_t)fsurf->firstInstance;
+			uint32_t numInstances = (uint32_t)fsurf->numInstances;
+
+			while ( i + 1 < s_numFoliageSurfs ) {
+				const foliageSurf_t *next = &s_foliageSurfs[i + 1];
+
+				if ( !next->gpuEligible || next->shader != fsurf->shader ||
+					 next->gpuFirstVert != fsurf->gpuFirstVert || next->gpuFirstIndex != fsurf->gpuFirstIndex ||
+					 (uint32_t)next->firstInstance != firstInstance + numInstances ) {
+					break;
+				}
+				numInstances += (uint32_t)next->numInstances;
+				i++;
+			}
+
+			DrawFoliageInstanced( fsurf, firstInstance, numInstances, shader, mvp, fogPush, fd->vieworg, fd->viewaxis[0], fovScale, cullScale );
 			continue;
 		}
 
