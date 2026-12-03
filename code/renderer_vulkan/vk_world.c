@@ -2861,6 +2861,9 @@ void vk_world_draw_foliage( const refdef_t *fd, const float mvp[16], const float
 	if ( !s_built || s_numFoliageSurfs == 0 ) {
 		return;
 	}
+	if ( r_drawfoliage && r_drawfoliage->value == 0.0f ) {
+		return;
+	}
 
 	cullScale = r_foliageCullDistance ? ( r_foliageCullDistance->value * 0.01f ) : 0.3f;
 	if ( cullScale < 0.01f ) {
