@@ -367,7 +367,8 @@ void R_CalcEnvironmentTexCoord( const float normal[3], const float viewerOrigin[
 	outST[1] = 0.5f - reflected[2] * 0.5f;
 }
 
-void R_DeformPosition( const shader_t *shader, const float basePos[3], const float normal[3], float texS, const float fireRiseDir[3], float outPos[3] ) {
+void R_DeformPosition( const shader_t *shader, const float basePos[3], const float normal[3], float texS,
+						const float fireRiseDir[3], const deformShadowCtx_t *shadowCtx, float outPos[3] ) {
 	int i;
 
 	outPos[0] = basePos[0]; outPos[1] = basePos[1]; outPos[2] = basePos[2];
@@ -436,9 +437,183 @@ void R_DeformPosition( const shader_t *shader, const float basePos[3], const flo
 			break;
 		}
 
-		default:
-			// every other deform type passes outPos through unchanged, see tr_shade_calc.h
+		case DEFORM_PROJECTION_SHADOW: {
+			vec3_t lightDir, light;
+			float d, h;
+
+			if ( !shadowCtx || !shadowCtx->groundNormal || !shadowCtx->lightDirLocal ) {
+				break;
+			}
+
+			VectorCopy( shadowCtx->lightDirLocal, lightDir );
+			d = DotProduct( lightDir, shadowCtx->groundNormal );
+			if ( d < 0.5f ) {
+				VectorMA( lightDir, 0.5f - d, shadowCtx->groundNormal, lightDir );
+				d = DotProduct( lightDir, shadowCtx->groundNormal );
+			}
+			d = 1.0f / d;
+			VectorScale( lightDir, d, light );
+
+			h = DotProduct( outPos, shadowCtx->groundNormal ) + shadowCtx->groundDist;
+			outPos[0] -= light[0] * h;
+			outPos[1] -= light[1] * h;
+			outPos[2] -= light[2] * h;
 			break;
+		}
+
+		case DEFORM_AUTOSPRITE:
+		case DEFORM_AUTOSPRITE2:
+			break;
+
+		case DEFORM_TEXT:
+			break;
+
+		default:
+			break;
+		}
+	}
+}
+
+void R_DeformNormal( const shader_t *shader, const float basePos[3], float normal[3] ) {
+	int i;
+
+	for ( i = 0; i < shader->numDeforms; i++ ) {
+		const deformStage_t *ds = &shader->deforms[i];
+		float scale;
+
+		if ( ds->deformation != DEFORM_NORMALS ) {
+			continue;
+		}
+
+		scale = 0.98f;
+		scale = R_NoiseGet4f( basePos[0] * scale, basePos[1] * scale, basePos[2] * scale,
+							   s_shaderTime * ds->deformationWave.frequency );
+		normal[0] += ds->deformationWave.amplitude * scale;
+
+		scale = 0.98f;
+		scale = R_NoiseGet4f( 100.0f + basePos[0] * scale, basePos[1] * scale, basePos[2] * scale,
+							   s_shaderTime * ds->deformationWave.frequency );
+		normal[1] += ds->deformationWave.amplitude * scale;
+
+		scale = 0.98f;
+		scale = R_NoiseGet4f( 200.0f + basePos[0] * scale, basePos[1] * scale, basePos[2] * scale,
+							   s_shaderTime * ds->deformationWave.frequency );
+		normal[2] += ds->deformationWave.amplitude * scale;
+
+		VectorNormalize( normal );
+	}
+}
+
+void R_AutospriteDeform( const float viewLeft[3], const float viewUp[3], qboolean isMirror, int numVerts, float positions[][3], float outST[][2] ) {
+	int i;
+
+	for ( i = 0; i + 3 < numVerts; i += 4 ) {
+		vec3_t mid, delta, left, up;
+		float radius;
+
+		mid[0] = 0.25f * ( positions[i][0] + positions[i + 1][0] + positions[i + 2][0] + positions[i + 3][0] );
+		mid[1] = 0.25f * ( positions[i][1] + positions[i + 1][1] + positions[i + 2][1] + positions[i + 3][1] );
+		mid[2] = 0.25f * ( positions[i][2] + positions[i + 1][2] + positions[i + 2][2] + positions[i + 3][2] );
+
+		VectorSubtract( positions[i], mid, delta );
+		radius = VectorLength( delta ) * 0.707f;
+
+		VectorScale( viewLeft, radius, left );
+		VectorScale( viewUp, radius, up );
+		if ( isMirror ) {
+			VectorSubtract( vec3_origin, left, left );
+		}
+
+		positions[i + 0][0] = mid[0] + left[0] + up[0];
+		positions[i + 0][1] = mid[1] + left[1] + up[1];
+		positions[i + 0][2] = mid[2] + left[2] + up[2];
+
+		positions[i + 1][0] = mid[0] - left[0] + up[0];
+		positions[i + 1][1] = mid[1] - left[1] + up[1];
+		positions[i + 1][2] = mid[2] - left[2] + up[2];
+
+		positions[i + 2][0] = mid[0] - left[0] - up[0];
+		positions[i + 2][1] = mid[1] - left[1] - up[1];
+		positions[i + 2][2] = mid[2] - left[2] - up[2];
+
+		positions[i + 3][0] = mid[0] + left[0] - up[0];
+		positions[i + 3][1] = mid[1] + left[1] - up[1];
+		positions[i + 3][2] = mid[2] + left[2] - up[2];
+
+		if ( outST ) {
+			outST[i + 0][0] = 0.0f; outST[i + 0][1] = 0.0f;
+			outST[i + 1][0] = 1.0f; outST[i + 1][1] = 0.0f;
+			outST[i + 2][0] = 1.0f; outST[i + 2][1] = 1.0f;
+			outST[i + 3][0] = 0.0f; outST[i + 3][1] = 1.0f;
+		}
+	}
+}
+
+void R_Autosprite2Deform( const float viewForward[3], int numVerts, float positions[][3] ) {
+	static const int edgeVerts[6][2] = { { 0, 1 }, { 0, 2 }, { 0, 3 }, { 1, 2 }, { 1, 3 }, { 2, 3 } };
+	static const int quadIndexes[6] = { 0, 1, 2, 0, 2, 3 };
+	int i, j, k;
+
+	for ( i = 0; i + 3 < numVerts; i += 4 ) {
+		float *xyz = positions[i];
+		float lengths[2];
+		int nums[2];
+		vec3_t mid[2];
+		vec3_t major, minor;
+		float *v1, *v2;
+
+		nums[0] = nums[1] = 0;
+		lengths[0] = lengths[1] = 999999.0f;
+
+		for ( j = 0; j < 6; j++ ) {
+			vec3_t temp;
+			float l;
+
+			v1 = xyz + 3 * edgeVerts[j][0];
+			v2 = xyz + 3 * edgeVerts[j][1];
+			VectorSubtract( v1, v2, temp );
+
+			l = DotProduct( temp, temp );
+			if ( l < lengths[0] ) {
+				nums[1] = nums[0]; lengths[1] = lengths[0];
+				nums[0] = j; lengths[0] = l;
+			} else if ( l < lengths[1] ) {
+				nums[1] = j; lengths[1] = l;
+			}
+		}
+
+		for ( j = 0; j < 2; j++ ) {
+			v1 = xyz + 3 * edgeVerts[nums[j]][0];
+			v2 = xyz + 3 * edgeVerts[nums[j]][1];
+			mid[j][0] = 0.5f * ( v1[0] + v2[0] );
+			mid[j][1] = 0.5f * ( v1[1] + v2[1] );
+			mid[j][2] = 0.5f * ( v1[2] + v2[2] );
+		}
+
+		VectorSubtract( mid[1], mid[0], major );
+		CrossProduct( major, viewForward, minor );
+		VectorNormalize( minor );
+
+		for ( j = 0; j < 2; j++ ) {
+			float l;
+
+			v1 = xyz + 3 * edgeVerts[nums[j]][0];
+			v2 = xyz + 3 * edgeVerts[nums[j]][1];
+			l = 0.5f * sqrtf( lengths[j] );
+
+			for ( k = 0; k < 5; k++ ) {
+				if ( quadIndexes[k] == edgeVerts[nums[j]][0] && quadIndexes[k + 1] == edgeVerts[nums[j]][1] ) {
+					break;
+				}
+			}
+
+			if ( k == 5 ) {
+				VectorMA( mid[j], l, minor, v1 );
+				VectorMA( mid[j], -l, minor, v2 );
+			} else {
+				VectorMA( mid[j], -l, minor, v1 );
+				VectorMA( mid[j], l, minor, v2 );
+			}
 		}
 	}
 }

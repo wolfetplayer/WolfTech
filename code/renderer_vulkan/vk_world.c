@@ -494,7 +494,7 @@ static const float *GetDeformedWorldVertex( const shader_t *shader, uint32_t ver
 		vec3_t normal;
 
 		unpack_snorm16_3( src->normal, normal );
-		R_DeformPosition( shader, src->pos, normal, src->uv[0], NULL, s_deformCache[vertIdx] );
+		R_DeformPosition( shader, src->pos, normal, src->uv[0], NULL, NULL, s_deformCache[vertIdx] );
 		s_deformCacheStamp[vertIdx] = s_deformFrameStamp;
 	}
 	return s_deformCache[vertIdx];
@@ -2182,7 +2182,7 @@ static void DrawBrushSurfaceStage0( const bspSurface_t *surf, const shader_t *sh
 		byte color[4];
 		float uv[2];
 
-		R_DeformPosition( shader, src->pos, src->normal, src->uv[0], NULL, deformed );
+		R_DeformPosition( shader, src->pos, src->normal, src->uv[0], NULL, NULL, deformed );
 		R_CalcStageColorAlpha( stage0, entityColor, src->color, color );
 		R_CalcStageTexCoord( stage0, src->uv[0], src->uv[1], deformed, entityTranslate, uv );
 
@@ -2242,7 +2242,7 @@ static void DrawBrushSurfaceExtraStage( const shader_t *shader, int stageIdx, co
 		byte color[4];
 		float uv[2];
 
-		R_DeformPosition( shader, src->pos, src->normal, src->uv[0], NULL, deformed );
+		R_DeformPosition( shader, src->pos, src->normal, src->uv[0], NULL, NULL, deformed );
 		R_CalcStageColorAlpha( stage, entityColor, src->color, color );
 		R_CalcStageTexCoord( stage, src->uv[0], src->uv[1], deformed, entityTranslate, uv );
 
@@ -3013,7 +3013,7 @@ void vk_world_draw_foliage( const refdef_t *fd, const float mvp[16], const float
 					float uv[2];
 
 					VectorAdd( src->xyz, instance->origin, worldPos );
-					R_DeformPosition( shader, worldPos, src->normal, src->st[0], NULL, deformed );
+					R_DeformPosition( shader, worldPos, src->normal, src->st[0], NULL, NULL, deformed );
 					R_CalcStageColorAlpha( stage, NULL, baseColor, color );
 					if ( stage->isLightmap ) {
 						R_CalcStageTexCoord( stage, src->lightmap[0], src->lightmap[1], deformed, NULL, uv );

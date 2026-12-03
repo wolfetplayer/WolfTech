@@ -335,7 +335,7 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 		if ( softEnabled ) {
 			softEnabled = vk_soft_beginPass();
 		}
-		vk_poly_draw( viewProj, fogPush, softEnabled, projMatrix[14], projMatrix[10] );
+		vk_poly_draw( viewProj, fogPush, softEnabled, projMatrix[14], projMatrix[10], fd->viewaxis );
 	}
 	vk_profile_zone_end( VKPROF_POLY );
 

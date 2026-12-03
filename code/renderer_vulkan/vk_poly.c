@@ -11,6 +11,7 @@
 #include "tr_shader.h"
 #include "tr_shade_calc.h"
 #include "tr_scene.h"
+#include "tr_portal.h"
 #include "vk_poly.h"
 
 // A poly with numVerts fans into (numVerts - 2) triangles; this is the worst case summed over every scene poly.
@@ -126,7 +127,7 @@ static int vk_poly_softMode( const shaderStage_t *stage ) {
 	return -1;
 }
 
-void vk_poly_draw( const float mvp[16], const float fogPush[12], qboolean softEnabled, float softLinA, float softLinB ) {
+void vk_poly_draw( const float mvp[16], const float fogPush[12], qboolean softEnabled, float softLinA, float softLinB, const vec3_t viewAxis[3] ) {
 	float push_data[32];
 	float softPushData[40];
 	VkDeviceSize vb_offset = (VkDeviceSize)s_regionBase * sizeof( vk2d_vertex_t );
@@ -153,15 +154,43 @@ void vk_poly_draw( const float mvp[16], const float fogPush[12], qboolean softEn
 		const scenePoly_t *poly = &polys[i];
 		shader_t *shader = R_GetShaderByHandle( poly->shader );
 		float deformedPos[MAX_POLY_SOURCE_VERTS][3];
+		float baseST[MAX_POLY_SOURCE_VERTS][2];
+		byte baseModulate[MAX_POLY_SOURCE_VERTS][4];
 		int v, s, combineMode;
+		qboolean isAutosprite = qfalse, isAutosprite2 = qfalse;
+		int di;
 
 		if ( poly->numVerts < 3 || poly->numVerts > MAX_POLY_SOURCE_VERTS ) {
 			continue;
 		}
 
+		for ( di = 0; di < shader->numDeforms; di++ ) {
+			if ( shader->deforms[di].deformation == DEFORM_AUTOSPRITE ) {
+				isAutosprite = qtrue;
+			} else if ( shader->deforms[di].deformation == DEFORM_AUTOSPRITE2 ) {
+				isAutosprite2 = qtrue;
+			}
+		}
+		isAutosprite = isAutosprite && ( poly->numVerts & 3 ) == 0;
+		isAutosprite2 = isAutosprite2 && ( poly->numVerts & 3 ) == 0;
+
 		// deformVertexes is shader-level: computed once, shared by every stage below.
 		for ( v = 0; v < poly->numVerts; v++ ) {
-			R_DeformPosition( shader, polyVerts[poly->firstVert + v].xyz, NULL, 0.0f, NULL, deformedPos[v] );
+			const polyVert_t *srcVert = &polyVerts[poly->firstVert + v];
+			R_DeformPosition( shader, srcVert->xyz, NULL, 0.0f, NULL, NULL, deformedPos[v] );
+			baseST[v][0] = srcVert->st[0]; baseST[v][1] = srcVert->st[1];
+			memcpy( baseModulate[v], srcVert->modulate, 4 );
+		}
+
+		if ( isAutosprite ) {
+			float autoST[MAX_POLY_SOURCE_VERTS][2];
+			R_AutospriteDeform( viewAxis[1], viewAxis[2], R_InMirrorView(), poly->numVerts, deformedPos, autoST );
+			for ( v = 0; v < poly->numVerts; v++ ) {
+				baseST[v][0] = autoST[v][0]; baseST[v][1] = autoST[v][1];
+				memcpy( baseModulate[v], polyVerts[poly->firstVert + ( v & ~3 )].modulate, 4 );
+			}
+		} else if ( isAutosprite2 ) {
+			R_Autosprite2Deform( viewAxis[0], poly->numVerts, deformedPos );
 		}
 
 		if ( vk_canCollapseMultiTex( shader, &combineMode ) ) {
@@ -181,10 +210,9 @@ void vk_poly_draw( const float mvp[16], const float fogPush[12], qboolean softEn
 			}
 
 			for ( v = 0; v < poly->numVerts; v++ ) {
-				const polyVert_t *srcVert = &polyVerts[poly->firstVert + v];
-				R_CalcStageColorAlpha( stage0, NULL, srcVert->modulate, stageColor[v] );
-				R_CalcStageTexCoord( stage0, srcVert->st[0], srcVert->st[1], deformedPos[v], NULL, uv0[v] );
-				R_CalcStageTexCoord( stage1, srcVert->st[0], srcVert->st[1], deformedPos[v], NULL, uv1[v] );
+				R_CalcStageColorAlpha( stage0, NULL, baseModulate[v], stageColor[v] );
+				R_CalcStageTexCoord( stage0, baseST[v][0], baseST[v][1], deformedPos[v], NULL, uv0[v] );
+				R_CalcStageTexCoord( stage1, baseST[v][0], baseST[v][1], deformedPos[v], NULL, uv1[v] );
 			}
 
 			for ( v = 0; v < poly->numVerts - 2; v++ ) {
@@ -224,9 +252,8 @@ void vk_poly_draw( const float mvp[16], const float fogPush[12], qboolean softEn
 			}
 
 			for ( v = 0; v < poly->numVerts; v++ ) {
-				const polyVert_t *srcVert = &polyVerts[poly->firstVert + v];
-				R_CalcStageColorAlpha( stage, NULL /* no entity context for scene polys */, srcVert->modulate, stageColor[v] );
-				R_CalcStageTexCoord( stage, srcVert->st[0], srcVert->st[1], deformedPos[v], NULL, stageUV[v] );
+				R_CalcStageColorAlpha( stage, NULL /* no entity context for scene polys */, baseModulate[v], stageColor[v] );
+				R_CalcStageTexCoord( stage, baseST[v][0], baseST[v][1], deformedPos[v], NULL, stageUV[v] );
 			}
 
 			for ( v = 0; v < poly->numVerts - 2; v++ ) {

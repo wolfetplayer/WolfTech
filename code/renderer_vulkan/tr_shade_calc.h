@@ -29,6 +29,21 @@ void R_CalcStageTexCoord( const shaderStage_t *stage, float baseS, float baseT, 
 
 void R_CalcEnvironmentTexCoord( const float normal[3], const float viewerOrigin[3], const float pos[3], float outST[2] );
 
-void R_DeformPosition( const shader_t *shader, const float basePos[3], const float normal[3], float texS, const float fireRiseDir[3], float outPos[3] );
+typedef struct {
+	const float *groundNormal;
+	const float *lightDirLocal;
+	float groundDist;
+	vec3_t groundNormalStore;
+	vec3_t lightDirLocalStore;
+} deformShadowCtx_t;
+
+void R_DeformPosition( const shader_t *shader, const float basePos[3], const float normal[3], float texS,
+						const float fireRiseDir[3], const deformShadowCtx_t *shadowCtx, float outPos[3] );
+
+void R_DeformNormal( const shader_t *shader, const float basePos[3], float normal[3] );
+
+void R_AutospriteDeform( const float viewLeft[3], const float viewUp[3], qboolean isMirror, int numVerts, float positions[][3], float outST[][2] );
+
+void R_Autosprite2Deform( const float viewForward[3], int numVerts, float positions[][3] );
 
 #endif // TR_SHADE_CALC_H_

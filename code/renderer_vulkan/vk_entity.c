@@ -1269,6 +1269,40 @@ static void CalcStageBaseST( const shaderStage_t *stage, const entityBaseVert_t 
 	}
 }
 
+static qboolean ShaderHasDeform( const shader_t *shader, deform_t type ) {
+	int i;
+	for ( i = 0; i < shader->numDeforms; i++ ) {
+		if ( shader->deforms[i].deformation == type ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+static const deformShadowCtx_t *BuildShadowDeformCtx( const shader_t *shader, const refEntity_t *ent, deformShadowCtx_t *outCtx ) {
+	vec3_t ambient, directed, lightDirWorld;
+
+	if ( !ShaderHasDeform( shader, DEFORM_PROJECTION_SHADOW ) ) {
+		return NULL;
+	}
+
+	ComputeEntityLighting( ent, ambient, directed, lightDirWorld );
+
+	outCtx->groundNormalStore[0] = ent->axis[0][2];
+	outCtx->groundNormalStore[1] = ent->axis[1][2];
+	outCtx->groundNormalStore[2] = ent->axis[2][2];
+
+	outCtx->lightDirLocalStore[0] = DotProduct( lightDirWorld, ent->axis[0] );
+	outCtx->lightDirLocalStore[1] = DotProduct( lightDirWorld, ent->axis[1] );
+	outCtx->lightDirLocalStore[2] = DotProduct( lightDirWorld, ent->axis[2] );
+
+	outCtx->groundNormal = outCtx->groundNormalStore;
+	outCtx->lightDirLocal = outCtx->lightDirLocalStore;
+	outCtx->groundDist = ent->origin[2] - ent->shadowPlane;
+
+	return outCtx;
+}
+
 static void WriteLerpStageVertices( const shader_t *shader, const byte *entityColor, const float *shaderTexCoord,
 									  const float *localViewOrigin, const refEntity_t *fireEnt, int numVerts, const entityBaseVert_t *base, vkEntityDynamicVert_t *out ) {
 	int v, s;
@@ -1277,9 +1311,12 @@ static void WriteLerpStageVertices( const shader_t *shader, const byte *entityCo
 	byte stageColor[MAX_SHADER_STAGES][4];
 	qboolean stageInvariant[MAX_SHADER_STAGES];
 	vec3_t fireRiseWorld;
+	deformShadowCtx_t shadowCtx;
+	const deformShadowCtx_t *shadowCtxPtr = NULL;
 
 	if ( fireEnt ) {
 		ComputeFireRiseDirWorld( fireEnt, fireRiseWorld );
+		shadowCtxPtr = BuildShadowDeformCtx( shader, fireEnt, &shadowCtx );
 	}
 
 	for ( s = 0; s < shader->numStages; s++ ) {
@@ -1297,11 +1334,12 @@ static void WriteLerpStageVertices( const shader_t *shader, const byte *entityCo
 
 		if ( fireEnt ) {
 			RotateLocalNormalToWorld( base[v].normal, fireEnt, worldNormal );
+			R_DeformNormal( shader, base[v].pos, worldNormal );
 			deformNormal = worldNormal;
 			deformFireRise = fireRiseWorld;
 		}
 
-		R_DeformPosition( shader, base[v].pos, deformNormal, 0.0f, deformFireRise, deformed );
+		R_DeformPosition( shader, base[v].pos, deformNormal, 0.0f, deformFireRise, shadowCtxPtr, deformed );
 
 		for ( s = 0; s < shader->numStages; s++ ) {
 			const shaderStage_t *stage = &shader->stages[s];
@@ -1337,9 +1375,12 @@ static void WriteLerpStageVerticesBindless( const shader_t *shader, const byte *
 	qboolean stageInvariant[MAX_SHADER_STAGES];
 	uint32_t stageTexture[MAX_SHADER_STAGES];
 	vec3_t fireRiseWorld;
+	deformShadowCtx_t shadowCtx;
+	const deformShadowCtx_t *shadowCtxPtr = NULL;
 
 	if ( fireEnt ) {
 		ComputeFireRiseDirWorld( fireEnt, fireRiseWorld );
+		shadowCtxPtr = BuildShadowDeformCtx( shader, fireEnt, &shadowCtx );
 	}
 
 	for ( s = 0; s < shader->numStages; s++ ) {
@@ -1359,11 +1400,12 @@ static void WriteLerpStageVerticesBindless( const shader_t *shader, const byte *
 
 		if ( fireEnt ) {
 			RotateLocalNormalToWorld( base[v].normal, fireEnt, worldNormal );
+			R_DeformNormal( shader, base[v].pos, worldNormal );
 			deformNormal = worldNormal;
 			deformFireRise = fireRiseWorld;
 		}
 
-		R_DeformPosition( shader, base[v].pos, deformNormal, 0.0f, deformFireRise, deformed );
+		R_DeformPosition( shader, base[v].pos, deformNormal, 0.0f, deformFireRise, shadowCtxPtr, deformed );
 
 		for ( s = 0; s < shader->numStages; s++ ) {
 			const shaderStage_t *stage = &shader->stages[s];
@@ -1401,9 +1443,12 @@ static void WriteLerpMultiTexVertices( const shader_t *shader, const byte *entit
 	byte stage0Color[4];
 	vec3_t fireRiseWorld;
 	int v;
+	deformShadowCtx_t shadowCtx;
+	const deformShadowCtx_t *shadowCtxPtr = NULL;
 
 	if ( fireEnt ) {
 		ComputeFireRiseDirWorld( fireEnt, fireRiseWorld );
+		shadowCtxPtr = BuildShadowDeformCtx( shader, fireEnt, &shadowCtx );
 	}
 
 	if ( stage0Invariant ) {
@@ -1421,11 +1466,12 @@ static void WriteLerpMultiTexVertices( const shader_t *shader, const byte *entit
 
 		if ( fireEnt ) {
 			RotateLocalNormalToWorld( base[v].normal, fireEnt, worldNormal );
+			R_DeformNormal( shader, base[v].pos, worldNormal );
 			deformNormal = worldNormal;
 			deformFireRise = fireRiseWorld;
 		}
 
-		R_DeformPosition( shader, base[v].pos, deformNormal, 0.0f, deformFireRise, deformed );
+		R_DeformPosition( shader, base[v].pos, deformNormal, 0.0f, deformFireRise, shadowCtxPtr, deformed );
 		if ( stage0Invariant ) {
 			color = stage0Color;
 		} else {
