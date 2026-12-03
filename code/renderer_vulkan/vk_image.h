@@ -30,4 +30,6 @@ void vk_destroy_texture_image( VkImage image, VkDeviceMemory memory, VkImageView
 // Must run before the frame that first samples them -- called from RE_BeginFrame and RE_EndRegistration.
 void vk_flush_pending_uploads( void );
 
+void vk_copy_color_attachment_to_image( image_t *dest, int x, int y, int w, int h );
+
 #endif // VK_IMAGE_H_

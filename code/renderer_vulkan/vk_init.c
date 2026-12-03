@@ -11,6 +11,7 @@
 #include "vk_pipelines.h"
 #include "vk_depth.h"
 #include "vk_soft.h"
+#include "vk_capture.h"
 #include "vk_draw2d.h"
 #include "vk_draw3d.h"
 #include "vk_entity.h"
@@ -57,6 +58,9 @@ void vk_initialize( void ) {
 
 	vk_loadShaderModules();
 
+	vk_capture_init();
+	vk_capture_createResources( (uint32_t)width, (uint32_t)height );
+
 	vk_create2DPipelines();
 	vk_create3DPipelines();
 
@@ -92,6 +96,9 @@ void vk_shutdown( void ) {
 
 	vk_soft_destroyResources();
 	vk_soft_shutdown();
+
+	vk_capture_destroyResources();
+	vk_capture_shutdown();
 
 	vk_destroyBindlessResources();
 	vk_destroyPipelineCache();

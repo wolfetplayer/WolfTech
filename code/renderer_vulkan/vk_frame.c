@@ -153,6 +153,25 @@ void vk_end_render_pass( void ) {
 	qvkCmdEndRenderPass( vk.command_buffer );
 }
 
+void vk_begin_render_pass_resume( void ) {
+	int width, height;
+	R_GetWinResolution( &width, &height );
+
+	VkRenderPassBeginInfo begin_info;
+	begin_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+	begin_info.pNext = NULL;
+	begin_info.renderPass = vk.render_pass_soft;
+	begin_info.framebuffer = vk.framebuffers[vk.idx_swapchain_image];
+	begin_info.renderArea.offset.x = 0;
+	begin_info.renderArea.offset.y = 0;
+	begin_info.renderArea.extent.width = (uint32_t)width;
+	begin_info.renderArea.extent.height = (uint32_t)height;
+	begin_info.clearValueCount = 0;
+	begin_info.pClearValues = NULL;
+
+	qvkCmdBeginRenderPass( vk.command_buffer, &begin_info, VK_SUBPASS_CONTENTS_INLINE );
+}
+
 void vk_clear_depth_only( void ) {
 	int width, height;
 	VkClearAttachment clearAttachment;

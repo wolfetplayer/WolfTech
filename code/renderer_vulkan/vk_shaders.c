@@ -42,6 +42,8 @@ VkShaderModule vk_world_foliage_instanced_vs;
 
 VkShaderModule vk_world_cull_cs;
 
+VkShaderModule vk_luminance_fs;
+
 static void create_shader_module( const unsigned char *bytes, int count, VkShaderModule *pModule ) {
 	VkShaderModuleCreateInfo desc;
 	desc.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -105,6 +107,8 @@ void vk_loadShaderModules( void ) {
 	extern int world_foliage_instanced_vert_spv_size;
 	extern unsigned char world_cull_comp_spv[];
 	extern int world_cull_comp_spv_size;
+	extern unsigned char luminance_frag_spv[];
+	extern int luminance_frag_spv_size;
 
 	create_shader_module( single_texture_vert_spv, single_texture_vert_spv_size, &vk_single_texture_vs );
 	create_shader_module( single_texture_frag_spv, single_texture_frag_spv_size, &vk_single_texture_fs );
@@ -132,6 +136,7 @@ void vk_loadShaderModules( void ) {
 	create_shader_module( entity_instanced_vert_spv, entity_instanced_vert_spv_size, &vk_entity_instanced_vs );
 	create_shader_module( world_foliage_instanced_vert_spv, world_foliage_instanced_vert_spv_size, &vk_world_foliage_instanced_vs );
 	create_shader_module( world_cull_comp_spv, world_cull_comp_spv_size, &vk_world_cull_cs );
+	create_shader_module( luminance_frag_spv, luminance_frag_spv_size, &vk_luminance_fs );
 }
 
 void vk_destroyShaderModules( void ) {
@@ -161,4 +166,5 @@ void vk_destroyShaderModules( void ) {
 	qvkDestroyShaderModule( vk.device, vk_entity_instanced_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_world_foliage_instanced_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_world_cull_cs, NULL );
+	qvkDestroyShaderModule( vk.device, vk_luminance_fs, NULL );
 }

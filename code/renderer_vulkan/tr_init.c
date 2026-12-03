@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "vk_frame.h"
 #include "tr_image.h"
 #include "vk_image.h"
+#include "vk_capture.h"
 #include "tr_shader.h"
 #include "tr_main.h"
 #include "tr_bsp.h"
@@ -75,6 +76,7 @@ static qboolean s_frameActive = qfalse;
 static qboolean s_firstRealSceneLogged = qfalse;
 
 static cvar_t *r_showImages;
+static cvar_t *r_fancyfx;
 
 static qboolean s_renderPassBegun = qfalse;
 
@@ -166,6 +168,7 @@ static void RE_BeginRegistration( glconfig_t *config ) {
 		R_InitFog();
 		vk_screenshot_init();
 		r_showImages = ri.Cvar_Get( "r_showImages", "0", CVAR_TEMP );
+		r_fancyfx = ri.Cvar_Get( "cg_fancyfx", "0", 0 );
 	}
 
 	R_GetGlConfig( config );
@@ -550,13 +553,37 @@ static qboolean R_GetEntityToken( char *buffer, int size ) {
 }
 
 static void RE_RenderToTexture( int textureid, int x, int y, int w, int h ) {
-	FIRST_CALL_CHECKPOINT( "RE_RenderToTexture" );
-	(void)textureid; (void)x; (void)y; (void)w; (void)h;
+	image_t *dest;
+
+	if ( !vk.isInitialized || !s_frameActive ) {
+		return;
+	}
+	if ( textureid < 0 || textureid >= R_GetNumImages() ) {
+		ri.Printf( PRINT_ALL, "Warning: trap_R_RenderToTexture textureid %d out of range.\n", textureid );
+		return;
+	}
+
+	dest = R_GetImageByIndex( textureid );
+
+	EnsureRenderPassBegun();
+	vk_end_render_pass();
+	if ( r_fancyfx->integer ) {
+		vk_capture_render_luminance( dest, x, y, w, h );
+	} else {
+		vk_copy_color_attachment_to_image( dest, x, y, w, h );
+	}
+	vk_begin_render_pass_resume();
 }
 
 static int R_GetTextureId( const char *imagename ) {
-	FIRST_CALL_CHECKPOINT( "R_GetTextureId" );
-	(void)imagename;
+	int i, numImages;
+
+	numImages = R_GetNumImages();
+	for ( i = 0; i < numImages; i++ ) {
+		if ( !Q_stricmp( imagename, R_GetImageByIndex( i )->name ) ) {
+			return i;
+		}
+	}
 	return -1;
 }
 

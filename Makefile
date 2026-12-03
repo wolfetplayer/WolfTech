@@ -2002,6 +2002,7 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/vk_sky.o \
   $(B)/renderer_vulkan/vk_poly.o \
   $(B)/renderer_vulkan/vk_soft.o \
+  $(B)/renderer_vulkan/vk_capture.o \
   $(B)/renderer_vulkan/vk_flares.o \
   $(B)/renderer_vulkan/vk_shadows.o \
   $(B)/renderer_vulkan/vk_profile.o \
@@ -2032,6 +2033,7 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/shaders/Compiled/entity_instanced_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_foliage_instanced_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_cull_comp.o \
+  $(B)/renderer_vulkan/shaders/Compiled/luminance_frag.o \
 
 Q3ROBJ = \
   $(B)/renderer/tr_altivec.o \

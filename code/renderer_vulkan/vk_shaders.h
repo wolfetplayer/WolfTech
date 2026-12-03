@@ -47,4 +47,6 @@ extern VkShaderModule vk_world_foliage_instanced_vs;
 
 extern VkShaderModule vk_world_cull_cs;
 
+extern VkShaderModule vk_luminance_fs;
+
 #endif // VK_SHADERS_H_
