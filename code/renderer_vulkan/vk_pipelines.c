@@ -659,6 +659,30 @@ void vk_createPipelineLayout( void ) {
 		vk.foliage_instanced_pipeline_layout = VK_NULL_HANDLE;
 	}
 
+	// Separate, independently-gated layout for GPU wind-sway foliage (waveParams adds one vec4 on
+	// top of the 160-byte layout above) -- kept apart so a device that can't afford 176 bytes just
+	// loses the wave path, not the whole static-world/foliage GPU path staticWorldSupported guards.
+	vk.foliageWaveSupported = vk.staticWorldSupported && vk.deviceProperties.limits.maxPushConstantsSize >= 176;
+	if ( vk.foliageWaveSupported ) {
+		VkPushConstantRange push_range;
+		VkPipelineLayoutCreateInfo desc;
+
+		push_range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+		push_range.offset = 0;
+		push_range.size = 176;
+
+		desc.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+		desc.pNext = NULL;
+		desc.flags = 0;
+		desc.setLayoutCount = 1;
+		desc.pSetLayouts = &vk.set_layout;
+		desc.pushConstantRangeCount = 1;
+		desc.pPushConstantRanges = &push_range;
+		VK_CHECK( qvkCreatePipelineLayout( vk.device, &desc, NULL, &vk.foliage_wave_pipeline_layout ) );
+	} else {
+		vk.foliage_wave_pipeline_layout = VK_NULL_HANDLE;
+	}
+
 	vk.softParticlesSupported = ( vk.depthTransferSampledSupported && vk.deviceProperties.limits.maxPushConstantsSize >= 160 ) ? qtrue : qfalse;
 
 	if ( vk.softParticlesSupported ) {
@@ -732,6 +756,9 @@ void vk_destroyPipelineLayout( void ) {
 	}
 	if ( vk.foliage_instanced_pipeline_layout != VK_NULL_HANDLE ) {
 		qvkDestroyPipelineLayout( vk.device, vk.foliage_instanced_pipeline_layout, NULL );
+	}
+	if ( vk.foliage_wave_pipeline_layout != VK_NULL_HANDLE ) {
+		qvkDestroyPipelineLayout( vk.device, vk.foliage_wave_pipeline_layout, NULL );
 	}
 	qvkDestroyPipelineLayout( vk.device, vk.skin_lightmap_pipeline_layout, NULL );
 	qvkDestroyPipelineLayout( vk.device, vk.skin_pipeline_layout, NULL );
@@ -1429,6 +1456,8 @@ static void vk_resetEntityInstancedPipelineCache( void );
 static void vk_destroyEntityInstancedPipelineCache( void );
 static void vk_resetFoliageInstancedPipelineCache( void );
 static void vk_destroyFoliageInstancedPipelineCache( void );
+static void vk_resetFoliageWavePipelineCache( void );
+static void vk_destroyFoliageWavePipelineCache( void );
 
 // world_lightmap.vert/.frag's spec constants: clip_plane is constant_id 0 (not single_texture's 2), alpha_test_func is constant_id 1.
 typedef struct {
@@ -1618,6 +1647,7 @@ void vk_create3DPipelines( void ) {
 	vk_resetEntitySkinBindlessInstancedPipelineCache();
 	vk_resetEntityInstancedPipelineCache();
 	vk_resetFoliageInstancedPipelineCache();
+	vk_resetFoliageWavePipelineCache();
 }
 
 void vk_destroy3DPipelines( void ) {
@@ -1635,6 +1665,7 @@ void vk_destroy3DPipelines( void ) {
 	vk_destroyEntitySkinBindlessInstancedPipelineCache();
 	vk_destroyEntityInstancedPipelineCache();
 	vk_destroyFoliageInstancedPipelineCache();
+	vk_destroyFoliageWavePipelineCache();
 
 	qvkDestroyPipeline( vk.device, vk.pipeline_3d_opaque, NULL );
 	qvkDestroyPipeline( vk.device, vk.pipeline_3d_blend, NULL );
@@ -2103,6 +2134,73 @@ VkPipeline vk_getPipelineFoliageInstanced( VkBool32 blendEnable, VkBlendFactor s
 		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
 
 	return s_cachedFoliageInstancedPipelines[s_numCachedFoliageInstancedPipelines++];
+}
+
+typedef cachedFoliageInstancedKey_t cachedFoliageWaveKey_t;
+
+#define MAX_CACHED_FOLIAGE_WAVE_PIPELINES 16
+static cachedFoliageWaveKey_t s_cachedFoliageWaveKeys[MAX_CACHED_FOLIAGE_WAVE_PIPELINES];
+static VkPipeline s_cachedFoliageWavePipelines[MAX_CACHED_FOLIAGE_WAVE_PIPELINES];
+static int s_numCachedFoliageWavePipelines;
+
+static void vk_resetFoliageWavePipelineCache( void ) {
+	s_numCachedFoliageWavePipelines = 0;
+}
+
+static void vk_destroyFoliageWavePipelineCache( void ) {
+	int i;
+	for ( i = 0; i < s_numCachedFoliageWavePipelines; i++ ) {
+		qvkDestroyPipeline( vk.device, s_cachedFoliageWavePipelines[i], NULL );
+	}
+	s_numCachedFoliageWavePipelines = 0;
+}
+
+static void GetFoliageWaveAttribs( VkVertexInputBindingDescription bindings[2], VkVertexInputAttributeDescription attribs[5] ) {
+	GetFoliageInstancedAttribs( bindings, attribs );
+	attribs[4].location = 4; attribs[4].binding = 0; attribs[4].format = VK_FORMAT_R32G32B32_SFLOAT; attribs[4].offset = offsetof( vkFoliageBaseVert_t, normal );
+}
+
+VkPipeline vk_getPipelineFoliageWave( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+										VkCullModeFlags cullMode, int32_t alphaTestFunc ) {
+	VkVertexInputBindingDescription bindings[2];
+	VkVertexInputAttributeDescription attribs[5];
+	vk2d_spec_data_t spec_data;
+	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationInfo specInfo;
+	int i;
+
+	if ( !vk.foliageWaveSupported || vk.foliage_wave_pipeline_layout == VK_NULL_HANDLE || vk_world_foliage_wave_vs == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+
+	for ( i = 0; i < s_numCachedFoliageWavePipelines; i++ ) {
+		const cachedFoliageWaveKey_t *key = &s_cachedFoliageWaveKeys[i];
+		if ( key->blendEnable == blendEnable && key->srcBlend == srcBlend && key->dstBlend == dstBlend &&
+			 key->cullMode == cullMode && key->alphaTestFunc == alphaTestFunc ) {
+			return s_cachedFoliageWavePipelines[i];
+		}
+	}
+
+	if ( s_numCachedFoliageWavePipelines >= MAX_CACHED_FOLIAGE_WAVE_PIPELINES ) {
+		ri.Printf( PRINT_WARNING, "MAX_CACHED_FOLIAGE_WAVE_PIPELINES hit, falling back to the default pipeline\n" );
+		return blendEnable ? vk.pipeline_3d_blend : vk.pipeline_3d_opaque;
+	}
+
+	GetFoliageWaveAttribs( bindings, attribs );
+	GetSpecInfo( &spec_data, spec_entries, &specInfo, qtrue, alphaTestFunc, qfalse );
+
+	s_cachedFoliageWaveKeys[s_numCachedFoliageWavePipelines].blendEnable = blendEnable;
+	s_cachedFoliageWaveKeys[s_numCachedFoliageWavePipelines].srcBlend = srcBlend;
+	s_cachedFoliageWaveKeys[s_numCachedFoliageWavePipelines].dstBlend = dstBlend;
+	s_cachedFoliageWaveKeys[s_numCachedFoliageWavePipelines].cullMode = cullMode;
+	s_cachedFoliageWaveKeys[s_numCachedFoliageWavePipelines].alphaTestFunc = alphaTestFunc;
+	s_cachedFoliageWavePipelines[s_numCachedFoliageWavePipelines] = create_pipeline_ex( vk_world_foliage_wave_vs, vk_single_texture_fs,
+		vk.foliage_wave_pipeline_layout, &specInfo, bindings, 2, attribs, 5, blendEnable, srcBlend, dstBlend, VK_TRUE, cullMode,
+		VK_POLYGON_MODE_FILL, VK_FALSE, VK_TRUE,
+		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+
+	return s_cachedFoliageWavePipelines[s_numCachedFoliageWavePipelines++];
 }
 
 typedef cachedEntityLerpKey_t cachedEntityLerpBindlessKey_t;

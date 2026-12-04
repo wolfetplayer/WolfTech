@@ -7,6 +7,7 @@
 
 // fd->time (ms); call once per frame before drawing anything that uses the functions below.
 void R_SetShaderTime( int timeMs );
+float R_GetShaderTimeSeconds( void );
 
 // Resolves animmap's current frame from shaderTime; returns stage->image unchanged for non-animated stages.
 image_t *R_GetStageImage( const shaderStage_t *stage );

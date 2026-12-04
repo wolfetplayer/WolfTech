@@ -615,11 +615,23 @@ static void ComputeFoliageStageColor( const shaderStage_t *stage, float colorMul
 static qboolean FoliageShaderGpuEligible( const shader_t *shader ) {
 	int s;
 
-	if ( !vk.staticWorldSupported || shader->numDeforms != 0 ) {
+	if ( !vk.staticWorldSupported ) {
 		return qfalse;
 	}
+	if ( shader->numDeforms != 0 ) {
+		if ( shader->numDeforms != 1 || shader->deforms[0].deformation != DEFORM_WAVE ||
+			 shader->deforms[0].deformationWave.func != GF_SIN ||
+			 shader->deforms[0].deformationWave.frequency < 0.0f ||
+			 !vk.foliageWaveSupported || vk_world_foliage_wave_vs == VK_NULL_HANDLE ) {
+			return qfalse;
+		}
+	}
 	for ( s = 0; s < shader->numStages; s++ ) {
-		if ( shader->stages[s].numTexMods != 0 || shader->stages[s].tcGen != TCGEN_BASE ) {
+		const shaderStage_t *stage = &shader->stages[s];
+		if ( stage->isLightmap ) {
+			continue;
+		}
+		if ( stage->numTexMods != 0 || stage->tcGen != TCGEN_BASE ) {
 			return qfalse;
 		}
 	}
@@ -809,6 +821,7 @@ static void BuildFoliageCache( void ) {
 					vkFoliageBaseVert_t *dst = &gpuVerts[msurf->gpuFirstVert + v];
 					VectorCopy( src->xyz, dst->pos );
 					dst->uv[0] = src->st[0]; dst->uv[1] = src->st[1];
+					VectorCopy( src->normal, dst->normal );
 				}
 				for ( k = 0; k < msurf->numIndexes; k++ ) {
 					gpuIndexes[msurf->gpuFirstIndex + k] = (uint32_t)tr_world.drawIndexes[msurf->firstIndex + k];
@@ -2803,6 +2816,9 @@ static void DrawFoliageInstanced( const foliageSurf_t *fsurf, uint32_t firstInst
 									const vec3_t camPos, const vec3_t viewAxis0, float fovScale, float cullScale ) {
 	VkDeviceSize vertOffset = (VkDeviceSize)fsurf->gpuFirstVert * sizeof( vkFoliageBaseVert_t );
 	VkDeviceSize instOffset = 0;
+	qboolean hasWave = ( shader->numDeforms > 0 );
+	VkPipelineLayout layout = hasWave ? vk.foliage_wave_pipeline_layout : vk.foliage_instanced_pipeline_layout;
+	size_t pushBytes = hasWave ? 176 : 160;
 	int s;
 
 	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_foliageVertexBuffer, &vertOffset );
@@ -2813,7 +2829,7 @@ static void DrawFoliageInstanced( const foliageSurf_t *fsurf, uint32_t firstInst
 		const shaderStage_t *stage = &shader->stages[s];
 		VkDescriptorSet stageDescriptor;
 		VkPipeline pipeline;
-		float push_data[40];
+		float push_data[44];
 		float colorMul[4], colorAdd[4];
 
 		if ( stage->isLightmap ) {
@@ -2839,13 +2855,24 @@ static void DrawFoliageInstanced( const foliageSurf_t *fsurf, uint32_t firstInst
 		push_data[32] = colorMul[0]; push_data[33] = colorMul[1]; push_data[34] = colorMul[2]; push_data[35] = colorMul[3];
 		push_data[36] = colorAdd[0]; push_data[37] = colorAdd[1]; push_data[38] = colorAdd[2]; push_data[39] = colorAdd[3];
 
-		qvkCmdPushConstants( vk.command_buffer, vk.foliage_instanced_pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-			0, sizeof( push_data ), push_data );
+		if ( hasWave ) {
+			const waveForm_t *wf = &shader->deforms[0].deformationWave;
+			push_data[40] = shader->deforms[0].deformationSpread;
+			push_data[41] = wf->base;
+			push_data[42] = wf->amplitude;
+			push_data[43] = wf->phase + R_GetShaderTimeSeconds() * wf->frequency;
+		}
 
-		pipeline = vk_getPipelineFoliageInstanced( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
-			vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc );
+		qvkCmdPushConstants( vk.command_buffer, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+			0, (uint32_t)pushBytes, push_data );
+
+		pipeline = hasWave
+			? vk_getPipelineFoliageWave( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc )
+			: vk_getPipelineFoliageInstanced( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc );
 		vk_bind_pipeline_cached( pipeline );
-		vk_bind_descriptor_set_cached( vk.foliage_instanced_pipeline_layout, 0, stageDescriptor, 0, NULL );
+		vk_bind_descriptor_set_cached( layout, 0, stageDescriptor, 0, NULL );
 		qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)fsurf->numIndexes, numInstances, 0, 0, firstInstance );
 	}
 }

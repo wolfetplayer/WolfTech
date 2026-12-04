@@ -40,6 +40,8 @@ VkShaderModule vk_entity_instanced_vs;
 
 VkShaderModule vk_world_foliage_instanced_vs;
 
+VkShaderModule vk_world_foliage_wave_vs;
+
 VkShaderModule vk_world_cull_cs;
 
 VkShaderModule vk_luminance_fs;
@@ -105,6 +107,8 @@ void vk_loadShaderModules( void ) {
 	extern int entity_instanced_vert_spv_size;
 	extern unsigned char world_foliage_instanced_vert_spv[];
 	extern int world_foliage_instanced_vert_spv_size;
+	extern unsigned char world_foliage_wave_vert_spv[];
+	extern int world_foliage_wave_vert_spv_size;
 	extern unsigned char world_cull_comp_spv[];
 	extern int world_cull_comp_spv_size;
 	extern unsigned char luminance_frag_spv[];
@@ -135,6 +139,11 @@ void vk_loadShaderModules( void ) {
 	create_shader_module( entity_bindless_frag_spv, entity_bindless_frag_spv_size, &vk_entity_bindless_fs );
 	create_shader_module( entity_instanced_vert_spv, entity_instanced_vert_spv_size, &vk_entity_instanced_vs );
 	create_shader_module( world_foliage_instanced_vert_spv, world_foliage_instanced_vert_spv_size, &vk_world_foliage_instanced_vs );
+	if ( world_foliage_wave_vert_spv_size > 0 ) {
+		create_shader_module( world_foliage_wave_vert_spv, world_foliage_wave_vert_spv_size, &vk_world_foliage_wave_vs );
+	} else {
+		vk_world_foliage_wave_vs = VK_NULL_HANDLE;
+	}
 	create_shader_module( world_cull_comp_spv, world_cull_comp_spv_size, &vk_world_cull_cs );
 	create_shader_module( luminance_frag_spv, luminance_frag_spv_size, &vk_luminance_fs );
 }
@@ -165,6 +174,7 @@ void vk_destroyShaderModules( void ) {
 	qvkDestroyShaderModule( vk.device, vk_entity_bindless_fs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_entity_instanced_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_world_foliage_instanced_vs, NULL );
+	qvkDestroyShaderModule( vk.device, vk_world_foliage_wave_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_world_cull_cs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_luminance_fs, NULL );
 }

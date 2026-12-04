@@ -99,6 +99,10 @@ void R_SetShaderTime( int timeMs ) {
 	s_shaderTime = timeMs * 0.001f;
 }
 
+float R_GetShaderTimeSeconds( void ) {
+	return s_shaderTime;
+}
+
 image_t *R_GetStageImage( const shaderStage_t *stage ) {
 	int index;
 

@@ -97,6 +97,7 @@ typedef struct {
 typedef struct {
 	float pos[3];
 	float uv[2];
+	float normal[3];
 } vkFoliageBaseVert_t;
 
 typedef struct {
@@ -171,6 +172,8 @@ VkPipeline vk_getPipelineEntityInstanced( VkBool32 blendEnable, VkBlendFactor sr
 
 VkPipeline vk_getPipelineFoliageInstanced( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 											VkCullModeFlags cullMode, int32_t alphaTestFunc );
+VkPipeline vk_getPipelineFoliageWave( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+										VkCullModeFlags cullMode, int32_t alphaTestFunc );
 
 // Lazily creates/caches the GPU bone-skinning pipeline for MDS/MDM entities (vk_entity.c): 2 vertex bindings -- the model's static bind-pose buffer plus this frame's dynamic color/uv. Uses vk.skin_pipeline_layout (set 1 = the bone-matrix UBO vk_entity.c owns). lightingDiffuse: see vk_getPipelineEntityLerp.
 VkPipeline vk_getPipelineEntitySkin( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
