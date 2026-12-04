@@ -31,7 +31,7 @@
 static const char *s_zoneNames[VKPROF_ZONE_COUNT] = {
 	"sky", "world", "foliage", "entities", "entity-bones", "entity-lerp",
 	"transparent", "shadows", "poly", "flares", "hud2d",
-	"frame-setup", "view-setup", "present", "pre-frame", "bone-calc"
+	"frame-setup", "view-setup", "present", "pre-frame", "bone-calc", "world-cpu-expand", "world-dlights"
 };
 
 static cvar_t *r_vk_profile;

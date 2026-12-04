@@ -220,6 +220,8 @@ struct Vk_Instance {
 	VkDescriptorSetLayout world_static_instance_set_layout;
 	VkPipelineLayout world_static_bindless_pipeline_layout;
 	VkPipeline pipeline_3d_static_lightmap_bindless[3][4];
+	VkDescriptorSetLayout world_dlight_set_layout;
+	VkPipelineLayout world_dlight_pipeline_layout;
 
 	qboolean bindless;
 	qboolean deviceFault;

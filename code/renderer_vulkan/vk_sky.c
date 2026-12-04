@@ -17,6 +17,7 @@
 #define SKY_VERTS ( SKY_VERTS_PER_FACE * 6 ) // 6 faces
 #define SKY_ZFAR_SCALE ( 1.0f / 1.75f ) // matches code/renderer/tr_sky.c's MakeSkyVec: keeps the box's farthest corner inside zFar
 #define SKY_CLOUD_MAX_LAYERS MAX_SHADER_STAGES // one vertex block per potential cloud-layer stage, after the outer box's own block
+#define SKY_CLOUD_REF_SIZE 1024.0f
 
 static VkBuffer s_vertexBuffer;
 static VkDeviceMemory s_vertexMemory;
@@ -122,6 +123,29 @@ static void build_sky_box( vk2d_vertex_t *out, const vec3_t camPos, float size )
 	}
 }
 
+static void build_sky_dirs( vec3_t *out ) {
+	int face, gs, gt, i = 0;
+
+	for ( face = 0; face < 6; face++ ) {
+		for ( gt = 0; gt < SKY_SUBDIVISIONS; gt++ ) {
+			float t0 = -1.0f + 2.0f * (float)gt / SKY_SUBDIVISIONS;
+			float t1 = -1.0f + 2.0f * (float)( gt + 1 ) / SKY_SUBDIVISIONS;
+
+			for ( gs = 0; gs < SKY_SUBDIVISIONS; gs++ ) {
+				float s0 = -1.0f + 2.0f * (float)gs / SKY_SUBDIVISIONS;
+				float s1 = -1.0f + 2.0f * (float)( gs + 1 ) / SKY_SUBDIVISIONS;
+
+				sky_vec( s0, t0, face, SKY_CLOUD_REF_SIZE, out[i++] );
+				sky_vec( s1, t0, face, SKY_CLOUD_REF_SIZE, out[i++] );
+				sky_vec( s1, t1, face, SKY_CLOUD_REF_SIZE, out[i++] );
+				sky_vec( s0, t0, face, SKY_CLOUD_REF_SIZE, out[i++] );
+				sky_vec( s1, t1, face, SKY_CLOUD_REF_SIZE, out[i++] );
+				sky_vec( s0, t1, face, SKY_CLOUD_REF_SIZE, out[i++] );
+			}
+		}
+	}
+}
+
 #define SQR( a ) ( ( a ) * ( a ) )
 #define SKY_CLOUD_RADIUS_WORLD 4096.0f // matches code/renderer/tr_sky.c's R_InitSkyTexCoords
 
@@ -155,16 +179,19 @@ static void cloud_dir_to_uv( const vec3_t dir, float heightCloud, float outST[2]
 
 static float s_cloudBaseST[SKY_VERTS][2];
 static qboolean s_cloudBaseSTValid = qfalse;
-static float s_cloudCachedSize = -1.0f;
 static float s_cloudCachedHeight = -1.0f;
 
-// outerBox is the already-built box block (block 0); camPos/size/cloudHeight identify when a rebuild is needed.
-static void RebuildCloudBaseST( const vk2d_vertex_t *outerBox, const vec3_t camPos, float cloudHeight ) {
+static void RebuildCloudBaseST( float cloudHeight ) {
+	static vec3_t s_cloudRefDirs[SKY_VERTS];
+	static qboolean s_cloudRefDirsValid = qfalse;
 	int i;
+
+	if ( !s_cloudRefDirsValid ) {
+		build_sky_dirs( s_cloudRefDirs );
+		s_cloudRefDirsValid = qtrue;
+	}
 	for ( i = 0; i < SKY_VERTS; i++ ) {
-		vec3_t dir;
-		VectorSubtract( outerBox[i].pos, camPos, dir );
-		cloud_dir_to_uv( dir, cloudHeight, s_cloudBaseST[i] );
+		cloud_dir_to_uv( s_cloudRefDirs[i], cloudHeight, s_cloudBaseST[i] );
 	}
 }
 
@@ -216,9 +243,8 @@ void vk_sky_draw( const vec3_t camPos, const float mvp[16], const float fogPush[
 			numCloudLayers = SKY_CLOUD_MAX_LAYERS;
 		}
 
-		if ( !s_cloudBaseSTValid || s_cloudCachedSize != size || s_cloudCachedHeight != skyShader->skyCloudHeight ) {
-			RebuildCloudBaseST( s_mapped, camPos, skyShader->skyCloudHeight );
-			s_cloudCachedSize = size;
+		if ( !s_cloudBaseSTValid || s_cloudCachedHeight != skyShader->skyCloudHeight ) {
+			RebuildCloudBaseST( skyShader->skyCloudHeight );
 			s_cloudCachedHeight = skyShader->skyCloudHeight;
 			s_cloudBaseSTValid = qtrue;
 		}

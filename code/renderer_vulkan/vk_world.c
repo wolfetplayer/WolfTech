@@ -10,6 +10,7 @@
 #include "vk_frame.h"
 #include "vk_cmd.h"
 #include "vk_image.h"
+#include "vk_profile.h"
 #include "tr_local.h"
 #include "tr_shader.h"
 #include "tr_shade_calc.h"
@@ -32,7 +33,7 @@ typedef struct {
 	int surfaceIndex;
 	uint32_t firstIndex;
 	uint32_t indexCount;
-	vec3_t mins, maxs; // world-space AABB of this surface's static (undeformed) vertices; used to cull the per-vertex dlight pass
+	vec3_t mins, maxs;
 } worldSurfRef_t;
 
 // Keyed by (shader, lightmapIdx); lightmapIdx always points at a real lightmap or the synthetic white fallback.
@@ -43,6 +44,7 @@ typedef struct {
 	int numSurfRefs;
 	VkDescriptorSet descriptor; // diffuse (binding 0) + lightmap (binding 1), built once at load time
 	qboolean staticEligible;
+	vec3_t mins, maxs;
 } worldBatch_t;
 
 typedef struct {
@@ -79,6 +81,9 @@ static lightmapTex_t *s_lightmapTextures;
 static int s_numLightmapTextures; // tr_world.numLightmaps real ones, plus one synthetic white fallback
 static VkDescriptorPool s_lmDescriptorPool;
 static VkDescriptorPool s_lmSingleDescriptorPool; // backs lightmapTex_t.descriptor, one set per lightmap texture
+
+static VkDescriptorSet *s_lightmapMultiplyDescriptors;
+static VkDescriptorPool s_lmMultiplyDescriptorPool;
 
 static qboolean s_built = qfalse;
 
@@ -252,6 +257,19 @@ static int s_staticBucketFirstGroup[WORLD_STATIC_NUM_BUCKETS];
 static int s_staticBucketCount[WORLD_STATIC_NUM_BUCKETS];
 static qboolean s_worldMergeSupported;
 
+#define MAX_WORLD_GPU_DLIGHTS 32
+typedef struct {
+	float originRadius[4];
+	float color[4];
+} vkWorldDlightGpu_t;
+static VkDescriptorPool s_worldDlightDescPool;
+static VkDescriptorSet s_worldDlightDescSet;
+static VkBuffer s_worldDlightBuffer;
+static VkDeviceMemory s_worldDlightMemory;
+static vkWorldDlightGpu_t *s_worldDlightMapped;
+static uint32_t s_worldDlightRegionBase;
+static qboolean s_worldDlightCreated;
+
 // Scratch for one surface's world-space vertices, rebuilt every call; static since it's too big for the stack.
 #define BRUSH_SURF_MAX_VERTS 8192
 typedef struct {
@@ -397,6 +415,8 @@ void vk_world_clear( void ) {
 
 	if ( s_lmDescriptorPool ) { qvkDestroyDescriptorPool( vk.device, s_lmDescriptorPool, NULL ); s_lmDescriptorPool = VK_NULL_HANDLE; }
 	if ( s_lmSingleDescriptorPool ) { qvkDestroyDescriptorPool( vk.device, s_lmSingleDescriptorPool, NULL ); s_lmSingleDescriptorPool = VK_NULL_HANDLE; }
+	if ( s_lmMultiplyDescriptorPool ) { qvkDestroyDescriptorPool( vk.device, s_lmMultiplyDescriptorPool, NULL ); s_lmMultiplyDescriptorPool = VK_NULL_HANDLE; }
+	free( s_lightmapMultiplyDescriptors ); s_lightmapMultiplyDescriptors = NULL;
 
 	for ( i = 0; i < s_numLightmapTextures; i++ ) {
 		if ( vk.bindless && s_lightmapTextures[i].vk_bindless_index >= 0 && vk.bindless_num_free < VK_BINDLESS_MAX_IMAGES ) {
@@ -466,6 +486,13 @@ void vk_world_shutdown( void ) {
 	if ( s_worldInstDescPool ) { qvkDestroyDescriptorPool( vk.device, s_worldInstDescPool, NULL ); s_worldInstDescPool = VK_NULL_HANDLE; }
 	s_worldInstDescSet = VK_NULL_HANDLE;
 	s_worldInstDescCreated = qfalse;
+
+	if ( s_worldDlightDescPool ) { qvkDestroyDescriptorPool( vk.device, s_worldDlightDescPool, NULL ); s_worldDlightDescPool = VK_NULL_HANDLE; }
+	s_worldDlightDescSet = VK_NULL_HANDLE;
+	if ( s_worldDlightBuffer ) { qvkDestroyBuffer( vk.device, s_worldDlightBuffer, NULL ); s_worldDlightBuffer = VK_NULL_HANDLE; }
+	if ( s_worldDlightMemory ) { qvkFreeMemory( vk.device, s_worldDlightMemory, NULL ); s_worldDlightMemory = VK_NULL_HANDLE; }
+	s_worldDlightMapped = NULL;
+	s_worldDlightCreated = qfalse;
 }
 
 // float[3] in [-1,1] -> snorm int16[4], w left 0; see vkWorldVertex_t's packing comment.
@@ -1074,6 +1101,65 @@ static qboolean CreateWorldInstancePipelineOnce( void ) {
 	return qtrue;
 }
 
+static qboolean EnsureWorldDlightResources( void ) {
+	VkDescriptorPoolSize poolSize;
+	VkDescriptorPoolCreateInfo poolInfo;
+	VkDescriptorSetAllocateInfo allocInfo;
+	VkDescriptorBufferInfo bufferInfo;
+	VkWriteDescriptorSet write;
+	void *mapped;
+
+	if ( s_worldDlightCreated ) {
+		return ( s_worldDlightDescSet != VK_NULL_HANDLE ) ? qtrue : qfalse;
+	}
+	s_worldDlightCreated = qtrue;
+
+	if ( vk.world_dlight_pipeline_layout == VK_NULL_HANDLE ) {
+		return qfalse;
+	}
+
+	create_mapped_storage_buffer( (VkDeviceSize)VK_FRAMES_IN_FLIGHT * MAX_WORLD_GPU_DLIGHTS * sizeof( vkWorldDlightGpu_t ),
+		VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &s_worldDlightBuffer, &s_worldDlightMemory, &mapped );
+	s_worldDlightMapped = mapped;
+	memset( s_worldDlightMapped, 0, (size_t)VK_FRAMES_IN_FLIGHT * MAX_WORLD_GPU_DLIGHTS * sizeof( vkWorldDlightGpu_t ) );
+
+	poolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+	poolSize.descriptorCount = 1;
+
+	poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+	poolInfo.pNext = NULL;
+	poolInfo.flags = 0;
+	poolInfo.maxSets = 1;
+	poolInfo.poolSizeCount = 1;
+	poolInfo.pPoolSizes = &poolSize;
+	VK_CHECK( qvkCreateDescriptorPool( vk.device, &poolInfo, NULL, &s_worldDlightDescPool ) );
+
+	allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	allocInfo.pNext = NULL;
+	allocInfo.descriptorPool = s_worldDlightDescPool;
+	allocInfo.descriptorSetCount = 1;
+	allocInfo.pSetLayouts = &vk.world_dlight_set_layout;
+	VK_CHECK( qvkAllocateDescriptorSets( vk.device, &allocInfo, &s_worldDlightDescSet ) );
+
+	bufferInfo.buffer = s_worldDlightBuffer;
+	bufferInfo.offset = 0;
+	bufferInfo.range = (VkDeviceSize)MAX_WORLD_GPU_DLIGHTS * sizeof( vkWorldDlightGpu_t );
+
+	write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	write.pNext = NULL;
+	write.dstSet = s_worldDlightDescSet;
+	write.dstBinding = 0;
+	write.dstArrayElement = 0;
+	write.descriptorCount = 1;
+	write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+	write.pImageInfo = NULL;
+	write.pBufferInfo = &bufferInfo;
+	write.pTexelBufferView = NULL;
+	qvkUpdateDescriptorSets( vk.device, 1, &write, 0, NULL );
+
+	return qtrue;
+}
+
 static void ComputeStaticStageColor( const shader_t *shader, qboolean useBakedVertexColor, float colorMul[4], float colorAdd[4] );
 
 static void BuildWorldCullData( void ) {
@@ -1626,6 +1712,62 @@ void vk_world_build( void ) {
 		}
 	}
 
+	if ( vk.staticWorldSupported ) {
+		VkDescriptorPoolSize poolSize;
+		VkDescriptorPoolCreateInfo poolDesc;
+		image_t *whiteImage = R_GetWhiteImage();
+
+		poolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		poolSize.descriptorCount = (uint32_t)s_numLightmapTextures * 2;
+
+		poolDesc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+		poolDesc.pNext = NULL;
+		poolDesc.flags = 0;
+		poolDesc.maxSets = (uint32_t)s_numLightmapTextures;
+		poolDesc.poolSizeCount = 1;
+		poolDesc.pPoolSizes = &poolSize;
+		VK_CHECK( qvkCreateDescriptorPool( vk.device, &poolDesc, NULL, &s_lmMultiplyDescriptorPool ) );
+
+		s_lightmapMultiplyDescriptors = malloc( (size_t)s_numLightmapTextures * sizeof( VkDescriptorSet ) );
+
+		for ( i = 0; i < s_numLightmapTextures; i++ ) {
+			VkDescriptorSetAllocateInfo allocInfo;
+			VkDescriptorImageInfo imageInfos[2];
+			VkWriteDescriptorSet writes[2];
+
+			allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+			allocInfo.pNext = NULL;
+			allocInfo.descriptorPool = s_lmMultiplyDescriptorPool;
+			allocInfo.descriptorSetCount = 1;
+			allocInfo.pSetLayouts = &vk.lightmap_set_layout;
+			VK_CHECK( qvkAllocateDescriptorSets( vk.device, &allocInfo, &s_lightmapMultiplyDescriptors[i] ) );
+
+			imageInfos[0].sampler = whiteImage->vk_sampler;
+			imageInfos[0].imageView = whiteImage->vk_view;
+			imageInfos[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+			imageInfos[1].sampler = s_lightmapTextures[i].sampler;
+			imageInfos[1].imageView = s_lightmapTextures[i].view;
+			imageInfos[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+			writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			writes[0].pNext = NULL;
+			writes[0].dstSet = s_lightmapMultiplyDescriptors[i];
+			writes[0].dstBinding = 0;
+			writes[0].dstArrayElement = 0;
+			writes[0].descriptorCount = 1;
+			writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+			writes[0].pImageInfo = &imageInfos[0];
+			writes[0].pBufferInfo = NULL;
+			writes[0].pTexelBufferView = NULL;
+			writes[1] = writes[0];
+			writes[1].dstBinding = 1;
+			writes[1].pImageInfo = &imageInfos[1];
+			qvkUpdateDescriptorSets( vk.device, 2, writes, 0, NULL );
+		}
+	}
+
+	EnsureWorldDlightResources();
+
 	{
 		int curShaderNum = -1, curLightmapIdx = -1;
 
@@ -1642,6 +1784,7 @@ void vk_world_build( void ) {
 				batches[numBatches].firstSurfRef = numSurfRefs;
 				batches[numBatches].numSurfRefs = 0;
 				batches[numBatches].descriptor = VK_NULL_HANDLE;
+				ClearBounds( batches[numBatches].mins, batches[numBatches].maxs );
 				numBatches++;
 				curShaderNum = surf->shaderNum;
 				curLightmapIdx = lightmapIdx;
@@ -1661,6 +1804,8 @@ void vk_world_build( void ) {
 				}
 				VectorCopy( sMins, surfRefs[numSurfRefs].mins );
 				VectorCopy( sMaxs, surfRefs[numSurfRefs].maxs );
+				AddPointToBounds( sMins, batches[numBatches - 1].mins, batches[numBatches - 1].maxs );
+				AddPointToBounds( sMaxs, batches[numBatches - 1].mins, batches[numBatches - 1].maxs );
 			}
 			numSurfRefs++;
 			batches[numBatches - 1].numSurfRefs++;
@@ -1956,6 +2101,16 @@ static void ExpandAndDrawExtraStage( const worldSurfRef_t *refs, int numRefs, co
 	}
 }
 
+
+static qboolean BatchNearAnyDlight( const worldBatch_t *batch, const dlight_t *dlights, int numDlights ) {
+	int lightIdx;
+	for ( lightIdx = 0; lightIdx < numDlights; lightIdx++ ) {
+		if ( BoundsIntersectSphere( batch->mins, batch->maxs, dlights[lightIdx].origin, dlights[lightIdx].radius * DLIGHT_CULL_RADIUS_FACTOR ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
 
 static void ExpandAndDrawWorldDlights( const worldSurfRef_t *refs, int numRefs, const shader_t *shader, const dlight_t *dlights, int numDlights ) {
 	qboolean runOpen = qfalse;
@@ -2411,6 +2566,7 @@ void vk_world_begin_frame( void ) {
 	s_dynBrushLMRegionBase = slot * (uint32_t)BRUSH_DYN_CAPACITY;
 	s_dynBrushExtraRegionBase = slot * (uint32_t)BRUSH_DYN_CAPACITY;
 	s_dynFoliageRegionBase = slot * s_dynFoliageCapacity;
+	s_worldDlightRegionBase = slot * MAX_WORLD_GPU_DLIGHTS * (uint32_t)sizeof( vkWorldDlightGpu_t );
 
 	s_cullFrameSlotBase = slot * s_cullSlotWords;
 	s_cullNumViewsThisFrame = 0;
@@ -2454,6 +2610,19 @@ static void PushStaticWorldTransform( const float mvp[16], const float fogPush[1
 		0, sizeof( push_data ), push_data );
 }
 
+static void PushWorldDlightTransform( const float mvp[16], const float fogPush[12], uint32_t numLights ) {
+	float push_data[36];
+	uint32_t lightCountVec[4];
+
+	memset( push_data, 0, sizeof( push_data ) );
+	memcpy( push_data, mvp, 16 * sizeof( float ) );
+	memcpy( push_data + 16, fogPush, 12 * sizeof( float ) );
+	lightCountVec[0] = numLights; lightCountVec[1] = 0; lightCountVec[2] = 0; lightCountVec[3] = 0;
+	memcpy( push_data + 32, lightCountVec, sizeof( lightCountVec ) );
+	qvkCmdPushConstants( vk.command_buffer, vk.world_dlight_pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+		0, sizeof( push_data ), push_data );
+}
+
 static void ComputeStaticStageColor( const shader_t *shader, qboolean useBakedVertexColor, float colorMul[4], float colorAdd[4] ) {
 	shaderStage_t stage0Local;
 	const shaderStage_t *stage0 = &shader->stages[0];
@@ -2475,6 +2644,31 @@ static void ComputeStaticStageColor( const shader_t *shader, qboolean useBakedVe
 		colorAdd[c] = add[c] * ( 1.0f / 255.0f );
 		colorMul[c] = probe[c] * ( 1.0f / 255.0f ) - colorAdd[c];
 	}
+}
+
+static void ComputeExtraStageColor( const shaderStage_t *stage, float colorMul[4], float colorAdd[4] ) {
+	static const byte zero[4] = { 0, 0, 0, 0 };
+	static const byte full[4] = { 255, 255, 255, 255 };
+	byte add[4], probe[4];
+	int c;
+
+	R_CalcStageColorAlpha( stage, NULL, zero, add );
+	R_CalcStageColorAlpha( stage, NULL, full, probe );
+
+	for ( c = 0; c < 4; c++ ) {
+		colorAdd[c] = add[c] * ( 1.0f / 255.0f );
+		colorMul[c] = probe[c] * ( 1.0f / 255.0f ) - colorAdd[c];
+	}
+}
+
+static qboolean WorldLightmapStageGpuEligible( const shader_t *shader ) {
+	const shaderStage_t *stage1;
+
+	if ( shader->numStages != 2 ) {
+		return qfalse;
+	}
+	stage1 = &shader->stages[1];
+	return stage1->isLightmap && stage1->blendEnabled && stage1->numTexMods == 0 && R_StageColorAlphaIsVertexInvariant( stage1 );
 }
 
 static void DrawStaticStage0( const worldSurfRef_t *refs, int numRefs ) {
@@ -2646,7 +2840,44 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 				}
 				PushWorldTransform( mvp, fogPush );
 			}
+
 			firstExtraStage = 1;
+			if ( WorldLightmapStageGpuEligible( shader ) ) {
+				VkPipeline lmPipeline = vk_getWorldStaticLightmapMultiplyPipeline( shader->cullType, shader->stages[1].alphaTestFunc,
+					shader->stages[1].srcBlend, shader->stages[1].dstBlend );
+				if ( lmPipeline != VK_NULL_HANDLE ) {
+					float lmColorMul[4], lmColorAdd[4];
+					VkDeviceSize zeroOffset = 0;
+
+					vk_bind_pipeline_cached( lmPipeline );
+					if ( !staticBufferBound ) {
+						qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_staticVertexBuffer, &zeroOffset );
+						staticBufferBound = qtrue; lmBufferBound = qfalse; bound2DBuffer = qfalse;
+					}
+					if ( useGpuCull && boundStaticIndexKind != 2 ) {
+						qvkCmdBindIndexBuffer( vk.command_buffer, s_cullOutBuffer, 0, VK_INDEX_TYPE_UINT32 );
+						boundStaticIndexKind = 2;
+					} else if ( !useGpuCull && boundStaticIndexKind != 1 ) {
+						qvkCmdBindIndexBuffer( vk.command_buffer, s_staticIndexBuffer, 0, VK_INDEX_TYPE_UINT32 );
+						boundStaticIndexKind = 1;
+					}
+
+					vk_bind_descriptor_set_cached( vk.static_lightmap_pipeline_layout, 0, s_lightmapMultiplyDescriptors[batch->lightmapIdx], 0, NULL );
+
+					ComputeExtraStageColor( &shader->stages[1], lmColorMul, lmColorAdd );
+					PushStaticWorldTransform( mvp, fogPush, lmColorMul, lmColorAdd );
+					if ( useGpuCull ) {
+						unsigned int cmdWordOffset = s_cullFrameSlotBase + (unsigned int)s_cullNumSurfs +
+							(unsigned int)s_cullLastDispatchedView * s_cullViewWords + s_cullLeafWords + (unsigned int)s_batchCullGroup[i] * 5u;
+						qvkCmdDrawIndexedIndirect( vk.command_buffer, s_cullArenaBuffer,
+							(VkDeviceSize)cmdWordOffset * sizeof( unsigned int ), 1, 5 * sizeof( unsigned int ) );
+					} else {
+						DrawStaticStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs );
+					}
+					PushWorldTransform( mvp, fogPush );
+					firstExtraStage = 2;
+				}
+			}
 		} else {
 			// Batches are already split per-shader (worldBatch_t is keyed by shader+lightmap), so this is free to vary.
 			pipeline = vk_getWorldLightmapPipeline( shader->cullType, shader->stages[0].alphaTestFunc );
@@ -2658,8 +2889,10 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 
 			vk_bind_descriptor_set_cached( vk.lightmap_pipeline_layout, 0, batch->descriptor, 0, NULL );
 
+			vk_profile_cpu_zone_begin( VKPROF_WORLD_CPU_EXPAND );
 			ExpandAndDrawStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader,
 				batch->lightmapIdx == s_whiteLightmapIdx );
+			vk_profile_cpu_zone_end( VKPROF_WORLD_CPU_EXPAND );
 			firstExtraStage = 1;
 		}
 
@@ -2690,7 +2923,9 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 
 			vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageDescriptor, 0, NULL );
 
+			vk_profile_cpu_zone_begin( VKPROF_WORLD_CPU_EXPAND );
 			ExpandAndDrawExtraStage( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader, stage );
+			vk_profile_cpu_zone_end( VKPROF_WORLD_CPU_EXPAND );
 		}
 	}
 
@@ -2699,19 +2934,75 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 		const dlight_t *dlights = R_GetSceneDlights( &numDlights );
 
 		if ( numDlights > 0 ) {
-			qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_dynDlightBuffer, &dlightVbOffset );
-			lmBufferBound = qfalse; bound2DBuffer = qfalse;
+			qboolean gpuDlightReady = EnsureWorldDlightResources() && !R_InPortalView() && !R_InMirrorView();
+			uint32_t gpuLightCount = 0;
+			int dlightBoundKind = 0;
+
+			if ( gpuDlightReady ) {
+				vkWorldDlightGpu_t *dst = s_worldDlightMapped + s_worldDlightRegionBase / sizeof( vkWorldDlightGpu_t );
+				uint32_t li;
+
+				gpuLightCount = ( (uint32_t)numDlights > MAX_WORLD_GPU_DLIGHTS ) ? MAX_WORLD_GPU_DLIGHTS : (uint32_t)numDlights;
+				for ( li = 0; li < gpuLightCount; li++ ) {
+					dst[li].originRadius[0] = dlights[li].origin[0];
+					dst[li].originRadius[1] = dlights[li].origin[1];
+					dst[li].originRadius[2] = dlights[li].origin[2];
+					dst[li].originRadius[3] = dlights[li].radius;
+					dst[li].color[0] = dlights[li].color[0];
+					dst[li].color[1] = dlights[li].color[1];
+					dst[li].color[2] = dlights[li].color[2];
+					dst[li].color[3] = 0.0f;
+				}
+			}
 
 			for ( i = 0; i < s_numBatches; i++ ) {
 				const worldBatch_t *batch = &s_batches[i];
 				shader_t *shader;
 				image_t *diffuse;
 				VkPipeline pipeline;
+				qboolean useGpuCullDlight;
 
 				if ( batch->descriptor == VK_NULL_HANDLE ) {
 					continue;
 				}
+				if ( !BatchNearAnyDlight( batch, dlights, numDlights ) ) {
+					continue;
+				}
 				shader = R_GetShaderByHandle( batch->shader );
+
+				useGpuCullDlight = gpuDlightReady && batch->staticEligible &&
+					s_batchCullGroup && s_batchCullGroup[i] >= 0 && s_cullLastDispatchedView >= 0;
+
+				if ( useGpuCullDlight ) {
+					pipeline = vk_getWorldDlightPipeline( shader->cullType, shader->stages[0].alphaTestFunc );
+				} else {
+					pipeline = VK_NULL_HANDLE;
+				}
+
+				if ( pipeline != VK_NULL_HANDLE ) {
+					VkDeviceSize zeroOffset = 0;
+					uint32_t dynOffset = s_worldDlightRegionBase;
+					unsigned int cmdWordOffset;
+
+					vk_bind_pipeline_cached( pipeline );
+					if ( dlightBoundKind != 2 ) {
+						qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_staticVertexBuffer, &zeroOffset );
+						qvkCmdBindIndexBuffer( vk.command_buffer, s_cullOutBuffer, 0, VK_INDEX_TYPE_UINT32 );
+						dlightBoundKind = 2;
+					}
+
+					vk_bind_descriptor_set_cached( vk.world_dlight_pipeline_layout, 0, batch->descriptor, 0, NULL );
+					vk_bind_descriptor_set_cached( vk.world_dlight_pipeline_layout, 1, s_worldDlightDescSet, 1, &dynOffset );
+
+					PushWorldDlightTransform( mvp, fogPush, gpuLightCount );
+
+					cmdWordOffset = s_cullFrameSlotBase + (unsigned int)s_cullNumSurfs +
+						(unsigned int)s_cullLastDispatchedView * s_cullViewWords + s_cullLeafWords + (unsigned int)s_batchCullGroup[i] * 5u;
+					qvkCmdDrawIndexedIndirect( vk.command_buffer, s_cullArenaBuffer,
+						(VkDeviceSize)cmdWordOffset * sizeof( unsigned int ), 1, 5 * sizeof( unsigned int ) );
+					continue;
+				}
+
 				diffuse = ( shader->numStages >= 1 && !shader->stages[0].isLightmap && shader->stages[0].image )
 					? shader->stages[0].image : R_GetWhiteImage();
 				if ( diffuse->vk_descriptor == VK_NULL_HANDLE ) {
@@ -2721,11 +3012,20 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 				pipeline = vk_getPipeline3D( sizeof( vk2d_vertex_t ), VK_TRUE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE,
 					vk_cullModeForShader( shader->cullType ), shader->stages[0].alphaTestFunc, R_InPortalView(), R_InMirrorView(), VK_FALSE, VK_FALSE );
 				vk_bind_pipeline_cached( pipeline );
+				if ( dlightBoundKind != 1 ) {
+					qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_dynDlightBuffer, &dlightVbOffset );
+					dlightBoundKind = 1;
+				}
 
 				vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, diffuse->vk_descriptor, 0, NULL );
 
+				vk_profile_cpu_zone_begin( VKPROF_WORLD_DLIGHTS );
 				ExpandAndDrawWorldDlights( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader, dlights, numDlights );
+				vk_profile_cpu_zone_end( VKPROF_WORLD_DLIGHTS );
 			}
+
+			lmBufferBound = qfalse; bound2DBuffer = qfalse; staticBufferBound = qfalse;
+			boundStaticIndexKind = 0;
 		}
 	}
 

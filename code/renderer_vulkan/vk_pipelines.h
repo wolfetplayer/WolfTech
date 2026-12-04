@@ -149,6 +149,8 @@ VkPipeline vk_getWorldLightmapPipeline( cullType_t cullType, int32_t alphaTestFu
 VkPipeline vk_getWorldStaticLightmapPipeline( cullType_t cullType, int32_t alphaTestFunc );
 
 VkPipeline vk_getWorldStaticLightmapBindlessPipeline( cullType_t cullType, int32_t alphaTestFunc );
+VkPipeline vk_getWorldStaticLightmapMultiplyPipeline( cullType_t cullType, int32_t alphaTestFunc, VkBlendFactor srcBlend, VkBlendFactor dstBlend );
+VkPipeline vk_getWorldDlightPipeline( cullType_t cullType, int32_t alphaTestFunc );
 
 VkPipeline vk_getPipelineSkyCloud( VkBlendFactor srcBlend, VkBlendFactor dstBlend );
 
