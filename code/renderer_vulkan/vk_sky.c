@@ -11,6 +11,7 @@
 #include "tr_bsp.h"
 #include "tr_shade_calc.h"
 #include "vk_sky.h"
+#include "vk_profile.h"
 
 #define SKY_SUBDIVISIONS 8
 #define SKY_VERTS_PER_FACE ( SKY_SUBDIVISIONS * SKY_SUBDIVISIONS * 6 ) // 2 triangles * 3 verts per grid cell, non-indexed
@@ -22,6 +23,7 @@
 static VkBuffer s_vertexBuffer;
 static VkDeviceMemory s_vertexMemory;
 static vk2d_vertex_t *s_mapped;
+static vec3_t s_boxCpuPos[SKY_VERTS];
 
 extern uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties );
 
@@ -62,13 +64,21 @@ void vk_sky_shutdown( void ) {
 	qvkFreeMemory( vk.device, s_vertexMemory, NULL );
 }
 
-static void set_sky_vert( vk2d_vertex_t *v, const vec3_t camPos, float ox, float oy, float oz, float u, float vcoord ) {
-	v->pos[0] = camPos[0] + ox;
-	v->pos[1] = camPos[1] + oy;
-	v->pos[2] = camPos[2] + oz;
+static void set_sky_vert( vk2d_vertex_t *v, vec3_t posOut, const vec3_t camPos, float ox, float oy, float oz, float u, float vcoord ) {
+	float px = camPos[0] + ox;
+	float py = camPos[1] + oy;
+	float pz = camPos[2] + oz;
+
+	v->pos[0] = px;
+	v->pos[1] = py;
+	v->pos[2] = pz;
 	v->color[0] = v->color[1] = v->color[2] = v->color[3] = 255;
 	v->uv[0] = u;
 	v->uv[1] = vcoord;
+
+	posOut[0] = px;
+	posOut[1] = py;
+	posOut[2] = pz;
 }
 
 // Matches code/renderer/tr_sky.c's MakeSkyVec exactly (face axis order rt/lf/bk/ft/up/dn) -- the old hand-picked corners/UVs here didn't, which mirrored/misplaced at least the rt face.
@@ -90,17 +100,17 @@ static void sky_vec( float s, float t, int face, float size, vec3_t outOffset ) 
 	}
 }
 
-static void sky_grid_vert( float s, float t, int face, float size, const vec3_t camPos, vk2d_vertex_t *out ) {
+static void sky_grid_vert( float s, float t, int face, float size, const vec3_t camPos, vk2d_vertex_t *out, vec3_t posOut ) {
 	vec3_t offset;
 	float u, v;
 
 	sky_vec( s, t, face, size, offset );
 	u = ( s + 1.0f ) * 0.5f;
 	v = 1.0f - ( t + 1.0f ) * 0.5f; // matches MakeSkyVec's own t = 1 - t flip
-	set_sky_vert( out, camPos, offset[0], offset[1], offset[2], u, v );
+	set_sky_vert( out, posOut, camPos, offset[0], offset[1], offset[2], u, v );
 }
 
-static void build_sky_box( vk2d_vertex_t *out, const vec3_t camPos, float size ) {
+static void build_sky_box( vk2d_vertex_t *out, vec3_t *posOut, const vec3_t camPos, float size ) {
 	int face, gs, gt, i = 0;
 
 	for ( face = 0; face < 6; face++ ) {
@@ -112,12 +122,12 @@ static void build_sky_box( vk2d_vertex_t *out, const vec3_t camPos, float size )
 				float s0 = -1.0f + 2.0f * (float)gs / SKY_SUBDIVISIONS;
 				float s1 = -1.0f + 2.0f * (float)( gs + 1 ) / SKY_SUBDIVISIONS;
 
-				sky_grid_vert( s0, t0, face, size, camPos, &out[i++] );
-				sky_grid_vert( s1, t0, face, size, camPos, &out[i++] );
-				sky_grid_vert( s1, t1, face, size, camPos, &out[i++] );
-				sky_grid_vert( s0, t0, face, size, camPos, &out[i++] );
-				sky_grid_vert( s1, t1, face, size, camPos, &out[i++] );
-				sky_grid_vert( s0, t1, face, size, camPos, &out[i++] );
+				sky_grid_vert( s0, t0, face, size, camPos, &out[i], posOut[i] ); i++;
+				sky_grid_vert( s1, t0, face, size, camPos, &out[i], posOut[i] ); i++;
+				sky_grid_vert( s1, t1, face, size, camPos, &out[i], posOut[i] ); i++;
+				sky_grid_vert( s0, t0, face, size, camPos, &out[i], posOut[i] ); i++;
+				sky_grid_vert( s1, t1, face, size, camPos, &out[i], posOut[i] ); i++;
+				sky_grid_vert( s0, t1, face, size, camPos, &out[i], posOut[i] ); i++;
 			}
 		}
 	}
@@ -195,8 +205,7 @@ static void RebuildCloudBaseST( float cloudHeight ) {
 	}
 }
 
-// base is the already-built outer-box block (only its positions are reused; UV comes from the cached s_cloudBaseST).
-static void write_cloud_layer( vk2d_vertex_t *out, const vk2d_vertex_t *base, const shaderStage_t *stage ) {
+static void write_cloud_layer( vk2d_vertex_t *out, const vec3_t *basePos, const shaderStage_t *stage ) {
 	static const byte whiteBase[4] = { 255, 255, 255, 255 };
 	byte color[4];
 	int i;
@@ -206,11 +215,11 @@ static void write_cloud_layer( vk2d_vertex_t *out, const vk2d_vertex_t *base, co
 	for ( i = 0; i < SKY_VERTS; i++ ) {
 		float st[2];
 
-		out[i].pos[0] = base[i].pos[0];
-		out[i].pos[1] = base[i].pos[1];
-		out[i].pos[2] = base[i].pos[2];
+		out[i].pos[0] = basePos[i][0];
+		out[i].pos[1] = basePos[i][1];
+		out[i].pos[2] = basePos[i][2];
 
-		R_CalcStageTexCoord( stage, s_cloudBaseST[i][0], s_cloudBaseST[i][1], base[i].pos, NULL, st );
+		R_CalcStageTexCoord( stage, s_cloudBaseST[i][0], s_cloudBaseST[i][1], basePos[i], NULL, st );
 		out[i].uv[0] = st[0];
 		out[i].uv[1] = st[1];
 
@@ -233,7 +242,9 @@ void vk_sky_draw( const vec3_t camPos, const float mvp[16], const float fogPush[
 		return;
 	}
 
-	build_sky_box( s_mapped, camPos, size );
+	vk_profile_cpu_zone_begin( VKPROF_SKY_BOX );
+	build_sky_box( s_mapped, s_boxCpuPos, camPos, size );
+	vk_profile_cpu_zone_end( VKPROF_SKY_BOX );
 
 	skyShader = tr_world.skyShader;
 	numCloudLayers = 0;
@@ -243,6 +254,7 @@ void vk_sky_draw( const vec3_t camPos, const float mvp[16], const float fogPush[
 			numCloudLayers = SKY_CLOUD_MAX_LAYERS;
 		}
 
+		vk_profile_cpu_zone_begin( VKPROF_SKY_CLOUDS );
 		if ( !s_cloudBaseSTValid || s_cloudCachedHeight != skyShader->skyCloudHeight ) {
 			RebuildCloudBaseST( skyShader->skyCloudHeight );
 			s_cloudCachedHeight = skyShader->skyCloudHeight;
@@ -250,8 +262,9 @@ void vk_sky_draw( const vec3_t camPos, const float mvp[16], const float fogPush[
 		}
 
 		for ( i = 0; i < numCloudLayers; i++ ) {
-			write_cloud_layer( s_mapped + SKY_VERTS * ( 1 + i ), s_mapped, &skyShader->stages[i] );
+			write_cloud_layer( s_mapped + SKY_VERTS * ( 1 + i ), s_boxCpuPos, &skyShader->stages[i] );
 		}
+		vk_profile_cpu_zone_end( VKPROF_SKY_CLOUDS );
 	}
 
 	memset( push_data, 0, sizeof( push_data ) );
