@@ -711,6 +711,29 @@ void vk_createPipelineLayout( void ) {
 		vk.foliage_wave_pipeline_layout = VK_NULL_HANDLE;
 	}
 
+	// Same 176-byte waveParams extension as foliage_wave above, but for ordinary static world
+	// batches: set0 is lightmap_set_layout (diffuse+lightmap), matching static_lightmap_pipeline_layout.
+	vk.staticWaveSupported = vk.staticWorldSupported && vk.deviceProperties.limits.maxPushConstantsSize >= 176;
+	if ( vk.staticWaveSupported ) {
+		VkPushConstantRange push_range;
+		VkPipelineLayoutCreateInfo desc;
+
+		push_range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+		push_range.offset = 0;
+		push_range.size = 176;
+
+		desc.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+		desc.pNext = NULL;
+		desc.flags = 0;
+		desc.setLayoutCount = 1;
+		desc.pSetLayouts = &vk.lightmap_set_layout;
+		desc.pushConstantRangeCount = 1;
+		desc.pPushConstantRanges = &push_range;
+		VK_CHECK( qvkCreatePipelineLayout( vk.device, &desc, NULL, &vk.static_wave_pipeline_layout ) );
+	} else {
+		vk.static_wave_pipeline_layout = VK_NULL_HANDLE;
+	}
+
 	vk.softParticlesSupported = ( vk.depthTransferSampledSupported && vk.deviceProperties.limits.maxPushConstantsSize >= 160 ) ? qtrue : qfalse;
 
 	if ( vk.softParticlesSupported ) {
@@ -791,6 +814,9 @@ void vk_destroyPipelineLayout( void ) {
 	}
 	if ( vk.foliage_wave_pipeline_layout != VK_NULL_HANDLE ) {
 		qvkDestroyPipelineLayout( vk.device, vk.foliage_wave_pipeline_layout, NULL );
+	}
+	if ( vk.static_wave_pipeline_layout != VK_NULL_HANDLE ) {
+		qvkDestroyPipelineLayout( vk.device, vk.static_wave_pipeline_layout, NULL );
 	}
 	qvkDestroyPipelineLayout( vk.device, vk.skin_lightmap_pipeline_layout, NULL );
 	qvkDestroyPipelineLayout( vk.device, vk.skin_pipeline_layout, NULL );
@@ -1630,11 +1656,17 @@ void vk_create3DPipelines( void ) {
 				} else {
 					vk.pipeline_3d_static_lightmap_bindless[ct][at] = VK_NULL_HANDLE;
 				}
+
+				vk.pipeline_3d_static_wave[ct][at] = ( vk.staticWaveSupported && vk_world_static_wave_vs != VK_NULL_HANDLE ) ?
+					create_pipeline( vk_world_static_wave_vs, vk_world_lightmap_fs, vk.static_wave_pipeline_layout, &staticSpecInfo,
+						&worldBinding, lightmapAttribs, 7, VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_TRUE, cull ) :
+					VK_NULL_HANDLE;
 			} else {
 				vk.pipeline_3d_static_lightmap[ct][at] = VK_NULL_HANDLE;
 				vk.pipeline_3d_static_lightmap_portal[ct][at] = VK_NULL_HANDLE;
 				vk.pipeline_3d_static_lightmap_mirror[ct][at] = VK_NULL_HANDLE;
 				vk.pipeline_3d_static_lightmap_bindless[ct][at] = VK_NULL_HANDLE;
+				vk.pipeline_3d_static_wave[ct][at] = VK_NULL_HANDLE;
 			}
 		}
 	}
@@ -1719,6 +1751,7 @@ void vk_destroy3DPipelines( void ) {
 				qvkDestroyPipeline( vk.device, vk.pipeline_3d_static_lightmap_portal[ct][at], NULL );
 				qvkDestroyPipeline( vk.device, vk.pipeline_3d_static_lightmap_mirror[ct][at], NULL );
 				qvkDestroyPipeline( vk.device, vk.pipeline_3d_static_lightmap_bindless[ct][at], NULL );
+				qvkDestroyPipeline( vk.device, vk.pipeline_3d_static_wave[ct][at], NULL );
 			}
 		}
 	}
@@ -1755,6 +1788,16 @@ VkPipeline vk_getWorldStaticLightmapPipeline( cullType_t cullType, int32_t alpha
 
 VkPipeline vk_getWorldStaticLightmapBindlessPipeline( cullType_t cullType, int32_t alphaTestFunc ) {
 	return vk.pipeline_3d_static_lightmap_bindless[cullType][alphaTestFunc];
+}
+
+// GPU DEFORM_WAVE static-world pipeline (IsStaticWaveGpuEligible in vk_world.c). No portal/mirror
+// variant exists -- callers fall back to the CPU-expand path while a portal/mirror is recursing,
+// same simplification vk_getWorldStaticLightmapMultiplyPipeline already makes below.
+VkPipeline vk_getWorldStaticWavePipeline( cullType_t cullType, int32_t alphaTestFunc ) {
+	if ( R_InPortalView() || R_InMirrorView() ) {
+		return VK_NULL_HANDLE;
+	}
+	return vk.pipeline_3d_static_wave[cullType][alphaTestFunc];
 }
 
 typedef struct {

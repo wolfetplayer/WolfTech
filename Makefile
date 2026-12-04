@@ -2016,6 +2016,7 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/shaders/Compiled/world_lightmap_clip_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_static_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_static_clip_vert.o \
+  $(B)/renderer_vulkan/shaders/Compiled/world_static_wave_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_static_bindless_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_static_bindless_frag.o \
   $(B)/renderer_vulkan/shaders/Compiled/ui_bindless_vert.o \

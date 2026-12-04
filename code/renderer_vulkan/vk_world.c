@@ -44,6 +44,8 @@ typedef struct {
 	int numSurfRefs;
 	VkDescriptorSet descriptor; // diffuse (binding 0) + lightmap (binding 1), built once at load time
 	qboolean staticEligible;
+	qboolean lmFirstEligible; // see IsLmFirstGpuEligible
+	qboolean staticWaveEligible; // see IsStaticWaveGpuEligible
 	vec3_t mins, maxs;
 } worldBatch_t;
 
@@ -284,6 +286,8 @@ static brushVert_t s_brushVertScratch[BRUSH_SURF_MAX_VERTS];
 extern uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties );
 
 static qboolean IsTransparentBatch( const shader_t *shader );
+static qboolean IsLmFirstGpuEligible( const shader_t *shader );
+static qboolean IsStaticWaveGpuEligible( const shader_t *shader );
 
 static void create_dynamic_vertex_buffer( VkDeviceSize bytes, VkBuffer *outBuf, VkDeviceMemory *outMem, void **outMapped ) {
 	VkBufferCreateInfo buf_desc;
@@ -624,6 +628,32 @@ static qboolean ShaderHasExplicitLightmapStage( const shader_t *shader ) {
 	return qfalse;
 }
 
+static qboolean IsLmFirstGpuEligible( const shader_t *shader ) {
+	const shaderStage_t *stage1;
+
+	if ( !vk.staticWorldSupported || !shader || shader->numStages != 2 || !shader->stages[0].isLightmap ||
+		IsTransparentBatch( shader ) || shader->numDeforms != 0 || shader->stages[0].numTexMods != 0 ) {
+		return qfalse;
+	}
+	stage1 = &shader->stages[1];
+	return stage1->numTexMods == 0 && stage1->blendEnabled &&
+		stage1->srcBlend == VK_BLEND_FACTOR_DST_COLOR && stage1->dstBlend == VK_BLEND_FACTOR_ZERO;
+}
+
+// Static-world twin of FoliageShaderGpuEligible's DEFORM_WAVE gate: ordinary (non-MST_FOLIAGE) BSP
+// surfaces -- e.g. wt_foliage's bush/leaves_01/leaves_02, hand-placed world geometry with
+// "deformVertexes wave" rather than true instanced foliage -- otherwise fall into the generic
+// per-vertex CPU ExpandAndDrawStage0 path for this one deform alone. GPU-representable for exactly
+// the same reason the instanced-foliage wave path already is: see world_static_wave.vert.
+static qboolean IsStaticWaveGpuEligible( const shader_t *shader ) {
+	if ( !vk.staticWaveSupported || !shader || shader->numStages < 1 || shader->stages[0].isLightmap ||
+		IsTransparentBatch( shader ) || shader->stages[0].numTexMods != 0 || vk_world_static_wave_vs == VK_NULL_HANDLE ) {
+		return qfalse;
+	}
+	return shader->numDeforms == 1 && shader->deforms[0].deformation == DEFORM_WAVE &&
+		shader->deforms[0].deformationWave.func == GF_SIN && shader->deforms[0].deformationWave.frequency >= 0.0f;
+}
+
 static void ComputeFoliageStageColor( const shaderStage_t *stage, float colorMul[4], float colorAdd[4] ) {
 	static const byte zero[4] = { 0, 0, 0, 0 };
 	static const byte full[4] = { 255, 255, 255, 255 };
@@ -912,7 +942,7 @@ static void PrewarmWorldBatchPipelines( void ) {
 			continue;
 		}
 
-		PrewarmStagePipelines( shader, shader->stages[0].isLightmap ? 0 : 1 );
+		PrewarmStagePipelines( shader, s_batches[i].lmFirstEligible ? 2 : ( shader->stages[0].isLightmap ? 0 : 1 ) );
 
 		cull = vk_cullModeForShader( shader->cullType );
 		vk_getPipeline3D( sizeof( vk2d_vertex_t ), VK_TRUE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE,
@@ -1832,12 +1862,21 @@ void vk_world_build( void ) {
 
 		for ( i = 0; i < numBatches; i++ ) {
 			shader_t *shader = R_GetShaderByHandle( batches[i].shader );
-			image_t *diffuse = ( shader && shader->numStages >= 1 && !shader->stages[0].isLightmap && shader->stages[0].image ) ?
-				shader->stages[0].image : R_GetWhiteImage();
-
-			lightmapTex_t *lm = ShaderHasExplicitLightmapStage( shader ) ?
-				&s_lightmapTextures[s_whiteLightmapIdx] : &s_lightmapTextures[batches[i].lightmapIdx];
+			image_t *diffuse;
+			lightmapTex_t *lm;
 			VkDescriptorSetAllocateInfo allocInfo;
+
+			batches[i].lmFirstEligible = IsLmFirstGpuEligible( shader );
+
+			if ( batches[i].lmFirstEligible ) {
+				diffuse = ( shader->stages[1].image ) ? shader->stages[1].image : R_GetWhiteImage();
+				lm = &s_lightmapTextures[s_whiteLightmapIdx];
+			} else {
+				diffuse = ( shader && shader->numStages >= 1 && !shader->stages[0].isLightmap && shader->stages[0].image ) ?
+					shader->stages[0].image : R_GetWhiteImage();
+				lm = ShaderHasExplicitLightmapStage( shader ) ?
+					&s_lightmapTextures[s_whiteLightmapIdx] : &s_lightmapTextures[batches[i].lightmapIdx];
+			}
 			VkDescriptorImageInfo imageInfos[2];
 			VkWriteDescriptorSet writes[2];
 
@@ -1919,11 +1958,37 @@ void vk_world_build( void ) {
 	}
 	s_numBrushLMDescCache = 0;
 
+	{
+	int numStatic = 0, numLmFirst = 0, numWave = 0, numDeformCpu = 0, numOther = 0;
+	uint64_t idxStatic = 0, idxLmFirst = 0, idxWave = 0, idxDeformCpu = 0, idxOther = 0;
 	for ( i = 0; i < numBatches; i++ ) {
 		shader_t *batchShader = R_GetShaderByHandle( batches[i].shader );
+		uint64_t batchIdx = 0;
+		int j;
+
 		batches[i].staticEligible = vk.staticWorldSupported && batchShader && batchShader->numStages >= 1 &&
 			!batchShader->stages[0].isLightmap && !IsTransparentBatch( batchShader ) &&
 			batchShader->numDeforms == 0 && batchShader->stages[0].numTexMods == 0;
+		batches[i].staticWaveEligible = !batches[i].staticEligible && IsStaticWaveGpuEligible( batchShader );
+		for ( j = 0; j < batches[i].numSurfRefs; j++ ) {
+			batchIdx += surfRefs[batches[i].firstSurfRef + j].indexCount;
+		}
+		if ( batches[i].staticEligible ) {
+			numStatic++; idxStatic += batchIdx;
+		} else if ( batches[i].lmFirstEligible ) {
+			numLmFirst++; idxLmFirst += batchIdx;
+		} else if ( batches[i].staticWaveEligible ) {
+			numWave++; idxWave += batchIdx;
+		} else if ( batchShader && batchShader->numDeforms > 0 ) {
+			numDeformCpu++; idxDeformCpu += batchIdx;
+		} else {
+			numOther++; idxOther += batchIdx;
+		}
+	}
+	ri.Printf( PRINT_ALL, "vk_world_build: batches static=%d(idx=%llu) lm-first=%d(idx=%llu) wave=%d(idx=%llu) deform-cpu=%d(idx=%llu) other=%d(idx=%llu)\n",
+		numStatic, (unsigned long long)idxStatic, numLmFirst, (unsigned long long)idxLmFirst,
+		numWave, (unsigned long long)idxWave, numDeformCpu, (unsigned long long)idxDeformCpu,
+		numOther, (unsigned long long)idxOther );
 	}
 
 	vk_create_device_local_buffer( verts, (VkDeviceSize)nextVertSlot * sizeof( vkWorldVertex_t ),
@@ -2610,6 +2675,31 @@ static void PushStaticWorldTransform( const float mvp[16], const float fogPush[1
 		0, sizeof( push_data ), push_data );
 }
 
+// Same layout as PushStaticWorldTransform plus one vec4 (spread, base, amplitude, phase + shaderTime*frequency) --
+// see world_static_wave.vert and DrawFoliageInstanced's identical waveParams construction.
+static void PushStaticWaveWorldTransform( const float mvp[16], const float fogPush[12], const float colorMul[4], const float colorAdd[4],
+	const deformStage_t *deform ) {
+	float push_data[44];
+
+	memset( push_data, 0, sizeof( push_data ) );
+	memcpy( push_data, mvp, 16 * sizeof( float ) );
+	memcpy( push_data + 16, fogPush, 12 * sizeof( float ) );
+	if ( R_InPortalView() ) {
+		vec3_t normal;
+		float dist;
+		R_GetActivePortalPlane( normal, &dist );
+		push_data[28] = normal[0]; push_data[29] = normal[1]; push_data[30] = normal[2]; push_data[31] = dist;
+	}
+	memcpy( push_data + 32, colorMul, 4 * sizeof( float ) );
+	memcpy( push_data + 36, colorAdd, 4 * sizeof( float ) );
+	push_data[40] = deform->deformationSpread;
+	push_data[41] = deform->deformationWave.base;
+	push_data[42] = deform->deformationWave.amplitude;
+	push_data[43] = deform->deformationWave.phase + R_GetShaderTimeSeconds() * deform->deformationWave.frequency;
+	qvkCmdPushConstants( vk.command_buffer, vk.static_wave_pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+		0, sizeof( push_data ), push_data );
+}
+
 static void PushWorldDlightTransform( const float mvp[16], const float fogPush[12], uint32_t numLights ) {
 	float push_data[36];
 	uint32_t lightCountVec[4];
@@ -2801,8 +2891,84 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 			continue; // drawn later by vk_world_draw_transparent, after opaque entities
 		}
 
-		if ( shader->stages[0].isLightmap ) {
+		if ( batch->lmFirstEligible ) {
+			float colorMul[4], colorAdd[4];
+			VkDeviceSize zeroOffset = 0;
+			VkPipeline lmPipeline;
+
+			pipeline = vk_getWorldStaticLightmapPipeline( shader->cullType, shader->stages[0].alphaTestFunc );
+			vk_bind_pipeline_cached( pipeline );
+			if ( !staticBufferBound ) {
+				qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_staticVertexBuffer, &zeroOffset );
+				staticBufferBound = qtrue; lmBufferBound = qfalse; bound2DBuffer = qfalse;
+			}
+			if ( boundStaticIndexKind != 1 ) {
+				qvkCmdBindIndexBuffer( vk.command_buffer, s_staticIndexBuffer, 0, VK_INDEX_TYPE_UINT32 );
+				boundStaticIndexKind = 1;
+			}
+
+			vk_bind_descriptor_set_cached( vk.static_lightmap_pipeline_layout, 0, s_lightmapMultiplyDescriptors[batch->lightmapIdx], 0, NULL );
+			ComputeExtraStageColor( &shader->stages[0], colorMul, colorAdd );
+			PushStaticWorldTransform( mvp, fogPush, colorMul, colorAdd );
+			DrawStaticStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs );
+			PushWorldTransform( mvp, fogPush );
+
+			lmPipeline = vk_getWorldStaticLightmapMultiplyPipeline( shader->cullType, shader->stages[1].alphaTestFunc,
+				shader->stages[1].srcBlend, shader->stages[1].dstBlend );
+			if ( lmPipeline != VK_NULL_HANDLE ) {
+				float stage1ColorMul[4], stage1ColorAdd[4];
+
+				vk_bind_pipeline_cached( lmPipeline );
+				vk_bind_descriptor_set_cached( vk.static_lightmap_pipeline_layout, 0, batch->descriptor, 0, NULL );
+				ComputeExtraStageColor( &shader->stages[1], stage1ColorMul, stage1ColorAdd );
+				PushStaticWorldTransform( mvp, fogPush, stage1ColorMul, stage1ColorAdd );
+				DrawStaticStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs );
+				PushWorldTransform( mvp, fogPush );
+			}
+
+			firstExtraStage = 2;
+		} else if ( shader->stages[0].isLightmap ) {
 			firstExtraStage = 0;
+		} else if ( batch->staticWaveEligible ) {
+			VkPipeline wavePipeline = vk_getWorldStaticWavePipeline( shader->cullType, shader->stages[0].alphaTestFunc );
+
+			if ( wavePipeline != VK_NULL_HANDLE ) {
+				float colorMul[4], colorAdd[4];
+				VkDeviceSize zeroOffset = 0;
+
+				vk_bind_pipeline_cached( wavePipeline );
+				if ( !staticBufferBound ) {
+					qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_staticVertexBuffer, &zeroOffset );
+					staticBufferBound = qtrue; lmBufferBound = qfalse; bound2DBuffer = qfalse;
+				}
+				if ( boundStaticIndexKind != 1 ) {
+					qvkCmdBindIndexBuffer( vk.command_buffer, s_staticIndexBuffer, 0, VK_INDEX_TYPE_UINT32 );
+					boundStaticIndexKind = 1;
+				}
+
+				vk_bind_descriptor_set_cached( vk.static_wave_pipeline_layout, 0, batch->descriptor, 0, NULL );
+				ComputeStaticStageColor( shader, batch->lightmapIdx == s_whiteLightmapIdx, colorMul, colorAdd );
+				PushStaticWaveWorldTransform( mvp, fogPush, colorMul, colorAdd, &shader->deforms[0] );
+				DrawStaticStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs );
+				PushWorldTransform( mvp, fogPush );
+			} else {
+				// Portal/mirror view, or device lacks the 176-byte push range -- same CPU-expand
+				// fallback as the plain "other" branch below (vk_getWorldStaticWavePipeline has no
+				// portal/mirror variant; see vk_getWorldStaticLightmapMultiplyPipeline's precedent).
+				pipeline = vk_getWorldLightmapPipeline( shader->cullType, shader->stages[0].alphaTestFunc );
+				vk_bind_pipeline_cached( pipeline );
+				if ( !lmBufferBound ) {
+					qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_dynLMBuffer, &lmVbOffset );
+					lmBufferBound = qtrue; bound2DBuffer = qfalse; staticBufferBound = qfalse;
+				}
+				vk_bind_descriptor_set_cached( vk.lightmap_pipeline_layout, 0, batch->descriptor, 0, NULL );
+
+				vk_profile_cpu_zone_begin( VKPROF_WORLD_CPU_EXPAND );
+				ExpandAndDrawStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader, batch->lightmapIdx == s_whiteLightmapIdx );
+				vk_profile_cpu_zone_end( VKPROF_WORLD_CPU_EXPAND );
+			}
+
+			firstExtraStage = 1;
 		} else if ( batch->staticEligible ) {
 			qboolean useGpuCull = ( s_batchCullGroup && s_batchCullGroup[i] >= 0 && s_cullLastDispatchedView >= 0 );
 
