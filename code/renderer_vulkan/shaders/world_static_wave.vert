@@ -34,9 +34,6 @@ out gl_PerVertex {
 void main() {
     vec3 worldPos = in_position;
 
-    // DEFORM_WAVE (tr_shade_calc.c's R_DeformPosition, positive-frequency branch), ported to the
-    // GPU exactly like world_foliage_wave.vert already does for instanced foliage: waveParams =
-    // (spread, base, amplitude, phase + shaderTime * frequency), offset along the baked normal.
     {
         float wavePhase = waveParams.w + waveParams.x * (worldPos.x + worldPos.y + worldPos.z);
         float scale = waveParams.y + waveParams.z * sin(wavePhase * 6.283185307179586);

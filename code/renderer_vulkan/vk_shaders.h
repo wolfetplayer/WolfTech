@@ -49,6 +49,7 @@ extern VkShaderModule vk_world_foliage_instanced_vs;
 extern VkShaderModule vk_world_foliage_wave_vs;
 
 extern VkShaderModule vk_world_dlight_vs;
+extern VkShaderModule vk_world_dlight_wave_vs;
 
 extern VkShaderModule vk_world_cull_cs;
 

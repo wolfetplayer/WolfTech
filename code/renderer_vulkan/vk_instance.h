@@ -217,10 +217,6 @@ struct Vk_Instance {
 	VkPipelineLayout foliage_instanced_pipeline_layout;
 	qboolean foliageWaveSupported;
 	VkPipelineLayout foliage_wave_pipeline_layout;
-	// Separate, independently-gated layout for GPU DEFORM_WAVE on ordinary (non-instanced) static
-	// world batches -- same 176-byte waveParams extension as foliage_wave above, but set0 is
-	// lightmap_set_layout (diffuse+lightmap, matching worldBatch_t's existing descriptor) rather
-	// than foliage's single-binding set_layout. See IsStaticWaveGpuEligible in vk_world.c.
 	qboolean staticWaveSupported;
 	VkPipelineLayout static_wave_pipeline_layout;
 	VkDescriptorSetLayout world_static_instance_set_layout;
@@ -228,6 +224,7 @@ struct Vk_Instance {
 	VkPipeline pipeline_3d_static_lightmap_bindless[3][4];
 	VkDescriptorSetLayout world_dlight_set_layout;
 	VkPipelineLayout world_dlight_pipeline_layout;
+	VkPipelineLayout world_dlight_wave_pipeline_layout;
 
 	qboolean bindless;
 	qboolean deviceFault;
@@ -256,7 +253,7 @@ struct Vk_Instance {
 	VkPipeline pipeline_3d_static_lightmap[3][4];
 	VkPipeline pipeline_3d_static_lightmap_portal[3][4];
 	VkPipeline pipeline_3d_static_lightmap_mirror[3][4];
-	VkPipeline pipeline_3d_static_wave[3][4]; // no portal/mirror variant -- vk_getWorldStaticWavePipeline falls back to the CPU-expand path in those views
+	VkPipeline pipeline_3d_static_wave[3][4];
 	VkPipeline pipeline_sky; // single_texture shader, 2D vertex layout, depth test/write off, never fogged
 	VkPipeline pipeline_world_wireframe; // r_showtris overlay; VK_NULL_HANDLE if the device lacks fillModeNonSolid
 	VkPipeline pipeline_occlusion_probe; // coronas' visibility test; see vk_flares.c

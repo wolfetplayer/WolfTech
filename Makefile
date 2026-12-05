@@ -2035,6 +2035,7 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/shaders/Compiled/world_foliage_instanced_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_foliage_wave_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_dlight_vert.o \
+  $(B)/renderer_vulkan/shaders/Compiled/world_dlight_wave_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_cull_comp.o \
   $(B)/renderer_vulkan/shaders/Compiled/luminance_frag.o \
 

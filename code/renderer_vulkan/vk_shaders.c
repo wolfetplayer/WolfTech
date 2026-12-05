@@ -44,6 +44,7 @@ VkShaderModule vk_world_foliage_instanced_vs;
 VkShaderModule vk_world_foliage_wave_vs;
 
 VkShaderModule vk_world_dlight_vs;
+VkShaderModule vk_world_dlight_wave_vs;
 
 VkShaderModule vk_world_cull_cs;
 
@@ -116,6 +117,8 @@ void vk_loadShaderModules( void ) {
 	extern int world_foliage_wave_vert_spv_size;
 	extern unsigned char world_dlight_vert_spv[];
 	extern int world_dlight_vert_spv_size;
+	extern unsigned char world_dlight_wave_vert_spv[];
+	extern int world_dlight_wave_vert_spv_size;
 	extern unsigned char world_cull_comp_spv[];
 	extern int world_cull_comp_spv_size;
 	extern unsigned char luminance_frag_spv[];
@@ -153,6 +156,7 @@ void vk_loadShaderModules( void ) {
 		vk_world_foliage_wave_vs = VK_NULL_HANDLE;
 	}
 	create_shader_module( world_dlight_vert_spv, world_dlight_vert_spv_size, &vk_world_dlight_vs );
+	create_shader_module( world_dlight_wave_vert_spv, world_dlight_wave_vert_spv_size, &vk_world_dlight_wave_vs );
 	create_shader_module( world_cull_comp_spv, world_cull_comp_spv_size, &vk_world_cull_cs );
 	create_shader_module( luminance_frag_spv, luminance_frag_spv_size, &vk_luminance_fs );
 }
@@ -186,6 +190,7 @@ void vk_destroyShaderModules( void ) {
 	qvkDestroyShaderModule( vk.device, vk_world_foliage_instanced_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_world_foliage_wave_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_world_dlight_vs, NULL );
+	qvkDestroyShaderModule( vk.device, vk_world_dlight_wave_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_world_cull_cs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_luminance_fs, NULL );
 }
