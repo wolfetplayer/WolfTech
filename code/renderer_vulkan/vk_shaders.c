@@ -50,6 +50,9 @@ VkShaderModule vk_world_cull_cs;
 
 VkShaderModule vk_luminance_fs;
 
+VkShaderModule vk_fullscreen_vs;
+VkShaderModule vk_gamma_fs;
+
 static void create_shader_module( const unsigned char *bytes, int count, VkShaderModule *pModule ) {
 	VkShaderModuleCreateInfo desc;
 	desc.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -123,6 +126,10 @@ void vk_loadShaderModules( void ) {
 	extern int world_cull_comp_spv_size;
 	extern unsigned char luminance_frag_spv[];
 	extern int luminance_frag_spv_size;
+	extern unsigned char fullscreen_vert_spv[];
+	extern int fullscreen_vert_spv_size;
+	extern unsigned char gamma_frag_spv[];
+	extern int gamma_frag_spv_size;
 
 	create_shader_module( single_texture_vert_spv, single_texture_vert_spv_size, &vk_single_texture_vs );
 	create_shader_module( single_texture_frag_spv, single_texture_frag_spv_size, &vk_single_texture_fs );
@@ -159,6 +166,8 @@ void vk_loadShaderModules( void ) {
 	create_shader_module( world_dlight_wave_vert_spv, world_dlight_wave_vert_spv_size, &vk_world_dlight_wave_vs );
 	create_shader_module( world_cull_comp_spv, world_cull_comp_spv_size, &vk_world_cull_cs );
 	create_shader_module( luminance_frag_spv, luminance_frag_spv_size, &vk_luminance_fs );
+	create_shader_module( fullscreen_vert_spv, fullscreen_vert_spv_size, &vk_fullscreen_vs );
+	create_shader_module( gamma_frag_spv, gamma_frag_spv_size, &vk_gamma_fs );
 }
 
 void vk_destroyShaderModules( void ) {
@@ -193,4 +202,6 @@ void vk_destroyShaderModules( void ) {
 	qvkDestroyShaderModule( vk.device, vk_world_dlight_wave_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_world_cull_cs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_luminance_fs, NULL );
+	qvkDestroyShaderModule( vk.device, vk_fullscreen_vs, NULL );
+	qvkDestroyShaderModule( vk.device, vk_gamma_fs, NULL );
 }

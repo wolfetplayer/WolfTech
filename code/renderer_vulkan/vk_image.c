@@ -8,53 +8,6 @@
 #include "vk_image.h"
 #include "vk_pipelines.h"
 
-// Baked into every texture at upload time: there's no hardware gamma ramp or postprocess pass yet
-// (see docs/vulkan-renderer-roadmap.md), so a changed r_gamma only affects textures loaded afterward.
-static cvar_t *r_gamma;
-static byte s_gammaTable[256];
-static float s_gammaTableBuiltFor = -1.0f;
-
-static void R_BuildGammaTableIfNeeded( void ) {
-	int i;
-
-	if ( !r_gamma ) {
-		r_gamma = ri.Cvar_Get( "r_gamma", "1.4", CVAR_ARCHIVE | CVAR_LATCH );
-	}
-
-	if ( r_gamma->value == s_gammaTableBuiltFor ) {
-		return;
-	}
-
-	{
-		float g = r_gamma->value;
-		if ( g < 0.5f ) g = 0.5f;
-		if ( g > 3.0f ) g = 3.0f;
-
-		for ( i = 0; i < 256; i++ ) {
-			float corrected = 255.0f * powf( i / 255.0f, 1.0f / g ) + 0.5f;
-			if ( corrected < 0.0f ) corrected = 0.0f;
-			if ( corrected > 255.0f ) corrected = 255.0f;
-			s_gammaTable[i] = (byte)corrected;
-		}
-		s_gammaTableBuiltFor = r_gamma->value;
-	}
-}
-
-// dst is the staging buffer's mapped pointer -- likely uncached/write-combined GPU-visible memory, so this reads only from src (normal RAM) and writes only to dst; reading dst back is drastically slow (~50ms/texture) and isn't needed here.
-static void R_CopyWithGammaCorrection( byte *dst, const byte *src, int width, int height ) {
-	int i, count;
-
-	R_BuildGammaTableIfNeeded();
-
-	count = width * height;
-	for ( i = 0; i < count; i++ ) {
-		dst[i * 4 + 0] = s_gammaTable[src[i * 4 + 0]];
-		dst[i * 4 + 1] = s_gammaTable[src[i * 4 + 1]];
-		dst[i * 4 + 2] = s_gammaTable[src[i * 4 + 2]];
-		dst[i * 4 + 3] = src[i * 4 + 3]; // alpha is coverage/opacity, not luminance -- never gamma-corrected
-	}
-}
-
 static qboolean vk_try_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties, uint32_t *outIndex ) {
 	uint32_t i;
 	for ( i = 0; i < vk.devMemProperties.memoryTypeCount; i++ ) {
@@ -312,7 +265,7 @@ qboolean vk_create_texture_image( const byte *pixels, int width, int height, int
 	VkDeviceMemory staging_mem;
 	void *mapped;
 	create_staging_buffer( image_size, &staging_buf, &staging_mem, &mapped );
-	R_CopyWithGammaCorrection( (byte *)mapped, pixels, width, height );
+	memcpy( mapped, pixels, (size_t)image_size );
 	qvkUnmapMemory( vk.device, staging_mem );
 
 	VkImageCreateInfo image_desc;
@@ -579,13 +532,13 @@ void vk_copy_color_attachment_to_image( image_t *dest, int x, int y, int w, int 
 
 	memset( barriers, 0, sizeof( barriers ) );
 	barriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-	barriers[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	barriers[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
 	barriers[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-	barriers[0].oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+	barriers[0].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	barriers[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 	barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 	barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	barriers[0].image = vk.swapchain_images_array[vk.idx_swapchain_image];
+	barriers[0].image = vk.scene_color_image;
 	barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	barriers[0].subresourceRange.levelCount = 1;
 	barriers[0].subresourceRange.layerCount = 1;
@@ -597,7 +550,7 @@ void vk_copy_color_attachment_to_image( image_t *dest, int x, int y, int w, int 
 	barriers[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 	barriers[1].image = dest->vk_image;
 
-	qvkCmdPipelineBarrier( vk.command_buffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+	qvkCmdPipelineBarrier( vk.command_buffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
 		VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 2, barriers );
 
 	memset( &blit, 0, sizeof( blit ) );
@@ -614,13 +567,13 @@ void vk_copy_color_attachment_to_image( image_t *dest, int x, int y, int w, int 
 	blit.dstOffsets[1].y = dest->height;
 	blit.dstOffsets[1].z = 1;
 
-	qvkCmdBlitImage( vk.command_buffer, vk.swapchain_images_array[vk.idx_swapchain_image], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+	qvkCmdBlitImage( vk.command_buffer, vk.scene_color_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 		dest->vk_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR );
 
 	barriers[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-	barriers[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 	barriers[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-	barriers[0].newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+	barriers[0].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 	barriers[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
 	barriers[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;

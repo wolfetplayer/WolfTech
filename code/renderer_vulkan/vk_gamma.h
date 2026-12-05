@@ -1,0 +1,15 @@
+#ifndef VK_GAMMA_H_
+#define VK_GAMMA_H_
+
+void vk_createSceneColorImage( uint32_t width, uint32_t height );
+void vk_destroySceneColorImage( void );
+
+void vk_gamma_init( void );
+void vk_gamma_shutdown( void );
+
+void vk_gamma_createResources( uint32_t width, uint32_t height );
+void vk_gamma_destroyResources( void );
+
+void vk_gamma_apply( void );
+
+#endif // VK_GAMMA_H_

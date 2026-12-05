@@ -488,8 +488,8 @@ void vk_capture_render_luminance( image_t *dest, int x, int y, int w, int h ) {
 		return;
 	}
 
-	record_image_layout_transition( vk.command_buffer, vk.swapchain_images_array[vk.idx_swapchain_image],
-		VK_IMAGE_ASPECT_COLOR_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+	record_image_layout_transition( vk.command_buffer, vk.scene_color_image,
+		VK_IMAGE_ASPECT_COLOR_BIT, VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
 		VK_ACCESS_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
 	record_image_layout_transition( vk.command_buffer, s_captureImage,
 		VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
@@ -509,12 +509,12 @@ void vk_capture_render_luminance( image_t *dest, int x, int y, int w, int h ) {
 	blit.dstOffsets[1].y = vk.swapchain_extent.height;
 	blit.dstOffsets[1].z = 1;
 
-	qvkCmdBlitImage( vk.command_buffer, vk.swapchain_images_array[vk.idx_swapchain_image], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+	qvkCmdBlitImage( vk.command_buffer, vk.scene_color_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 		s_captureImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR );
 
-	record_image_layout_transition( vk.command_buffer, vk.swapchain_images_array[vk.idx_swapchain_image],
+	record_image_layout_transition( vk.command_buffer, vk.scene_color_image,
 		VK_IMAGE_ASPECT_COLOR_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-		VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR );
+		VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 	record_image_layout_transition( vk.command_buffer, s_captureImage,
 		VK_IMAGE_ASPECT_COLOR_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 		VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );

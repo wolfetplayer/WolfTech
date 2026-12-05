@@ -59,6 +59,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "vk_shadows.h"
 #include "vk_profile.h"
 #include "vk_screenshot.h"
+#include "vk_gamma.h"
 #include "tr_portal.h"
 #include "tr_marks.h"
 
@@ -470,6 +471,7 @@ static void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 		vk_end_render_pass();
 		vk_profile_frame_end();
 		lastFrameMs = vk_profile_last_frame_ms();
+		vk_gamma_apply();
 		vk_profile_cpu_zone_begin( VKPROF_PRESENT );
 		vk_end_frame();
 		vk_profile_cpu_zone_end( VKPROF_PRESENT );

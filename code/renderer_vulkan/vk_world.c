@@ -150,7 +150,7 @@ typedef struct {
 
 typedef struct {
 	vec3_t origin;
-	byte color[4]; // baked by q3map2, already overbright/gamma-shifted by R_LoadDrawVerts
+	byte color[4]; // baked by q3map2, already overbright-shifted by R_LoadDrawVerts
 } foliageInstance_t;
 
 static foliageSurf_t *s_foliageSurfs;
@@ -801,7 +801,7 @@ static void BuildFoliageCache( void ) {
 		}
 
 		// The instances are additional drawverts right after the base mesh: xyz is the world-space
-		// origin, color is the baked lighting (already overbright/gamma-shifted -- see R_LoadDrawVerts).
+		// origin, color is the baked lighting (already overbright-shifted -- see R_LoadDrawVerts).
 		instanceSrc = &tr_world.drawVerts[surf->firstVert + numVerts];
 		for ( i2 = 0; i2 < numInstances; i2++ ) {
 			VectorCopy( instanceSrc[i2].xyz, instances[outInst + i2].origin );

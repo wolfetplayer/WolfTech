@@ -12,6 +12,7 @@
 #include "vk_depth.h"
 #include "vk_soft.h"
 #include "vk_capture.h"
+#include "vk_gamma.h"
 #include "vk_draw2d.h"
 #include "vk_draw3d.h"
 #include "vk_entity.h"
@@ -43,6 +44,7 @@ void vk_initialize( void ) {
 
 	R_GetWinResolution( &width, &height );
 	vk_createDepthResources( (uint32_t)width, (uint32_t)height );
+	vk_createSceneColorImage( (uint32_t)width, (uint32_t)height );
 
 	vk_createRenderPass();
 	vk_createSoftRenderPass();
@@ -57,6 +59,9 @@ void vk_initialize( void ) {
 	vk_soft_createResources( (uint32_t)width, (uint32_t)height );
 
 	vk_loadShaderModules();
+
+	vk_gamma_init();
+	vk_gamma_createResources( (uint32_t)width, (uint32_t)height );
 
 	vk_capture_init();
 	vk_capture_createResources( (uint32_t)width, (uint32_t)height );
@@ -100,6 +105,9 @@ void vk_shutdown( void ) {
 	vk_capture_destroyResources();
 	vk_capture_shutdown();
 
+	vk_gamma_destroyResources();
+	vk_gamma_shutdown();
+
 	vk_destroyBindlessResources();
 	vk_destroyPipelineCache();
 	vk_destroyPipelineLayout(); // frees vk.descriptor_pool
@@ -109,6 +117,7 @@ void vk_shutdown( void ) {
 	vk_destroyRenderPass();
 	vk_destroySoftRenderPass();
 
+	vk_destroySceneColorImage();
 	vk_destroyDepthResources();
 
 	vk_destroy_sync_primitives();
