@@ -20,6 +20,8 @@ void R_CalcStageColorAlpha( const shaderStage_t *stage, const byte *entityColor,
 
 qboolean R_StageColorAlphaIsVertexInvariant( const shaderStage_t *stage );
 
+qboolean R_StageColorAlphaIsVertexInvariantForEntity( const shaderStage_t *stage );
+
 byte R_CalcNormalZFadeAlpha( const shaderStage_t *stage, const float normal[3], const float fireRiseDir[3], const byte *entityColor );
 
 // worldPos is the vertex's world-space xyz (TMOD_TURBULENT wiggles by position, not just by UV).
@@ -29,6 +31,8 @@ void R_CalcStageTexCoord( const shaderStage_t *stage, float baseS, float baseT, 
 						   const float entityTranslate[2], float outST[2] );
 
 void R_CalcEnvironmentTexCoord( const float normal[3], const float viewerOrigin[3], const float pos[3], float outST[2] );
+
+float EvalWaveForm( const waveForm_t *wf );
 
 typedef struct {
 	const float *groundNormal;

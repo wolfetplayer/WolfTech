@@ -216,6 +216,9 @@ struct Vk_Instance {
 	VkPipelineLayout skin_pipeline_layout; // set0 = set_layout, set1 = skin_set_layout
 	VkPipelineLayout skin_lightmap_pipeline_layout; // set0 = lightmap_set_layout, set1 = skin_set_layout
 
+	qboolean entityEnvmapSupported; // GPU envmap fast path for MD3/MDC tcGen-environment weapon stages, see vk_entity.c's ShaderGpuEnvmapEligible
+	VkPipelineLayout entity_envmap_pipeline_layout;
+
 	qboolean staticWorldSupported;
 	VkPipelineLayout static_lightmap_pipeline_layout;
 	VkPipelineLayout foliage_instanced_pipeline_layout;

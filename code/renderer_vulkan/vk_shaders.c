@@ -27,6 +27,8 @@ VkShaderModule vk_single_texture_clip_vs;
 VkShaderModule vk_world_lightmap_clip_vs;
 
 VkShaderModule vk_entity_lerp_vs;
+VkShaderModule vk_entity_lerp_envmap_vs;
+VkShaderModule vk_entity_lerp_envmap_static_vs;
 VkShaderModule vk_entity_lerp_multitex_vs;
 
 VkShaderModule vk_entity_skin_vs;
@@ -98,6 +100,10 @@ void vk_loadShaderModules( void ) {
 	extern int world_lightmap_clip_vert_spv_size;
 	extern unsigned char entity_lerp_vert_spv[];
 	extern int entity_lerp_vert_spv_size;
+	extern unsigned char entity_lerp_envmap_vert_spv[];
+	extern int entity_lerp_envmap_vert_spv_size;
+	extern unsigned char entity_lerp_envmap_static_vert_spv[];
+	extern int entity_lerp_envmap_static_vert_spv_size;
 	extern unsigned char entity_lerp_multitex_vert_spv[];
 	extern int entity_lerp_multitex_vert_spv_size;
 	extern unsigned char entity_skin_vert_spv[];
@@ -148,6 +154,17 @@ void vk_loadShaderModules( void ) {
 	create_shader_module( single_texture_clip_vert_spv, single_texture_clip_vert_spv_size, &vk_single_texture_clip_vs );
 	create_shader_module( world_lightmap_clip_vert_spv, world_lightmap_clip_vert_spv_size, &vk_world_lightmap_clip_vs );
 	create_shader_module( entity_lerp_vert_spv, entity_lerp_vert_spv_size, &vk_entity_lerp_vs );
+	// Stubbed out (size 0) until compiled by hand -- see shaders/Compiled/gen_spv_c.py; vk_entity.c checks vk_entity_lerp_envmap_vs != VK_NULL_HANDLE and falls back to the CPU path until then.
+	if ( entity_lerp_envmap_vert_spv_size > 0 ) {
+		create_shader_module( entity_lerp_envmap_vert_spv, entity_lerp_envmap_vert_spv_size, &vk_entity_lerp_envmap_vs );
+	} else {
+		vk_entity_lerp_envmap_vs = VK_NULL_HANDLE;
+	}
+	if ( entity_lerp_envmap_static_vert_spv_size > 0 ) {
+		create_shader_module( entity_lerp_envmap_static_vert_spv, entity_lerp_envmap_static_vert_spv_size, &vk_entity_lerp_envmap_static_vs );
+	} else {
+		vk_entity_lerp_envmap_static_vs = VK_NULL_HANDLE;
+	}
 	create_shader_module( entity_lerp_multitex_vert_spv, entity_lerp_multitex_vert_spv_size, &vk_entity_lerp_multitex_vs );
 	create_shader_module( entity_skin_vert_spv, entity_skin_vert_spv_size, &vk_entity_skin_vs );
 	create_shader_module( entity_skin_multitex_vert_spv, entity_skin_multitex_vert_spv_size, &vk_entity_skin_multitex_vs );
@@ -188,6 +205,8 @@ void vk_destroyShaderModules( void ) {
 	qvkDestroyShaderModule( vk.device, vk_single_texture_clip_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_world_lightmap_clip_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_entity_lerp_vs, NULL );
+	qvkDestroyShaderModule( vk.device, vk_entity_lerp_envmap_vs, NULL );
+	qvkDestroyShaderModule( vk.device, vk_entity_lerp_envmap_static_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_entity_lerp_multitex_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_entity_skin_vs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_entity_skin_multitex_vs, NULL );

@@ -7,6 +7,7 @@
 #include "VKimpl.h"
 #include "vk_instance.h"
 #include "vk_pipelines.h"
+#include "vk_shaders.h"
 #include "vk_frame.h"
 #include "vk_cmd.h"
 #include "vk_image.h"
@@ -502,6 +503,8 @@ typedef struct {
 	VkBuffer buffer;
 	VkDeviceMemory memory;
 	uint32_t numVertsPerFrame;
+	VkBuffer uvBuffer;
+	VkDeviceMemory uvMemory;
 } entitySurfAnimBuffer_t;
 
 typedef struct {
@@ -651,6 +654,8 @@ static void BuildMD3SurfaceAnimBuffer( const md3Surface_t *surf, entitySurfAnimB
 	vk_create_device_local_buffer( staging, (VkDeviceSize)numVerts * numFrames * sizeof( vkEntityFrameVert_t ),
 		VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &out->buffer, &out->memory );
 	out->numVertsPerFrame = (uint32_t)numVerts;
+	vk_create_device_local_buffer( uvs, (VkDeviceSize)numVerts * sizeof( vec2_t ),
+		VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &out->uvBuffer, &out->uvMemory );
 
 	free( staging ); free( positions ); free( normals ); free( tangents ); free( uvs );
 }
@@ -701,6 +706,8 @@ static void BuildMDCSurfaceAnimBuffer( const mdcSurface_t *surf, int numFrames, 
 	vk_create_device_local_buffer( staging, (VkDeviceSize)numVerts * numFrames * sizeof( vkEntityFrameVert_t ),
 		VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &out->buffer, &out->memory );
 	out->numVertsPerFrame = (uint32_t)numVerts;
+	vk_create_device_local_buffer( uvs, (VkDeviceSize)numVerts * sizeof( vec2_t ),
+		VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &out->uvBuffer, &out->uvMemory );
 
 	free( staging ); free( positions ); free( normals ); free( tangents ); free( uvs );
 }
@@ -986,6 +993,8 @@ static void FreeModelAnimData( model_t *mod ) {
 	for ( s = 0; s < animData->numSurfaces; s++ ) {
 		qvkDestroyBuffer( vk.device, animData->surfaces[s].buffer, NULL );
 		qvkFreeMemory( vk.device, animData->surfaces[s].memory, NULL );
+		qvkDestroyBuffer( vk.device, animData->surfaces[s].uvBuffer, NULL );
+		qvkFreeMemory( vk.device, animData->surfaces[s].uvMemory, NULL );
 	}
 	mod->vkAnimData = NULL; // the hunk memory itself isn't freed, matching every other model allocation
 }
@@ -1260,6 +1269,99 @@ static void RotateLocalNormalToWorld( const float normal[3], const refEntity_t *
 	outNormal[2] = normal[0] * ent->axis[0][2] + normal[1] * ent->axis[1][2] + normal[2] * ent->axis[2][2];
 }
 
+static qboolean ShaderGpuEnvmapEligible( const shader_t *shader ) {
+	int s, m;
+
+	if ( !shader || shader->numDeforms > 0 ) {
+		return qfalse;
+	}
+
+	for ( s = 0; s < shader->numStages; s++ ) {
+		const shaderStage_t *stage = &shader->stages[s];
+
+		for ( m = 0; m < stage->numTexMods; m++ ) {
+			if ( stage->texMods[m].type == TMOD_TURBULENT ) {
+				return qfalse;
+			}
+		}
+	}
+	return qtrue;
+}
+
+static void GetStageAffine( const shaderStage_t *stage, const float entityTranslate[2], float outAffine[6] ) {
+	float a00 = 1.0f, a01 = 0.0f, a10 = 0.0f, a11 = 1.0f;
+	float b0 = 0.0f, b1 = 0.0f;
+	int m;
+
+	for ( m = 0; m < stage->numTexMods; m++ ) {
+		const texModInfo_t *tmi = &stage->texMods[m];
+		float i00 = 1.0f, i01 = 0.0f, i10 = 0.0f, i11 = 1.0f, ib0 = 0.0f, ib1 = 0.0f;
+		float na00, na01, na10, na11, nb0, nb1;
+
+		switch ( tmi->type ) {
+		default:
+		case TMOD_NONE:
+		case TMOD_TURBULENT: // excluded by ShaderGpuEnvmapEligible -- treated as identity here defensively
+			break;
+
+		case TMOD_ENTITY_TRANSLATE:
+			if ( entityTranslate ) {
+				ib0 = entityTranslate[0]; ib1 = entityTranslate[1];
+			}
+			break;
+
+		case TMOD_TRANSFORM:
+			i00 = tmi->matrix[0][0]; i01 = tmi->matrix[1][0];
+			i10 = tmi->matrix[0][1]; i11 = tmi->matrix[1][1];
+			ib0 = tmi->translate[0]; ib1 = tmi->translate[1];
+			break;
+
+		case TMOD_SCROLL: {
+			float ss = tmi->scroll[0] * R_GetShaderTimeSeconds();
+			float tt = tmi->scroll[1] * R_GetShaderTimeSeconds();
+			ss -= floorf( ss );
+			tt -= floorf( tt );
+			ib0 = ss; ib1 = tt;
+			break;
+		}
+
+		case TMOD_SCALE:
+			i00 = tmi->scale[0]; i11 = tmi->scale[1];
+			break;
+
+		case TMOD_STRETCH: {
+			float p = 1.0f / EvalWaveForm( &tmi->wave );
+			i00 = p; i11 = p;
+			ib0 = 0.5f - 0.5f * p; ib1 = 0.5f - 0.5f * p;
+			break;
+		}
+
+		case TMOD_ROTATE: {
+			float degs = -tmi->rotateSpeed * R_GetShaderTimeSeconds();
+			float rad = degs * ( (float)M_PI / 180.0f );
+			float sinValue = sinf( rad );
+			float cosValue = cosf( rad );
+			i00 = cosValue; i01 = -sinValue;
+			i10 = sinValue; i11 = cosValue;
+			ib0 = 0.5f - 0.5f * cosValue + 0.5f * sinValue;
+			ib1 = 0.5f - 0.5f * sinValue - 0.5f * cosValue;
+			break;
+		}
+		}
+
+		na00 = i00 * a00 + i01 * a10; na01 = i00 * a01 + i01 * a11;
+		na10 = i10 * a00 + i11 * a10; na11 = i10 * a01 + i11 * a11;
+		nb0 = i00 * b0 + i01 * b1 + ib0;
+		nb1 = i10 * b0 + i11 * b1 + ib1;
+
+		a00 = na00; a01 = na01; a10 = na10; a11 = na11;
+		b0 = nb0; b1 = nb1;
+	}
+
+	outAffine[0] = a00; outAffine[1] = a01; outAffine[2] = a10; outAffine[3] = a11;
+	outAffine[4] = b0; outAffine[5] = b1;
+}
+
 static void CalcStageBaseST( const shaderStage_t *stage, const entityBaseVert_t *v, const float *localViewOrigin, float outBaseST[2] ) {
 	if ( stage->tcGen == TCGEN_ENVIRONMENT && localViewOrigin ) {
 		R_CalcEnvironmentTexCoord( v->normal, localViewOrigin, v->localPos, outBaseST );
@@ -1304,12 +1406,14 @@ static const deformShadowCtx_t *BuildShadowDeformCtx( const shader_t *shader, co
 }
 
 static void WriteLerpStageVertices( const shader_t *shader, const byte *entityColor, const float *shaderTexCoord,
-									  const float *localViewOrigin, const refEntity_t *fireEnt, int numVerts, const entityBaseVert_t *base, vkEntityDynamicVert_t *out ) {
+									  const float *localViewOrigin, const refEntity_t *fireEnt, int numVerts, const entityBaseVert_t *base, vkEntityDynamicVert_t *out,
+									  qboolean gpuEnvmapActive, qboolean staticPipelineAvailable ) {
 	int v, s;
 	static const byte baseColor[4] = { 255, 255, 255, 255 };
 
 	byte stageColor[MAX_SHADER_STAGES][4];
 	qboolean stageInvariant[MAX_SHADER_STAGES];
+	qboolean stageUsesStaticPipeline[MAX_SHADER_STAGES];
 	vec3_t fireRiseWorld;
 	deformShadowCtx_t shadowCtx;
 	const deformShadowCtx_t *shadowCtxPtr = NULL;
@@ -1320,7 +1424,8 @@ static void WriteLerpStageVertices( const shader_t *shader, const byte *entityCo
 	}
 
 	for ( s = 0; s < shader->numStages; s++ ) {
-		stageInvariant[s] = R_StageColorAlphaIsVertexInvariant( &shader->stages[s] );
+		stageInvariant[s] = R_StageColorAlphaIsVertexInvariantForEntity( &shader->stages[s] );
+		stageUsesStaticPipeline[s] = gpuEnvmapActive && stageInvariant[s] && staticPipelineAvailable;
 		if ( stageInvariant[s] ) {
 			R_CalcStageColorAlpha( &shader->stages[s], entityColor, baseColor, stageColor[s] );
 		}
@@ -1343,10 +1448,15 @@ static void WriteLerpStageVertices( const shader_t *shader, const byte *entityCo
 
 		for ( s = 0; s < shader->numStages; s++ ) {
 			const shaderStage_t *stage = &shader->stages[s];
-			vkEntityDynamicVert_t *dst = &out[(uint32_t)s * (uint32_t)numVerts + (uint32_t)v];
+			vkEntityDynamicVert_t *dst;
 			const byte *color;
 			byte computedColor[4];
 			float st[2], baseST[2];
+
+			if ( stageUsesStaticPipeline[s] ) {
+				continue;
+			}
+			dst = &out[(uint32_t)s * (uint32_t)numVerts + (uint32_t)v];
 
 			if ( stageInvariant[s] ) {
 				color = stageColor[s];
@@ -1357,8 +1467,12 @@ static void WriteLerpStageVertices( const shader_t *shader, const byte *entityCo
 				}
 				color = computedColor;
 			}
-			CalcStageBaseST( stage, &base[v], localViewOrigin, baseST );
-			R_CalcStageTexCoord( stage, baseST[0], baseST[1], deformed, shaderTexCoord, st );
+			if ( gpuEnvmapActive ) {
+				if ( stage->tcGen == TCGEN_BASE ) { st[0] = base[v].uv[0]; st[1] = base[v].uv[1]; } else { st[0] = 0.0f; st[1] = 0.0f; }
+			} else {
+				CalcStageBaseST( stage, &base[v], localViewOrigin, baseST );
+				R_CalcStageTexCoord( stage, baseST[0], baseST[1], deformed, shaderTexCoord, st );
+			}
 
 			dst->color[0] = color[0]; dst->color[1] = color[1]; dst->color[2] = color[2]; dst->color[3] = color[3];
 			dst->uv[0] = st[0]; dst->uv[1] = st[1];
@@ -1386,7 +1500,7 @@ static void WriteLerpStageVerticesBindless( const shader_t *shader, const byte *
 	for ( s = 0; s < shader->numStages; s++ ) {
 		image_t *stageImage = R_GetStageImage( &shader->stages[s] );
 		stageTexture[s] = ( stageImage && stageImage->vk_bindless_index >= 0 ) ? (uint32_t)stageImage->vk_bindless_index : 0;
-		stageInvariant[s] = R_StageColorAlphaIsVertexInvariant( &shader->stages[s] );
+		stageInvariant[s] = R_StageColorAlphaIsVertexInvariantForEntity( &shader->stages[s] );
 		if ( stageInvariant[s] ) {
 			R_CalcStageColorAlpha( &shader->stages[s], entityColor, baseColor, stageColor[s] );
 		}
@@ -1439,7 +1553,7 @@ static void WriteLerpMultiTexVertices( const shader_t *shader, const byte *entit
 	const shaderStage_t *stage1 = &shader->stages[1];
 	static const byte baseColor[4] = { 255, 255, 255, 255 };
 
-	qboolean stage0Invariant = R_StageColorAlphaIsVertexInvariant( stage0 );
+	qboolean stage0Invariant = R_StageColorAlphaIsVertexInvariantForEntity( stage0 );
 	byte stage0Color[4];
 	vec3_t fireRiseWorld;
 	int v;
@@ -1551,7 +1665,7 @@ static void BuildLerpPushConstants( const refEntity_t *ent, const float cameraMv
 static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 							   int numVerts, int numTriangles, const void *trianglesPtr, const entityBaseVert_t *baseVerts,
 							   const entitySurfAnimBuffer_t *animBuf, VkDeviceSize frameOffset, VkDeviceSize oldframeOffset,
-							   const float push_data[32], const float *localViewOrigin, qboolean *curDepthHack ) {
+							   const float push_data[32], const float *localViewOrigin, qboolean *curDepthHack, qboolean gpuEnvmapActive ) {
 	VkBuffer staticBufs[2];
 	VkDeviceSize staticOffsets[2];
 	qboolean depthHack = ( ent->renderfx & RF_DEPTHHACK ) != 0;
@@ -1571,7 +1685,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 2, staticBufs, staticOffsets );
 	qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), push_data );
 
-	if ( vk_canCollapseMultiTex( shaderPtr, &combineMode ) ) {
+	if ( !gpuEnvmapActive && vk_canCollapseMultiTex( shaderPtr, &combineMode ) ) {
 		image_t *image0 = R_GetStageImage( &shaderPtr->stages[0] );
 		image_t *image1 = R_GetStageImage( &shaderPtr->stages[1] );
 		VkDeviceSize dynOffset;
@@ -1590,8 +1704,11 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			return;
 		}
 
+		vk_profile_cpu_zone_begin( VKPROF_ENTITY_STAGE_WRITE );
 		WriteLerpMultiTexVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, ent, numVerts, baseVerts,
 			&s_lerpMtVertexMapped[s_lerpMtVertRegionBase + s_lerpMtVertWrite] );
+		vk_profile_cpu_zone_end( VKPROF_ENTITY_STAGE_WRITE );
+		vk_profile_add_count( VKPROF_COUNT_ENTITY_STAGE_VERTS, numVerts * 2 ); // 2 stages, fixed -- see vk_canCollapseMultiTex
 		WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + s_idxWrite );
 		qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + s_idxWrite ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
 
@@ -1610,7 +1727,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 		return;
 	}
 
-	if ( vk.bindless ) {
+	if ( !gpuEnvmapActive && vk.bindless ) {
 		if ( !ReserveLerpSurface( numVerts, shaderPtr->numStages, numTriangles, s_lerpBindlessVertWrite, s_idxWrite ) ) {
 			static qboolean warned = qfalse;
 			if ( !warned ) {
@@ -1624,8 +1741,11 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			int s;
 			uint32_t idxBase = s_idxWrite;
 
+			vk_profile_cpu_zone_begin( VKPROF_ENTITY_STAGE_WRITE );
 			WriteLerpStageVerticesBindless( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, ent, numVerts, baseVerts,
 				&s_lerpBindlessVertexMapped[s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite] );
+			vk_profile_cpu_zone_end( VKPROF_ENTITY_STAGE_WRITE );
+			vk_profile_add_count( VKPROF_COUNT_ENTITY_STAGE_VERTS, numVerts * shaderPtr->numStages );
 			WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + idxBase );
 			qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
 			vk_bind_descriptor_set_cached( vk.entity_bindless_pipeline_layout, 0, vk.bindless_set, 0, NULL );
@@ -1668,9 +1788,14 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 	{
 		int s;
 		uint32_t idxBase = s_idxWrite;
+		qboolean usingEnvmapLayout = qfalse;
+		qboolean staticPipelineAvailable = animBuf->uvBuffer != VK_NULL_HANDLE && vk_entity_lerp_envmap_static_vs != VK_NULL_HANDLE;
 
+		vk_profile_cpu_zone_begin( VKPROF_ENTITY_STAGE_WRITE );
 		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, ent, numVerts, baseVerts,
-			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite] );
+			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite], gpuEnvmapActive, staticPipelineAvailable );
+		vk_profile_cpu_zone_end( VKPROF_ENTITY_STAGE_WRITE );
+		vk_profile_add_count( VKPROF_COUNT_ENTITY_STAGE_VERTS, numVerts * shaderPtr->numStages );
 		WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + idxBase );
 		qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
 
@@ -1679,20 +1804,74 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			image_t *stageImage = R_GetStageImage( stage );
 			VkDeviceSize dynOffset;
 			VkPipeline pipeline;
+			qboolean useEnvmapPipeline = gpuEnvmapActive;
+			qboolean useStaticPipeline = gpuEnvmapActive && staticPipelineAvailable && R_StageColorAlphaIsVertexInvariantForEntity( stage );
 
 			if ( !stageImage || stageImage->vk_descriptor == VK_NULL_HANDLE ) {
 				continue;
 			}
 
 			dynOffset = (VkDeviceSize)( s_lerpVertRegionBase + s_lerpVertWrite + (uint32_t)s * (uint32_t)numVerts ) * sizeof( vkEntityDynamicVert_t );
-			pipeline = vk_getPipelineEntityLerp( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
-				vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
-				stage->rgbGen == CGEN_LIGHTING_DIFFUSE );
 
-			vk_bind_pipeline_cached( pipeline );
-			qvkCmdBindVertexBuffers( vk.command_buffer, 2, 1, &s_lerpVertexBuffer, &dynOffset ); // offset always differs per stage, nothing to dedup
-			vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageImage->vk_descriptor, 0, NULL );
-			qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)numTriangles * 3, 1, 0, 0, 0 );
+			if ( useStaticPipeline ) {
+				float envPushData[44];
+				float affine[6];
+				byte baseColor[4] = { 255, 255, 255, 255 };
+				byte stageColorOut[4];
+				VkDeviceSize uvOffset = 0;
+
+				GetStageAffine( stage, ent->shaderTexCoord, affine );
+				R_CalcStageColorAlpha( stage, ent->shaderRGBA, baseColor, stageColorOut );
+				memcpy( envPushData, push_data, 32 * sizeof( float ) );
+				envPushData[32] = affine[0]; envPushData[33] = affine[1]; envPushData[34] = affine[2]; envPushData[35] = affine[3];
+				envPushData[36] = affine[4]; envPushData[37] = affine[5]; envPushData[38] = 0.0f; envPushData[39] = 0.0f;
+				envPushData[40] = (float)stageColorOut[0] * ( 1.0f / 255.0f ); envPushData[41] = (float)stageColorOut[1] * ( 1.0f / 255.0f );
+				envPushData[42] = (float)stageColorOut[2] * ( 1.0f / 255.0f ); envPushData[43] = (float)stageColorOut[3] * ( 1.0f / 255.0f );
+
+				pipeline = vk_getPipelineEntityLerpEnvmapStatic( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
+					stage->rgbGen == CGEN_LIGHTING_DIFFUSE, stage->tcGen == TCGEN_ENVIRONMENT );
+
+				qvkCmdPushConstants( vk.command_buffer, vk.entity_envmap_pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 44 * sizeof( float ), envPushData );
+				vk_bind_pipeline_cached( pipeline );
+				qvkCmdBindVertexBuffers( vk.command_buffer, 2, 1, &animBuf->uvBuffer, &uvOffset );
+				vk_bind_descriptor_set_cached( vk.entity_envmap_pipeline_layout, 0, stageImage->vk_descriptor, 0, NULL );
+				qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)numTriangles * 3, 1, 0, 0, 0 );
+				usingEnvmapLayout = qtrue;
+			} else if ( useEnvmapPipeline ) {
+				float envPushData[40];
+				float affine[6];
+
+				GetStageAffine( stage, ent->shaderTexCoord, affine );
+				memcpy( envPushData, push_data, 32 * sizeof( float ) );
+				envPushData[32] = affine[0]; envPushData[33] = affine[1]; envPushData[34] = affine[2]; envPushData[35] = affine[3];
+				envPushData[36] = affine[4]; envPushData[37] = affine[5]; envPushData[38] = 0.0f; envPushData[39] = 0.0f;
+
+				pipeline = vk_getPipelineEntityLerpEnvmap( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
+					stage->rgbGen == CGEN_LIGHTING_DIFFUSE, stage->tcGen == TCGEN_ENVIRONMENT );
+
+				qvkCmdPushConstants( vk.command_buffer, vk.entity_envmap_pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 40 * sizeof( float ), envPushData );
+				vk_bind_pipeline_cached( pipeline );
+				qvkCmdBindVertexBuffers( vk.command_buffer, 2, 1, &s_lerpVertexBuffer, &dynOffset );
+				vk_bind_descriptor_set_cached( vk.entity_envmap_pipeline_layout, 0, stageImage->vk_descriptor, 0, NULL );
+				qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)numTriangles * 3, 1, 0, 0, 0 );
+				usingEnvmapLayout = qtrue;
+			} else {
+				if ( usingEnvmapLayout ) {
+					qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), push_data );
+					usingEnvmapLayout = qfalse;
+				}
+
+				pipeline = vk_getPipelineEntityLerp( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
+					stage->rgbGen == CGEN_LIGHTING_DIFFUSE );
+
+				vk_bind_pipeline_cached( pipeline );
+				qvkCmdBindVertexBuffers( vk.command_buffer, 2, 1, &s_lerpVertexBuffer, &dynOffset ); // offset always differs per stage, nothing to dedup
+				vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageImage->vk_descriptor, 0, NULL );
+				qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)numTriangles * 3, 1, 0, 0, 0 );
+			}
 		}
 
 		s_lerpVertWrite += (uint32_t)numVerts * (uint32_t)shaderPtr->numStages;
@@ -1944,7 +2123,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 		uint32_t idxBase = s_idxWrite;
 
 		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, ent, numVerts, baseVerts,
-			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite] );
+			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite], qfalse, qfalse );
 		WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + idxBase );
 		qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
 		vk_bind_descriptor_set_cached( vk.skin_pipeline_layout, 1, s_skinDescriptorSet, 1, &boneUboDynOffset );
@@ -2321,7 +2500,7 @@ static void DrawInstancedMD3Group( const refEntity_t *ent, const md3Header_t *md
 		LerpSurfaceVerts( ent, surf, ent->frame, ent->frame, 0.0f, s_baseScratch );
 		vertBase = s_lerpVertWrite;
 		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, ent, surf->numVerts, s_baseScratch,
-			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite] );
+			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite], qfalse, qfalse );
 		idxBase = s_idxWrite;
 		WriteIndices( surf->numTriangles, (const byte *)surf + surf->ofsTriangles, s_idxRegionBase + idxBase );
 		frameOffset = (VkDeviceSize)ent->frame * animBuf->numVertsPerFrame * sizeof( vkEntityFrameVert_t );
@@ -2390,7 +2569,7 @@ static void DrawInstancedMDCGroup( const refEntity_t *ent, const mdcHeader_t *md
 		LerpMDCSurfaceVerts( ent, surf, ent->frame, ent->frame, 0.0f, s_baseScratch );
 		vertBase = s_lerpVertWrite;
 		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, ent, surf->numVerts, s_baseScratch,
-			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite] );
+			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite], qfalse, qfalse );
 		idxBase = s_idxWrite;
 		WriteIndices( surf->numTriangles, (const byte *)surf + surf->ofsTriangles, s_idxRegionBase + idxBase );
 		frameOffset = (VkDeviceSize)ent->frame * animBuf->numVertsPerFrame * sizeof( vkEntityFrameVert_t );
@@ -3000,6 +3179,8 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 	s_weaponDbgFrame++;
 	dbgFrame = r_vk_debugWeapon->integer && ( s_weaponDbgFrame % 10 ) == 0;
 
+	vk_profile_add_count( VKPROF_COUNT_ENTITIES_SUBMITTED, numEntities );
+
 	memset( handled, 0, sizeof( handled ) );
 	DrawInstancedMD3Groups( entities, numEntities, mvp, fogPush, handled );
 	DrawInstancedMDCGroups( entities, numEntities, mvp, fogPush, handled );
@@ -3012,6 +3193,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 		vec3_t ambient, directed, lightDirWorld, localViewOrigin, camDelta;
 		qboolean dbgWeapon = dbgFrame; // logs every entity, not just RF_DEPTHHACK ones -- held items like mines don't all set it
 		qboolean castsShadow;
+		qboolean gpuEnvmapActive;
 
 		if ( handled[e] ) {
 			continue;
@@ -3070,9 +3252,21 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 					}
 
 					vk_profile_cpu_zone_begin( VKPROF_ENTITY_LERP );
+					gpuEnvmapActive = qfalse;
 					if ( ShaderNeedsRealVertexPosition( shaderPtr, qtrue ) ) {
-						LerpSurfaceVerts( ent, surf, frame, oldframe, ent->backlerp, s_baseScratch );
+						gpuEnvmapActive = vk.entityEnvmapSupported && vk_entity_lerp_envmap_vs != VK_NULL_HANDLE &&
+							ShaderGpuEnvmapEligible( shaderPtr );
+						if ( gpuEnvmapActive && castsShadow ) {
+							vk_profile_add_count( VKPROF_COUNT_ENTITY_SHADOW_POSLERP, 1 );
+							LerpSurfacePositionOnly( ent, surf, frame, oldframe, ent->backlerp, s_baseScratch );
+						} else if ( gpuEnvmapActive ) {
+							WriteMD3SurfaceUVOnly( surf, s_baseScratch );
+						} else {
+							vk_profile_add_count( VKPROF_COUNT_ENTITY_FULLLERP_KEYFRAME, 1 );
+							LerpSurfaceVerts( ent, surf, frame, oldframe, ent->backlerp, s_baseScratch );
+						}
 					} else if ( castsShadow ) {
+						vk_profile_add_count( VKPROF_COUNT_ENTITY_SHADOW_POSLERP, 1 );
 						LerpSurfacePositionOnly( ent, surf, frame, oldframe, ent->backlerp, s_baseScratch );
 					} else {
 						WriteMD3SurfaceUVOnly( surf, s_baseScratch );
@@ -3085,7 +3279,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 						VkDeviceSize oldframeOffset = (VkDeviceSize)oldframe * animBuf->numVertsPerFrame * sizeof( vkEntityFrameVert_t );
 						DrawLerpSurface( shaderPtr, ent, surf->numVerts, surf->numTriangles,
 							(const byte *)surf + surf->ofsTriangles, s_baseScratch, animBuf, frameOffset, oldframeOffset,
-							push_data, localViewOrigin, &curDepthHack );
+							push_data, localViewOrigin, &curDepthHack, gpuEnvmapActive );
 					}
 					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !shaderPtr->stages[0].blendEnabled ) {
 						vk_shadows_add_surface( s_baseScratch[0].pos, sizeof( s_baseScratch[0] ), surf->numVerts,
@@ -3129,9 +3323,21 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 					}
 
 					vk_profile_cpu_zone_begin( VKPROF_ENTITY_LERP );
+					gpuEnvmapActive = qfalse;
 					if ( ShaderNeedsRealVertexPosition( shaderPtr, qtrue ) ) {
-						LerpMDCSurfaceVerts( ent, surf, frame, oldframe, ent->backlerp, s_baseScratch ); // see the MD3 branch's comment above
+						gpuEnvmapActive = vk.entityEnvmapSupported && vk_entity_lerp_envmap_vs != VK_NULL_HANDLE &&
+							ShaderGpuEnvmapEligible( shaderPtr );
+						if ( gpuEnvmapActive && castsShadow ) {
+							vk_profile_add_count( VKPROF_COUNT_ENTITY_SHADOW_POSLERP, 1 );
+							LerpMDCSurfacePositionOnly( ent, surf, frame, oldframe, ent->backlerp, s_baseScratch );
+						} else if ( gpuEnvmapActive ) {
+							WriteMDCSurfaceUVOnly( surf, s_baseScratch );
+						} else {
+							vk_profile_add_count( VKPROF_COUNT_ENTITY_FULLLERP_KEYFRAME, 1 );
+							LerpMDCSurfaceVerts( ent, surf, frame, oldframe, ent->backlerp, s_baseScratch );
+						}
 					} else if ( castsShadow ) {
+						vk_profile_add_count( VKPROF_COUNT_ENTITY_SHADOW_POSLERP, 1 );
 						LerpMDCSurfacePositionOnly( ent, surf, frame, oldframe, ent->backlerp, s_baseScratch );
 					} else {
 						WriteMDCSurfaceUVOnly( surf, s_baseScratch );
@@ -3144,7 +3350,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 						VkDeviceSize oldframeOffset = (VkDeviceSize)oldframe * animBuf->numVertsPerFrame * sizeof( vkEntityFrameVert_t );
 						DrawLerpSurface( shaderPtr, ent, surf->numVerts, surf->numTriangles,
 							(const byte *)surf + surf->ofsTriangles, s_baseScratch, animBuf, frameOffset, oldframeOffset,
-							push_data, localViewOrigin, &curDepthHack );
+							push_data, localViewOrigin, &curDepthHack, gpuEnvmapActive );
 					}
 					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !shaderPtr->stages[0].blendEnabled ) {
 						vk_shadows_add_surface( s_baseScratch[0].pos, sizeof( s_baseScratch[0] ), surf->numVerts,
@@ -3214,6 +3420,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 
 					vk_profile_cpu_zone_begin( VKPROF_ENTITY_LERP );
 					if ( castsShadow || ShaderNeedsRealVertexPosition( shaderPtr, qfalse ) ) {
+						vk_profile_add_count( VKPROF_COUNT_ENTITY_FULLLERP_SKELETAL, 1 );
 						LerpMDSSurfaceVerts( ent, model->mds, surf, renderCount, s_baseScratch );
 					} else {
 						WriteMDSSurfaceUVOnly( surf, renderCount, s_baseScratch );
@@ -3299,6 +3506,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 
 					vk_profile_cpu_zone_begin( VKPROF_ENTITY_LERP );
 					if ( castsShadow || ShaderNeedsRealVertexPosition( shaderPtr, qfalse ) ) {
+						vk_profile_add_count( VKPROF_COUNT_ENTITY_FULLLERP_SKELETAL, 1 );
 						LerpMDMSurfaceVerts( ent, surf, renderCount, s_baseScratch ); // see the MDS branch's comment above
 					} else {
 						WriteMDMSurfaceUVOnly( surf, renderCount, s_baseScratch );

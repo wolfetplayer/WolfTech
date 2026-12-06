@@ -31,6 +31,8 @@ extern VkShaderModule vk_world_lightmap_clip_vs;
 
 // Entity GPU vertex-lerp (MD3/MDC); pair with single_texture_fs/multi_texture_fs, no fragment-shader change needed. See vk_getPipelineEntityLerp/vk_getPipelineEntityLerpMultiTex.
 extern VkShaderModule vk_entity_lerp_vs;
+extern VkShaderModule vk_entity_lerp_envmap_vs; // VK_NULL_HANDLE until shaders/entity_lerp_envmap.vert is compiled -- see vk_shaders.c's vk_loadShaderModules
+extern VkShaderModule vk_entity_lerp_envmap_static_vs;
 extern VkShaderModule vk_entity_lerp_multitex_vs;
 
 // Entity GPU bone-skinning (MDS/MDM); same fragment-shader reuse. See vk_getPipelineEntitySkin/vk_getPipelineEntitySkinMultiTex.

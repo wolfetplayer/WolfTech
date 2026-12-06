@@ -2973,6 +2973,7 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 				vk_profile_cpu_zone_begin( VKPROF_WORLD_CPU_EXPAND );
 				ExpandAndDrawStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader, batch->lightmapIdx == s_whiteLightmapIdx );
 				vk_profile_cpu_zone_end( VKPROF_WORLD_CPU_EXPAND );
+				vk_profile_add_count( VKPROF_COUNT_WORLD_EXPAND_SURFS, batch->numSurfRefs );
 			}
 
 			firstExtraStage = 1;
@@ -3066,6 +3067,7 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 			ExpandAndDrawStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader,
 				batch->lightmapIdx == s_whiteLightmapIdx );
 			vk_profile_cpu_zone_end( VKPROF_WORLD_CPU_EXPAND );
+			vk_profile_add_count( VKPROF_COUNT_WORLD_EXPAND_SURFS, batch->numSurfRefs );
 			firstExtraStage = 1;
 		}
 
@@ -3099,6 +3101,7 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 			vk_profile_cpu_zone_begin( VKPROF_WORLD_CPU_EXPAND );
 			ExpandAndDrawExtraStage( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader, stage );
 			vk_profile_cpu_zone_end( VKPROF_WORLD_CPU_EXPAND );
+			vk_profile_add_count( VKPROF_COUNT_WORLD_EXPAND_SURFS, batch->numSurfRefs );
 		}
 	}
 

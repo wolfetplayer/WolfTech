@@ -29,7 +29,7 @@
 #define PROFILE_PRINT_INTERVAL_FRAMES 60
 
 static const char *s_zoneNames[VKPROF_ZONE_COUNT] = {
-	"sky", "world", "foliage", "entities", "entity-bones", "entity-lerp",
+	"sky", "world", "foliage", "entities", "entity-bones", "entity-lerp", "entity-stage-write",
 	"transparent", "shadows", "poly", "flares", "hud2d",
 	"frame-setup", "view-setup", "present", "pre-frame", "bone-calc", "world-cpu-expand", "world-dlights",
 	"sky-box", "sky-clouds", "world-dlights-gpu-batches"
@@ -62,6 +62,11 @@ static int s_intervalFrameCount;
 
 static double s_lastFrameMs;
 
+static const char *s_counterNames[VKPROF_COUNTER_COUNT] = {
+	"entities-submitted", "world-expand-surfs", "entity-fulllerp-key", "entity-fulllerp-skel", "entity-shadow-poslerp", "entity-stage-verts"
+};
+static Uint64 s_counterAccum[VKPROF_COUNTER_COUNT];
+
 void vk_profile_init( void ) {
 	uint32_t queueFamilyCount;
 	VkQueueFamilyProperties queueFamilies[32];
@@ -75,6 +80,7 @@ void vk_profile_init( void ) {
 	memset( s_gpuZoneAccumMs, 0, sizeof( s_gpuZoneAccumMs ) );
 	memset( s_zoneRecorded, 0, sizeof( s_zoneRecorded ) );
 	memset( s_slotEverUsed, 0, sizeof( s_slotEverUsed ) );
+	memset( s_counterAccum, 0, sizeof( s_counterAccum ) );
 	s_frameCpuAccumMs = 0.0;
 	s_intervalFrameCount = 0;
 
@@ -145,6 +151,7 @@ static void ReadbackSlot( uint32_t slot ) {
 static void ResetInterval( void ) {
 	memset( s_cpuZoneAccumMs, 0, sizeof( s_cpuZoneAccumMs ) );
 	memset( s_gpuZoneAccumMs, 0, sizeof( s_gpuZoneAccumMs ) );
+	memset( s_counterAccum, 0, sizeof( s_counterAccum ) );
 	s_frameCpuAccumMs = 0.0;
 	s_intervalFrameCount = 0;
 }
@@ -163,6 +170,11 @@ static void PrintInterval( void ) {
 		}
 	}
 	ri.Printf( PRINT_ALL, "  %-12s cpu %6.3f\n", "frame-total", s_frameCpuAccumMs / s_intervalFrameCount );
+
+	for ( i = 0; i < VKPROF_COUNTER_COUNT; i++ ) {
+		double avg = (double)s_counterAccum[i] / s_intervalFrameCount;
+		ri.Printf( PRINT_ALL, "  %-12s avg %7.1f /frame\n", s_counterNames[i], avg );
+	}
 }
 
 void vk_profile_frame_begin( void ) {
@@ -247,4 +259,11 @@ void vk_profile_cpu_zone_end( vkProfZone_t zone ) {
 	}
 	now = SDL_GetPerformanceCounter();
 	s_cpuZoneAccumMs[zone] += (double)( now - s_cpuZoneStartTicks[zone] ) * 1000.0 / (double)s_perfFreq;
+}
+
+void vk_profile_add_count( vkProfCounter_t counter, int amount ) {
+	if ( !r_vk_profile->integer ) {
+		return;
+	}
+	s_counterAccum[counter] += (Uint64)amount;
 }

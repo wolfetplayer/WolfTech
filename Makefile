@@ -2025,6 +2025,8 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/shaders/Compiled/multi_texture_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/multi_texture_frag.o \
   $(B)/renderer_vulkan/shaders/Compiled/entity_lerp_vert.o \
+  $(B)/renderer_vulkan/shaders/Compiled/entity_lerp_envmap_vert.o \
+  $(B)/renderer_vulkan/shaders/Compiled/entity_lerp_envmap_static_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/entity_lerp_multitex_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/entity_skin_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/entity_skin_multitex_vert.o \

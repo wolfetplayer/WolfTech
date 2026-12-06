@@ -59,6 +59,10 @@ typedef struct {
 } vkEntityDynamicMTVert_t;
 
 typedef struct {
+	float uv[2];
+} vkEntityStaticUVVert_t;
+
+typedef struct {
 	byte color[4];
 	float uv[2];
 	uint32_t texture;
@@ -163,6 +167,14 @@ VkPipeline vk_getPipelineMultiTexture( int combineMode, VkCullModeFlags cullMode
 VkPipeline vk_getPipelineEntityLerp( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 									   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
 									   VkBool32 lightingDiffuse );
+
+VkPipeline vk_getPipelineEntityLerpEnvmap( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+											 VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
+											 VkBool32 lightingDiffuse, VkBool32 tcgenEnvironment );
+
+VkPipeline vk_getPipelineEntityLerpEnvmapStatic( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+											 VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
+											 VkBool32 lightingDiffuse, VkBool32 tcgenEnvironment );
 
 // Multitex twin of the above, mirroring vk_getPipelineMultiTexture's (combine, cull, alphaTest) key plus lightingDiffuse.
 VkPipeline vk_getPipelineEntityLerpMultiTex( int combineMode, VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 lightingDiffuse );

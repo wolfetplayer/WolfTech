@@ -130,7 +130,7 @@ static const float *TableForFunc( genFunc_t func ) {
 	}
 }
 
-static float EvalWaveForm( const waveForm_t *wf ) {
+float EvalWaveForm( const waveForm_t *wf ) {
 	float phase = wf->phase + s_shaderTime * wf->frequency;
 	if ( wf->func == GF_NOISE ) {
 		return wf->base + R_NoiseGet4f( 0.0f, 0.0f, 0.0f, phase ) * wf->amplitude;
@@ -244,6 +244,10 @@ qboolean R_StageColorAlphaIsVertexInvariant( const shaderStage_t *stage ) {
 		break;
 	}
 	return qtrue;
+}
+
+qboolean R_StageColorAlphaIsVertexInvariantForEntity( const shaderStage_t *stage ) {
+	return stage->alphaGen != AGEN_NORMALZFADE;
 }
 
 byte R_CalcNormalZFadeAlpha( const shaderStage_t *stage, const float normal[3], const float fireRiseDir[3], const byte *entityColor ) {

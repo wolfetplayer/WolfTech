@@ -752,6 +752,29 @@ void vk_createPipelineLayout( void ) {
 		vk.static_wave_pipeline_layout = VK_NULL_HANDLE;
 	}
 
+	vk.entityEnvmapSupported = vk.deviceProperties.limits.maxPushConstantsSize >= 176;
+	ri.Printf( PRINT_ALL, "...maxPushConstantsSize: %u, entity GPU envmap fast path: %s\n",
+		vk.deviceProperties.limits.maxPushConstantsSize, vk.entityEnvmapSupported ? "enabled" : "disabled (needs >= 176 bytes)" );
+	if ( vk.entityEnvmapSupported ) {
+		VkPushConstantRange push_range;
+		VkPipelineLayoutCreateInfo desc;
+
+		push_range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+		push_range.offset = 0;
+		push_range.size = 176;
+
+		desc.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+		desc.pNext = NULL;
+		desc.flags = 0;
+		desc.setLayoutCount = 1;
+		desc.pSetLayouts = &vk.set_layout;
+		desc.pushConstantRangeCount = 1;
+		desc.pPushConstantRanges = &push_range;
+		VK_CHECK( qvkCreatePipelineLayout( vk.device, &desc, NULL, &vk.entity_envmap_pipeline_layout ) );
+	} else {
+		vk.entity_envmap_pipeline_layout = VK_NULL_HANDLE;
+	}
+
 	vk.softParticlesSupported = ( vk.depthTransferSampledSupported && vk.deviceProperties.limits.maxPushConstantsSize >= 160 ) ? qtrue : qfalse;
 
 	if ( vk.softParticlesSupported ) {
@@ -838,6 +861,9 @@ void vk_destroyPipelineLayout( void ) {
 	}
 	if ( vk.static_wave_pipeline_layout != VK_NULL_HANDLE ) {
 		qvkDestroyPipelineLayout( vk.device, vk.static_wave_pipeline_layout, NULL );
+	}
+	if ( vk.entity_envmap_pipeline_layout != VK_NULL_HANDLE ) {
+		qvkDestroyPipelineLayout( vk.device, vk.entity_envmap_pipeline_layout, NULL );
 	}
 	qvkDestroyPipelineLayout( vk.device, vk.skin_lightmap_pipeline_layout, NULL );
 	qvkDestroyPipelineLayout( vk.device, vk.skin_pipeline_layout, NULL );
@@ -1519,6 +1545,10 @@ VkPipeline vk_getPipelineSkyCloud( VkBlendFactor srcBlend, VkBlendFactor dstBlen
 static void vk_destroyMultiTexPipelineCache( void );
 static void vk_resetEntityLerpPipelineCache( void );
 static void vk_destroyEntityLerpPipelineCache( void );
+static void vk_resetEntityLerpEnvmapPipelineCache( void );
+static void vk_destroyEntityLerpEnvmapPipelineCache( void );
+static void vk_resetEntityLerpEnvmapStaticPipelineCache( void );
+static void vk_destroyEntityLerpEnvmapStaticPipelineCache( void );
 static void vk_resetEntityLerpMTPipelineCache( void );
 static void vk_destroyEntityLerpMTPipelineCache( void );
 static void vk_resetEntitySkinPipelineCache( void );
@@ -1730,6 +1760,8 @@ void vk_create3DPipelines( void ) {
 	vk_resetPipelineCacheSoftPoly();
 	vk_resetPipelineCacheSkyCloud();
 	vk_resetEntityLerpPipelineCache();
+	vk_resetEntityLerpEnvmapPipelineCache();
+	vk_resetEntityLerpEnvmapStaticPipelineCache();
 	vk_resetEntityLerpMTPipelineCache();
 	vk_resetEntitySkinPipelineCache();
 	vk_resetEntitySkinMTPipelineCache();
@@ -1751,6 +1783,8 @@ void vk_destroy3DPipelines( void ) {
 	vk_destroyPipelineCacheSoftPoly();
 	vk_destroyPipelineCacheSkyCloud();
 	vk_destroyEntityLerpPipelineCache();
+	vk_destroyEntityLerpEnvmapPipelineCache();
+	vk_destroyEntityLerpEnvmapStaticPipelineCache();
 	vk_destroyEntityLerpMTPipelineCache();
 	vk_destroyEntitySkinPipelineCache();
 	vk_destroyEntitySkinMTPipelineCache();
@@ -2286,6 +2320,199 @@ VkPipeline vk_getPipelineEntityLerp( VkBool32 blendEnable, VkBlendFactor srcBlen
 		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
 
 	return s_cachedEntityLerpPipelines[s_numCachedEntityLerpPipelines++];
+}
+
+typedef struct {
+	VkBool32 blendEnable;
+	VkBlendFactor srcBlend;
+	VkBlendFactor dstBlend;
+	VkCullModeFlags cullMode;
+	int32_t alphaTestFunc;
+	VkBool32 polygonOffset;
+	VkBool32 lightingDiffuse;
+	VkBool32 tcgenEnvironment;
+} cachedEntityLerpEnvmapKey_t;
+
+static cachedEntityLerpEnvmapKey_t s_cachedEntityLerpEnvmapKeys[MAX_CACHED_ENTITY_LERP_PIPELINES];
+static VkPipeline s_cachedEntityLerpEnvmapPipelines[MAX_CACHED_ENTITY_LERP_PIPELINES];
+static int s_numCachedEntityLerpEnvmapPipelines;
+
+static void vk_resetEntityLerpEnvmapPipelineCache( void ) {
+	s_numCachedEntityLerpEnvmapPipelines = 0;
+}
+
+static void vk_destroyEntityLerpEnvmapPipelineCache( void ) {
+	int i;
+	for ( i = 0; i < s_numCachedEntityLerpEnvmapPipelines; i++ ) {
+		qvkDestroyPipeline( vk.device, s_cachedEntityLerpEnvmapPipelines[i], NULL );
+	}
+	s_numCachedEntityLerpEnvmapPipelines = 0;
+}
+
+// entityLitSpecData_t's 5 fields plus tcgen_environment (constant_id 5) -- see entity_lerp_envmap.vert.
+typedef struct {
+	int32_t alpha_test_func;
+	int32_t color_op;
+	int32_t clip_plane;
+	int32_t fog_enabled;
+	int32_t lighting_diffuse;
+	int32_t tcgen_environment;
+} entityEnvmapSpecData_t;
+
+static void GetEntityEnvmapSpecInfo( entityEnvmapSpecData_t *spec_data, VkSpecializationMapEntry spec_entries[6],
+									   VkSpecializationInfo *specInfo, int32_t alphaTestFunc, VkBool32 lightingDiffuse, VkBool32 tcgenEnvironment ) {
+	spec_data->alpha_test_func = alphaTestFunc;
+	spec_data->color_op = 0;
+	spec_data->clip_plane = 0;
+	spec_data->fog_enabled = 1;
+	spec_data->lighting_diffuse = lightingDiffuse ? 1 : 0;
+	spec_data->tcgen_environment = tcgenEnvironment ? 1 : 0;
+
+	spec_entries[0].constantID = 0;
+	spec_entries[0].offset = offsetof( entityEnvmapSpecData_t, alpha_test_func );
+	spec_entries[0].size = sizeof( int32_t );
+	spec_entries[1].constantID = 1;
+	spec_entries[1].offset = offsetof( entityEnvmapSpecData_t, color_op );
+	spec_entries[1].size = sizeof( int32_t );
+	spec_entries[2].constantID = 2;
+	spec_entries[2].offset = offsetof( entityEnvmapSpecData_t, clip_plane );
+	spec_entries[2].size = sizeof( int32_t );
+	spec_entries[3].constantID = 3;
+	spec_entries[3].offset = offsetof( entityEnvmapSpecData_t, fog_enabled );
+	spec_entries[3].size = sizeof( int32_t );
+	spec_entries[4].constantID = 4;
+	spec_entries[4].offset = offsetof( entityEnvmapSpecData_t, lighting_diffuse );
+	spec_entries[4].size = sizeof( int32_t );
+	spec_entries[5].constantID = 5;
+	spec_entries[5].offset = offsetof( entityEnvmapSpecData_t, tcgen_environment );
+	spec_entries[5].size = sizeof( int32_t );
+
+	specInfo->mapEntryCount = 6;
+	specInfo->pMapEntries = spec_entries;
+	specInfo->dataSize = sizeof( *spec_data );
+	specInfo->pData = spec_data;
+}
+
+VkPipeline vk_getPipelineEntityLerpEnvmap( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+											 VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
+											 VkBool32 lightingDiffuse, VkBool32 tcgenEnvironment ) {
+	VkVertexInputBindingDescription bindings[3];
+	VkVertexInputAttributeDescription attribs[5];
+	entityEnvmapSpecData_t spec_data;
+	VkSpecializationMapEntry spec_entries[6];
+	VkSpecializationInfo specInfo;
+	int i;
+
+	for ( i = 0; i < s_numCachedEntityLerpEnvmapPipelines; i++ ) {
+		const cachedEntityLerpEnvmapKey_t *key = &s_cachedEntityLerpEnvmapKeys[i];
+		if ( key->blendEnable == blendEnable && key->srcBlend == srcBlend && key->dstBlend == dstBlend &&
+			 key->cullMode == cullMode && key->alphaTestFunc == alphaTestFunc && key->polygonOffset == polygonOffset &&
+			 key->lightingDiffuse == lightingDiffuse && key->tcgenEnvironment == tcgenEnvironment ) {
+			return s_cachedEntityLerpEnvmapPipelines[i];
+		}
+	}
+
+	if ( s_numCachedEntityLerpEnvmapPipelines >= MAX_CACHED_ENTITY_LERP_PIPELINES ) {
+		ri.Printf( PRINT_WARNING, "MAX_CACHED_ENTITY_LERP_PIPELINES hit, falling back to the default pipeline\n" );
+		return blendEnable ? vk.pipeline_3d_blend : vk.pipeline_3d_opaque;
+	}
+
+	GetEntityLerpAttribs( bindings, attribs );
+	GetEntityEnvmapSpecInfo( &spec_data, spec_entries, &specInfo, alphaTestFunc, lightingDiffuse, tcgenEnvironment );
+
+	s_cachedEntityLerpEnvmapKeys[s_numCachedEntityLerpEnvmapPipelines].blendEnable = blendEnable;
+	s_cachedEntityLerpEnvmapKeys[s_numCachedEntityLerpEnvmapPipelines].srcBlend = srcBlend;
+	s_cachedEntityLerpEnvmapKeys[s_numCachedEntityLerpEnvmapPipelines].dstBlend = dstBlend;
+	s_cachedEntityLerpEnvmapKeys[s_numCachedEntityLerpEnvmapPipelines].cullMode = cullMode;
+	s_cachedEntityLerpEnvmapKeys[s_numCachedEntityLerpEnvmapPipelines].lightingDiffuse = lightingDiffuse;
+	s_cachedEntityLerpEnvmapKeys[s_numCachedEntityLerpEnvmapPipelines].alphaTestFunc = alphaTestFunc;
+	s_cachedEntityLerpEnvmapKeys[s_numCachedEntityLerpEnvmapPipelines].polygonOffset = polygonOffset;
+	s_cachedEntityLerpEnvmapKeys[s_numCachedEntityLerpEnvmapPipelines].tcgenEnvironment = tcgenEnvironment;
+	s_cachedEntityLerpEnvmapPipelines[s_numCachedEntityLerpEnvmapPipelines] = create_pipeline_ex( vk_entity_lerp_envmap_vs, vk_single_texture_fs, vk.entity_envmap_pipeline_layout, &specInfo,
+		bindings, 3, attribs, 5, blendEnable, srcBlend, dstBlend, VK_TRUE, cullMode,
+		VK_POLYGON_MODE_FILL, polygonOffset, VK_TRUE,
+		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+
+	return s_cachedEntityLerpEnvmapPipelines[s_numCachedEntityLerpEnvmapPipelines++];
+}
+
+typedef cachedEntityLerpEnvmapKey_t cachedEntityLerpEnvmapStaticKey_t;
+
+static cachedEntityLerpEnvmapStaticKey_t s_cachedEntityLerpEnvmapStaticKeys[MAX_CACHED_ENTITY_LERP_PIPELINES];
+static VkPipeline s_cachedEntityLerpEnvmapStaticPipelines[MAX_CACHED_ENTITY_LERP_PIPELINES];
+static int s_numCachedEntityLerpEnvmapStaticPipelines;
+
+static void vk_resetEntityLerpEnvmapStaticPipelineCache( void ) {
+	s_numCachedEntityLerpEnvmapStaticPipelines = 0;
+}
+
+static void vk_destroyEntityLerpEnvmapStaticPipelineCache( void ) {
+	int i;
+	for ( i = 0; i < s_numCachedEntityLerpEnvmapStaticPipelines; i++ ) {
+		qvkDestroyPipeline( vk.device, s_cachedEntityLerpEnvmapStaticPipelines[i], NULL );
+	}
+	s_numCachedEntityLerpEnvmapStaticPipelines = 0;
+}
+
+static void GetEntityLerpEnvmapStaticAttribs( VkVertexInputBindingDescription bindings[3], VkVertexInputAttributeDescription attribs[4] ) {
+	bindings[0].binding = 0;
+	bindings[0].stride = sizeof( vkEntityFrameVert_t );
+	bindings[0].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+	bindings[1] = bindings[0];
+	bindings[1].binding = 1;
+	bindings[2].binding = 2;
+	bindings[2].stride = sizeof( vkEntityStaticUVVert_t );
+	bindings[2].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+	attribs[0].location = 0; attribs[0].binding = 0; attribs[0].format = VK_FORMAT_R32G32B32_SFLOAT; attribs[0].offset = offsetof( vkEntityFrameVert_t, pos );
+	attribs[1].location = 1; attribs[1].binding = 1; attribs[1].format = VK_FORMAT_R32G32B32_SFLOAT; attribs[1].offset = offsetof( vkEntityFrameVert_t, pos );
+	attribs[2].location = 2; attribs[2].binding = 2; attribs[2].format = VK_FORMAT_R32G32_SFLOAT; attribs[2].offset = offsetof( vkEntityStaticUVVert_t, uv );
+	attribs[3].location = 3; attribs[3].binding = 0; attribs[3].format = VK_FORMAT_R16G16B16A16_SNORM; attribs[3].offset = offsetof( vkEntityFrameVert_t, normal );
+}
+
+VkPipeline vk_getPipelineEntityLerpEnvmapStatic( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+											 VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
+											 VkBool32 lightingDiffuse, VkBool32 tcgenEnvironment ) {
+	VkVertexInputBindingDescription bindings[3];
+	VkVertexInputAttributeDescription attribs[4];
+	entityEnvmapSpecData_t spec_data;
+	VkSpecializationMapEntry spec_entries[6];
+	VkSpecializationInfo specInfo;
+	int i;
+
+	for ( i = 0; i < s_numCachedEntityLerpEnvmapStaticPipelines; i++ ) {
+		const cachedEntityLerpEnvmapStaticKey_t *key = &s_cachedEntityLerpEnvmapStaticKeys[i];
+		if ( key->blendEnable == blendEnable && key->srcBlend == srcBlend && key->dstBlend == dstBlend &&
+			 key->cullMode == cullMode && key->alphaTestFunc == alphaTestFunc && key->polygonOffset == polygonOffset &&
+			 key->lightingDiffuse == lightingDiffuse && key->tcgenEnvironment == tcgenEnvironment ) {
+			return s_cachedEntityLerpEnvmapStaticPipelines[i];
+		}
+	}
+
+	if ( s_numCachedEntityLerpEnvmapStaticPipelines >= MAX_CACHED_ENTITY_LERP_PIPELINES ) {
+		ri.Printf( PRINT_WARNING, "MAX_CACHED_ENTITY_LERP_PIPELINES hit, falling back to the default pipeline\n" );
+		return blendEnable ? vk.pipeline_3d_blend : vk.pipeline_3d_opaque;
+	}
+
+	GetEntityLerpEnvmapStaticAttribs( bindings, attribs );
+	GetEntityEnvmapSpecInfo( &spec_data, spec_entries, &specInfo, alphaTestFunc, lightingDiffuse, tcgenEnvironment );
+
+	s_cachedEntityLerpEnvmapStaticKeys[s_numCachedEntityLerpEnvmapStaticPipelines].blendEnable = blendEnable;
+	s_cachedEntityLerpEnvmapStaticKeys[s_numCachedEntityLerpEnvmapStaticPipelines].srcBlend = srcBlend;
+	s_cachedEntityLerpEnvmapStaticKeys[s_numCachedEntityLerpEnvmapStaticPipelines].dstBlend = dstBlend;
+	s_cachedEntityLerpEnvmapStaticKeys[s_numCachedEntityLerpEnvmapStaticPipelines].cullMode = cullMode;
+	s_cachedEntityLerpEnvmapStaticKeys[s_numCachedEntityLerpEnvmapStaticPipelines].lightingDiffuse = lightingDiffuse;
+	s_cachedEntityLerpEnvmapStaticKeys[s_numCachedEntityLerpEnvmapStaticPipelines].alphaTestFunc = alphaTestFunc;
+	s_cachedEntityLerpEnvmapStaticKeys[s_numCachedEntityLerpEnvmapStaticPipelines].polygonOffset = polygonOffset;
+	s_cachedEntityLerpEnvmapStaticKeys[s_numCachedEntityLerpEnvmapStaticPipelines].tcgenEnvironment = tcgenEnvironment;
+	s_cachedEntityLerpEnvmapStaticPipelines[s_numCachedEntityLerpEnvmapStaticPipelines] = create_pipeline_ex( vk_entity_lerp_envmap_static_vs, vk_single_texture_fs, vk.entity_envmap_pipeline_layout, &specInfo,
+		bindings, 3, attribs, 4, blendEnable, srcBlend, dstBlend, VK_TRUE, cullMode,
+		VK_POLYGON_MODE_FILL, polygonOffset, VK_TRUE,
+		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+
+	return s_cachedEntityLerpEnvmapStaticPipelines[s_numCachedEntityLerpEnvmapStaticPipelines++];
 }
 
 typedef struct {
