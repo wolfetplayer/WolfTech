@@ -8,6 +8,7 @@
 #include "vk_instance.h"
 #include "vk_shaders.h"
 #include "vk_pipelines.h"
+#include "vk_image.h"
 #include "tr_image.h"
 #include "tr_portal.h"
 
@@ -16,26 +17,38 @@ static cvar_t *r_offsetFactor;
 static cvar_t *r_offsetUnits;
 
 void vk_createRenderPass( void ) {
-	VkAttachmentDescription attachments[2];
+	VkAttachmentDescription attachments[3];
+	qboolean msaa = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT );
+
 	attachments[0].flags = 0;
 	attachments[0].format = vk.surface_format.format;
-	attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[0].samples = vk.msaa_samples;
 	attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[0].storeOp = msaa ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
 	attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	attachments[0].finalLayout = msaa ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 	attachments[1].flags = 0;
 	attachments[1].format = vk.depth_format;
-	attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[1].samples = vk.msaa_samples;
 	attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 	attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; // stencil shadow volumes (vk_shadows.c) need it cleared every frame
 	attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[1].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+	attachments[2].flags = 0;
+	attachments[2].format = vk.surface_format.format;
+	attachments[2].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[2].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[2].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[2].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	attachments[2].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 	VkAttachmentReference color_ref;
 	color_ref.attachment = 0;
@@ -45,6 +58,10 @@ void vk_createRenderPass( void ) {
 	depth_ref.attachment = 1;
 	depth_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
+	VkAttachmentReference resolve_ref;
+	resolve_ref.attachment = 2;
+	resolve_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
 	VkSubpassDescription subpass;
 	subpass.flags = 0;
 	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
@@ -52,7 +69,7 @@ void vk_createRenderPass( void ) {
 	subpass.pInputAttachments = NULL;
 	subpass.colorAttachmentCount = 1;
 	subpass.pColorAttachments = &color_ref;
-	subpass.pResolveAttachments = NULL;
+	subpass.pResolveAttachments = msaa ? &resolve_ref : NULL;
 	subpass.pDepthStencilAttachment = &depth_ref;
 	subpass.preserveAttachmentCount = 0;
 	subpass.pPreserveAttachments = NULL;
@@ -78,7 +95,7 @@ void vk_createRenderPass( void ) {
 	desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
 	desc.pNext = NULL;
 	desc.flags = 0;
-	desc.attachmentCount = 2;
+	desc.attachmentCount = msaa ? 3 : 2;
 	desc.pAttachments = attachments;
 	desc.subpassCount = 1;
 	desc.pSubpasses = &subpass;
@@ -93,26 +110,38 @@ void vk_destroyRenderPass( void ) {
 }
 
 void vk_createSoftRenderPass( void ) {
-	VkAttachmentDescription attachments[2];
+	VkAttachmentDescription attachments[3];
+	qboolean msaa = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT );
+
 	attachments[0].flags = 0;
 	attachments[0].format = vk.surface_format.format;
-	attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[0].samples = vk.msaa_samples;
 	attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-	attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[0].storeOp = msaa ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
 	attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-	attachments[0].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	attachments[0].initialLayout = msaa ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	attachments[0].finalLayout = msaa ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 	attachments[1].flags = 0;
 	attachments[1].format = vk.depth_format;
-	attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[1].samples = vk.msaa_samples;
 	attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 	attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 	attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 	attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+	attachments[2].flags = 0;
+	attachments[2].format = vk.surface_format.format;
+	attachments[2].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[2].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[2].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[2].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	attachments[2].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 	VkAttachmentReference color_ref;
 	color_ref.attachment = 0;
@@ -122,6 +151,10 @@ void vk_createSoftRenderPass( void ) {
 	depth_ref.attachment = 1;
 	depth_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
+	VkAttachmentReference resolve_ref;
+	resolve_ref.attachment = 2;
+	resolve_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
 	VkSubpassDescription subpass;
 	subpass.flags = 0;
 	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
@@ -129,7 +162,7 @@ void vk_createSoftRenderPass( void ) {
 	subpass.pInputAttachments = NULL;
 	subpass.colorAttachmentCount = 1;
 	subpass.pColorAttachments = &color_ref;
-	subpass.pResolveAttachments = NULL;
+	subpass.pResolveAttachments = msaa ? &resolve_ref : NULL;
 	subpass.pDepthStencilAttachment = &depth_ref;
 	subpass.preserveAttachmentCount = 0;
 	subpass.pPreserveAttachments = NULL;
@@ -155,7 +188,7 @@ void vk_createSoftRenderPass( void ) {
 	desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
 	desc.pNext = NULL;
 	desc.flags = 0;
-	desc.attachmentCount = 2;
+	desc.attachmentCount = msaa ? 3 : 2;
 	desc.pAttachments = attachments;
 	desc.subpassCount = 1;
 	desc.pSubpasses = &subpass;
@@ -170,18 +203,25 @@ void vk_destroySoftRenderPass( void ) {
 }
 
 void vk_createFrameBuffers( uint32_t width, uint32_t height ) {
+	qboolean msaa = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT );
 	uint32_t i;
 	for ( i = 0; i < vk.swapchain_image_count; i++ ) {
-		VkImageView attachments[2];
-		attachments[0] = vk.scene_color_view;
-		attachments[1] = vk.depth_view;
+		VkImageView attachments[3];
+		if ( msaa ) {
+			attachments[0] = vk.msaa_color_view;
+			attachments[1] = vk.depth_view;
+			attachments[2] = vk.scene_color_view;
+		} else {
+			attachments[0] = vk.scene_color_view;
+			attachments[1] = vk.depth_view;
+		}
 
 		VkFramebufferCreateInfo desc;
 		desc.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
 		desc.pNext = NULL;
 		desc.flags = 0;
 		desc.renderPass = vk.render_pass;
-		desc.attachmentCount = 2;
+		desc.attachmentCount = msaa ? 3 : 2;
 		desc.pAttachments = attachments;
 		desc.width = width;
 		desc.height = height;
@@ -297,8 +337,8 @@ static void CreateBindlessSamplers( void ) {
 		sampler_desc.addressModeV = address_mode;
 		sampler_desc.addressModeW = address_mode;
 		sampler_desc.mipLodBias = 0.0f;
-		sampler_desc.anisotropyEnable = vk.features.samplerAnisotropy;
-		sampler_desc.maxAnisotropy = vk.features.samplerAnisotropy ? vk.deviceProperties.limits.maxSamplerAnisotropy : 1.0f;
+		sampler_desc.maxAnisotropy = vk_getMaxAnisotropy();
+		sampler_desc.anisotropyEnable = ( sampler_desc.maxAnisotropy > 1.0f ) ? VK_TRUE : VK_FALSE;
 		sampler_desc.compareEnable = VK_FALSE;
 		sampler_desc.compareOp = VK_COMPARE_OP_ALWAYS;
 		sampler_desc.minLod = 0.0f;
@@ -775,7 +815,8 @@ void vk_createPipelineLayout( void ) {
 		vk.entity_envmap_pipeline_layout = VK_NULL_HANDLE;
 	}
 
-	vk.softParticlesSupported = ( vk.depthTransferSampledSupported && vk.deviceProperties.limits.maxPushConstantsSize >= 160 ) ? qtrue : qfalse;
+	vk.softParticlesSupported = ( vk.depthTransferSampledSupported && vk.deviceProperties.limits.maxPushConstantsSize >= 160 &&
+		vk.msaa_samples == VK_SAMPLE_COUNT_1_BIT ) ? qtrue : qfalse;
 
 	if ( vk.softParticlesSupported ) {
 		VkDescriptorSetLayoutBinding binding;
@@ -954,7 +995,7 @@ static VkPipeline create_pipeline_ex( VkShaderModule vs, VkShaderModule fs, VkPi
 	multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
 	multisample.pNext = NULL;
 	multisample.flags = 0;
-	multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+	multisample.rasterizationSamples = vk.msaa_samples;
 	multisample.sampleShadingEnable = VK_FALSE;
 	multisample.minSampleShading = 1.0f;
 	multisample.pSampleMask = NULL;

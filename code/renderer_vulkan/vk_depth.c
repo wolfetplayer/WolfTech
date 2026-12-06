@@ -27,10 +27,43 @@ static VkFormat find_depth_format( void ) {
 	return VK_FORMAT_D32_SFLOAT;
 }
 
+static cvar_t *r_ext_multisample;
+
+static VkSampleCountFlagBits vk_chooseMsaaSamples( void ) {
+	static const VkSampleCountFlagBits candidates[] = {
+		VK_SAMPLE_COUNT_16_BIT, VK_SAMPLE_COUNT_8_BIT, VK_SAMPLE_COUNT_4_BIT, VK_SAMPLE_COUNT_2_BIT
+	};
+	VkSampleCountFlags supported;
+	uint32_t requested;
+	int i;
+
+	if ( !r_ext_multisample ) {
+		r_ext_multisample = ri.Cvar_Get( "r_ext_multisample", "0", CVAR_ARCHIVE | CVAR_LATCH );
+		ri.Cvar_CheckRange( r_ext_multisample, 0, 16, qtrue );
+	}
+
+	requested = (uint32_t)r_ext_multisample->integer;
+	if ( requested < 2 ) {
+		return VK_SAMPLE_COUNT_1_BIT;
+	}
+
+	supported = vk.deviceProperties.limits.framebufferColorSampleCounts &
+		vk.deviceProperties.limits.framebufferDepthSampleCounts &
+		vk.deviceProperties.limits.framebufferStencilSampleCounts;
+
+	for ( i = 0; i < (int)( sizeof( candidates ) / sizeof( candidates[0] ) ); i++ ) {
+		if ( (uint32_t)candidates[i] <= requested && ( supported & candidates[i] ) ) {
+			return candidates[i];
+		}
+	}
+	return VK_SAMPLE_COUNT_1_BIT;
+}
+
 void vk_createDepthResources( uint32_t width, uint32_t height ) {
 	VkFormatProperties formatProps;
 
 	vk.depth_format = find_depth_format();
+	vk.msaa_samples = vk_chooseMsaaSamples();
 
 	qvkGetPhysicalDeviceFormatProperties( vk.physical_device, vk.depth_format, &formatProps );
 	vk.depthTransferSampledSupported = ( ( formatProps.optimalTilingFeatures & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT ) &&
@@ -48,7 +81,7 @@ void vk_createDepthResources( uint32_t width, uint32_t height ) {
 	image_desc.extent.depth = 1;
 	image_desc.mipLevels = 1;
 	image_desc.arrayLayers = 1;
-	image_desc.samples = VK_SAMPLE_COUNT_1_BIT;
+	image_desc.samples = vk.msaa_samples;
 	image_desc.tiling = VK_IMAGE_TILING_OPTIMAL;
 	image_desc.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
 		( vk.depthTransferSampledSupported ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0 );

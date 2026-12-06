@@ -68,9 +68,38 @@ void vk_createSceneColorImage( uint32_t width, uint32_t height ) {
 	view_desc.subresourceRange.baseArrayLayer = 0;
 	view_desc.subresourceRange.layerCount = 1;
 	VK_CHECK( qvkCreateImageView( vk.device, &view_desc, NULL, &vk.scene_color_view ) );
+
+	if ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT ) {
+		image_desc.samples = vk.msaa_samples;
+		image_desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+		VK_CHECK( qvkCreateImage( vk.device, &image_desc, NULL, &vk.msaa_color_image ) );
+
+		qvkGetImageMemoryRequirements( vk.device, vk.msaa_color_image, &mem_reqs );
+
+		alloc_info.allocationSize = mem_reqs.size;
+		alloc_info.memoryTypeIndex = vk_find_memory_type( mem_reqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT );
+		VK_CHECK( qvkAllocateMemory( vk.device, &alloc_info, NULL, &vk.msaa_color_memory ) );
+		VK_CHECK( qvkBindImageMemory( vk.device, vk.msaa_color_image, vk.msaa_color_memory, 0 ) );
+
+		view_desc.image = vk.msaa_color_image;
+		VK_CHECK( qvkCreateImageView( vk.device, &view_desc, NULL, &vk.msaa_color_view ) );
+	} else {
+		vk.msaa_color_image = VK_NULL_HANDLE;
+		vk.msaa_color_memory = VK_NULL_HANDLE;
+		vk.msaa_color_view = VK_NULL_HANDLE;
+	}
 }
 
 void vk_destroySceneColorImage( void ) {
+	if ( vk.msaa_color_view ) {
+		qvkDestroyImageView( vk.device, vk.msaa_color_view, NULL );
+		qvkDestroyImage( vk.device, vk.msaa_color_image, NULL );
+		qvkFreeMemory( vk.device, vk.msaa_color_memory, NULL );
+		vk.msaa_color_image = VK_NULL_HANDLE;
+		vk.msaa_color_memory = VK_NULL_HANDLE;
+		vk.msaa_color_view = VK_NULL_HANDLE;
+	}
+
 	qvkDestroyImageView( vk.device, vk.scene_color_view, NULL );
 	qvkDestroyImage( vk.device, vk.scene_color_image, NULL );
 	qvkFreeMemory( vk.device, vk.scene_color_memory, NULL );

@@ -189,9 +189,15 @@ struct Vk_Instance {
 	VkImageView depth_view;
 	qboolean depthTransferSampledSupported;
 
+	VkSampleCountFlagBits msaa_samples;
+
 	VkImage scene_color_image;
 	VkDeviceMemory scene_color_memory;
 	VkImageView scene_color_view;
+
+	VkImage msaa_color_image;
+	VkDeviceMemory msaa_color_memory;
+	VkImageView msaa_color_view;
 
 	VkRenderPass render_pass;
 	VkFramebuffer framebuffers[MAX_SWAPCHAIN_IMAGES];

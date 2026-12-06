@@ -246,6 +246,23 @@ qboolean vk_create_device_local_buffer( const void *data, VkDeviceSize size, VkB
 	return qtrue;
 }
 
+static cvar_t *r_ext_texture_filter_anisotropic;
+static cvar_t *r_ext_max_anisotropy;
+
+float vk_getMaxAnisotropy( void ) {
+	if ( !r_ext_texture_filter_anisotropic ) {
+		r_ext_texture_filter_anisotropic = ri.Cvar_Get( "r_ext_texture_filter_anisotropic", "0", CVAR_ARCHIVE | CVAR_LATCH );
+		r_ext_max_anisotropy = ri.Cvar_Get( "r_ext_max_anisotropy", "2", CVAR_ARCHIVE | CVAR_LATCH );
+		ri.Cvar_CheckRange( r_ext_max_anisotropy, 1, vk.deviceProperties.limits.maxSamplerAnisotropy, qtrue );
+	}
+
+	if ( !vk.features.samplerAnisotropy || !r_ext_texture_filter_anisotropic->integer ) {
+		return 1.0f;
+	}
+
+	return (float)r_ext_max_anisotropy->integer;
+}
+
 static uint32_t calc_mip_levels( int width, int height ) {
 	uint32_t levels = 1;
 	int dim = ( width > height ) ? width : height;
@@ -439,8 +456,8 @@ qboolean vk_create_texture_image( const byte *pixels, int width, int height, int
 	sampler_desc.addressModeV = address_mode;
 	sampler_desc.addressModeW = address_mode;
 	sampler_desc.mipLodBias = 0.0f;
-	sampler_desc.anisotropyEnable = vk.features.samplerAnisotropy;
-	sampler_desc.maxAnisotropy = vk.features.samplerAnisotropy ? vk.deviceProperties.limits.maxSamplerAnisotropy : 1.0f;
+	sampler_desc.maxAnisotropy = vk_getMaxAnisotropy();
+	sampler_desc.anisotropyEnable = ( sampler_desc.maxAnisotropy > 1.0f ) ? VK_TRUE : VK_FALSE;
 	sampler_desc.compareEnable = VK_FALSE;
 	sampler_desc.compareOp = VK_COMPARE_OP_ALWAYS;
 	sampler_desc.minLod = 0.0f;

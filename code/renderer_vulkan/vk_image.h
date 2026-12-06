@@ -5,6 +5,8 @@
 
 #include "tr_image.h"
 
+float vk_getMaxAnisotropy( void );
+
 uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties );
 uint32_t vk_find_memory_type_preferred( uint32_t type_bits, VkMemoryPropertyFlags preferred, VkMemoryPropertyFlags fallback );
 
