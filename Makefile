@@ -2004,6 +2004,7 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/vk_soft.o \
   $(B)/renderer_vulkan/vk_capture.o \
   $(B)/renderer_vulkan/vk_gamma.o \
+  $(B)/renderer_vulkan/vk_bloom.o \
   $(B)/renderer_vulkan/vk_flares.o \
   $(B)/renderer_vulkan/vk_shadows.o \
   $(B)/renderer_vulkan/vk_profile.o \
@@ -2043,6 +2044,10 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/shaders/Compiled/luminance_frag.o \
   $(B)/renderer_vulkan/shaders/Compiled/fullscreen_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/gamma_frag.o \
+  $(B)/renderer_vulkan/shaders/Compiled/bloom_extract_frag.o \
+  $(B)/renderer_vulkan/shaders/Compiled/bloom_downsample_frag.o \
+  $(B)/renderer_vulkan/shaders/Compiled/bloom_upsample_frag.o \
+  $(B)/renderer_vulkan/shaders/Compiled/bloom_composite_frag.o \
 
 Q3ROBJ = \
   $(B)/renderer/tr_altivec.o \

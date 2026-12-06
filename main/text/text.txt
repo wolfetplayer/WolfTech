@@ -432,6 +432,13 @@ SYSTEM_ATITRUFORM_LABEL            "ATI Truform:"
 SYSTEM_APPLY                       "Apply"
 
 //=============================================================
+// SYSTEM / VULKAN (system.menu / ingame_system.menu)
+//=============================================================
+
+SYSTEM_VULKAN                       "Vulkan"
+SYSTEM_SOFTPARTICLES_LABEL          "Soft Particles:"
+
+//=============================================================
 // SYSTEM / REND2 (system.menu / ingame_system.menu)
 //=============================================================
 
@@ -514,6 +521,7 @@ SYSTEM_TIP_BRIGHTNESS              "Adjusts the overall screen gamma. Click Appl
 SYSTEM_TIP_APPLY                   "Applies video mode, color depth and brightness changes, which may briefly restart the renderer."
 SYSTEM_TIP_TAB_ADVANCED            "Opens advanced rendering settings such as lighting, textures and anti-aliasing."
 SYSTEM_TIP_TAB_PERFORMANCE         "Opens settings that trade visual detail for better performance."
+SYSTEM_TIP_TAB_VULKAN              "Opens settings specific to the Vulkan renderer, such as soft particles and bloom."
 SYSTEM_TIP_TAB_REND2               "Opens settings specific to the Rend2 renderer, such as shadows and screen effects."
 SYSTEM_TIP_GLEXTENSIONS            "Enables OpenGL extensions for better performance and visual quality."
 SYSTEM_TIP_LIGHTING                "Switches between lightmap and per-vertex lighting."
@@ -558,6 +566,9 @@ SYSTEM_TIP_R2_COLORGRADE           "Applies a color grading look to the whole sc
 SYSTEM_TIP_R2_GREYSCALE            "Desaturates the screen, with an optional stylized high-contrast mode."
 SYSTEM_TIP_R2_APPLY                "Applies Rend2 settings changes, which may briefly restart the renderer."
 SYSTEM_TIP_R2_BACK                 "Returns to the main Graphics settings."
+SYSTEM_TIP_VK_SOFTPARTICLES        "Smooths the intersection between particles and solid geometry."
+SYSTEM_TIP_VK_LIGHTBLOOMS          "Toggles a glow effect around bright light sources."
+SYSTEM_TIP_VK_BACK                 "Returns to the main Graphics settings."
 
 SYSTEM_SOUND                       "Sound"
 SYSTEM_LEVEL_HIGHQUALITY           "High Quality"

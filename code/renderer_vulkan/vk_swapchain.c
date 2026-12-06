@@ -15,6 +15,7 @@
 #include "vk_soft.h"
 #include "vk_capture.h"
 #include "vk_gamma.h"
+#include "vk_bloom.h"
 #include "vk_pipelines.h"
 #include "glConfig.h"
 #include "vk_swapchain.h"
@@ -39,6 +40,7 @@ void vk_recreateSwapChain( void ) {
 		vk_soft_destroyResources();
 		vk_capture_destroyResources();
 		vk_gamma_destroyResources();
+		vk_bloom_destroyResources();
 		vk_destroySceneColorImage();
 		vk_destroyDepthResources();
 		vk_destroy_sync_primitives();
@@ -76,6 +78,7 @@ void vk_recreateSwapChain( void ) {
 	vk_capture_createResources( vk.swapchain_extent.width, vk.swapchain_extent.height );
 	vk_createFrameBuffers( vk.swapchain_extent.width, vk.swapchain_extent.height );
 	vk_gamma_createResources( vk.swapchain_extent.width, vk.swapchain_extent.height );
+	vk_bloom_createResources( vk.swapchain_extent.width, vk.swapchain_extent.height );
 }
 
 static qboolean vk_tryCreateSwapChain( VkDevice device, VkSurfaceKHR surface, VkSurfaceFormatKHR surface_format ) {

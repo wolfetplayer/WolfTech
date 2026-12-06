@@ -11,7 +11,7 @@ menuDef {
 	focusColor 1 .75 0 1
 	style 1
 	border 1
-	onOpen { setitemcolor fadebox backcolor 0 0 0 1 ; fadeout fadebox ; hide advanced ; hide rend2page ; hide rend2apply ; hide performance ; show graphics ; show graphicsapply ; show grpGraphicsNav ; hide tipbox ; hide grpGraphicsTip }
+	onOpen { setitemcolor fadebox backcolor 0 0 0 1 ; fadeout fadebox ; hide advanced ; hide rend2page ; hide rend2apply ; hide performance ; hide vulkanpage ; show graphics ; show graphicsapply ; show grpGraphicsNav ; hide tipbox ; hide grpGraphicsTip }
 	onEsc { close system_menu ; close setup_menu ; open main }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -280,6 +280,28 @@ itemDef {
 	}
 
 itemDef {
+	name tab_vulkan
+	group grpGraphicsNav
+	text "@SYSTEM_VULKAN"
+	textfont UI_FONT_BIG	// RealRTCWCoop
+	type ITEM_TYPE_BUTTON
+	textalign ITEM_ALIGN_CENTER
+	textalignx 290
+	textaligny 16
+	textscale .32
+	rect 0 246 600 22
+	style WINDOW_STYLE_FILLED
+	backcolor 1 1 1 .07
+	forecolor 1 1 1 1
+	visible 1
+	action { play "sound/misc/kcaction.wav" ;
+	hide graphics ; hide graphicsapply ; hide grpGraphicsNav ; hide tipbox ; hide grpGraphicsTip ;
+	show vulkanpage }
+	mouseEnter { setitemcolor tab_vulkan backcolor .3 0.5 0.2 .25 ; show tip_tab_vulkan ; show tipbox }
+	mouseExit { setitemcolor tab_vulkan backcolor 1 1 1 .07 ; hide tip_tab_vulkan ; hide tipbox }
+	}
+
+itemDef {
 	name tab_rend2
 	group grpGraphicsNav
 	text "@SYSTEM_REND2"
@@ -289,7 +311,7 @@ itemDef {
 	textalignx 290
 	textaligny 16
 	textscale .32
-	rect 0 246 600 22
+	rect 0 270 600 22
 	style WINDOW_STYLE_FILLED
 	backcolor 1 1 1 .07
 	forecolor 1 1 1 1
@@ -863,6 +885,74 @@ itemDef {
 		mouseEnter { setitemcolor perf_back backcolor .3 0.5 0.2 .25 ; show tip_perf_back ; show tipbox }
 		mouseExit { setitemcolor perf_back backcolor 1 1 1 .07 ; hide tip_perf_back ; hide tipbox }
 		}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+/////////////////////////////                        VULKAN                           //////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+	itemDef {
+		name vk_softparticles
+		group vulkanpage
+		type ITEM_TYPE_MULTI
+		text "@SYSTEM_SOFTPARTICLES_LABEL"
+		textfont UI_FONT_BIG	// RealRTCWCoop
+		cvar "r_softParticles"
+		cvarFloatList { "@GENERAL_NO" 0 "@GENERAL_YES" 1 }
+		rect 0 0 600 22
+	  	textalign ITEM_ALIGN_RIGHT
+	  	textalignx 280
+	  	textaligny 16
+		textscale .32
+		style WINDOW_STYLE_FILLED
+		backcolor 1 1 1 .07
+	  	forecolor 1 1 1 1
+	  	visible 0
+		action { uiScript glCustom }
+		mouseEnter { setitemcolor vk_softparticles backcolor .3 0.5 0.2 .25 ; show tip_vk_softparticles ; show tipbox }
+		mouseExit { setitemcolor vk_softparticles backcolor 1 1 1 .07 ; hide tip_vk_softparticles ; hide tipbox }
+	}
+
+	itemDef {
+		name vk_lightblooms
+		group vulkanpage
+		type ITEM_TYPE_MULTI
+		text "@SYSTEM_LIGHTBLOOMS_LABEL"
+		textfont UI_FONT_BIG	// RealRTCWCoop
+		cvar "r_bloom"
+		cvarFloatList { "@GENERAL_NO" 0 "@GENERAL_YES" 1 }
+		rect 0 24 600 22
+	  	textalign ITEM_ALIGN_RIGHT
+	  	textalignx 280
+	  	textaligny 16
+		textscale .32
+		style WINDOW_STYLE_FILLED
+		backcolor 1 1 1 .07
+	  	forecolor 1 1 1 1
+	  	visible 0
+		action { uiScript glCustom }
+		mouseEnter { setitemcolor vk_lightblooms backcolor .3 0.5 0.2 .25 ; show tip_vk_lightblooms ; show tipbox }
+		mouseExit { setitemcolor vk_lightblooms backcolor 1 1 1 .07 ; hide tip_vk_lightblooms ; hide tipbox }
+	}
+
+	itemDef {
+		name vk_back
+		group vulkanpage
+		type ITEM_TYPE_BUTTON
+		text "@MAIN_BACK"
+		textfont UI_FONT_BIG	// RealRTCWCoop
+		textscale .32
+		textalign ITEM_ALIGN_CENTER
+		textalignx 290
+		textaligny 16
+		rect 0 266 600 22
+		style WINDOW_STYLE_FILLED
+		backcolor 1 1 1 .07
+		forecolor 1 1 1 1
+		visible 0
+		action { play "sound/misc/kcaction.wav" ; hide vulkanpage ; hide tipbox ; hide grpGraphicsTip ; show graphics ; show graphicsapply ; show grpGraphicsNav }
+		mouseEnter { setitemcolor vk_back backcolor .3 0.5 0.2 .25 ; show tip_vk_back ; show tipbox }
+		mouseExit { setitemcolor vk_back backcolor 1 1 1 .07 ; hide tip_vk_back ; hide tipbox }
+	}
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 /////////////////////////////        REND2 - COLUMN A: MATERIALS / ADVANCED            //////////////////////////////////////////////
@@ -1504,6 +1594,22 @@ itemDef {
 		style WINDOW_STYLE_EMPTY
 		rect 15 292 570 28
 		text "@SYSTEM_TIP_TAB_PERFORMANCE"
+		textfont UI_FONT_BIG
+		textscale .23
+		textalign ITEM_ALIGN_LEFT
+		textalignx 0
+		textaligny 18
+		forecolor 1 1 1 1
+		visible 0
+		decoration
+	}
+
+	itemDef {
+		name tip_tab_vulkan
+		group grpGraphicsTip
+		style WINDOW_STYLE_EMPTY
+		rect 15 292 570 28
+		text "@SYSTEM_TIP_TAB_VULKAN"
 		textfont UI_FONT_BIG
 		textscale .23
 		textalign ITEM_ALIGN_LEFT
@@ -2208,6 +2314,54 @@ itemDef {
 		style WINDOW_STYLE_EMPTY
 		rect 15 292 570 28
 		text "@SYSTEM_TIP_R2_BACK"
+		textfont UI_FONT_BIG
+		textscale .23
+		textalign ITEM_ALIGN_LEFT
+		textalignx 0
+		textaligny 18
+		forecolor 1 1 1 1
+		visible 0
+		decoration
+	}
+
+	itemDef {
+		name tip_vk_softparticles
+		group grpGraphicsTip
+		style WINDOW_STYLE_EMPTY
+		rect 15 292 570 28
+		text "@SYSTEM_TIP_VK_SOFTPARTICLES"
+		textfont UI_FONT_BIG
+		textscale .23
+		textalign ITEM_ALIGN_LEFT
+		textalignx 0
+		textaligny 18
+		forecolor 1 1 1 1
+		visible 0
+		decoration
+	}
+
+	itemDef {
+		name tip_vk_lightblooms
+		group grpGraphicsTip
+		style WINDOW_STYLE_EMPTY
+		rect 15 292 570 28
+		text "@SYSTEM_TIP_VK_LIGHTBLOOMS"
+		textfont UI_FONT_BIG
+		textscale .23
+		textalign ITEM_ALIGN_LEFT
+		textalignx 0
+		textaligny 18
+		forecolor 1 1 1 1
+		visible 0
+		decoration
+	}
+
+	itemDef {
+		name tip_vk_back
+		group grpGraphicsTip
+		style WINDOW_STYLE_EMPTY
+		rect 15 292 570 28
+		text "@SYSTEM_TIP_VK_BACK"
 		textfont UI_FONT_BIG
 		textscale .23
 		textalign ITEM_ALIGN_LEFT

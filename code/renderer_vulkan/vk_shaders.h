@@ -60,4 +60,9 @@ extern VkShaderModule vk_luminance_fs;
 extern VkShaderModule vk_fullscreen_vs;
 extern VkShaderModule vk_gamma_fs;
 
+extern VkShaderModule vk_bloom_extract_fs;
+extern VkShaderModule vk_bloom_downsample_fs;
+extern VkShaderModule vk_bloom_upsample_fs;
+extern VkShaderModule vk_bloom_composite_fs;
+
 #endif // VK_SHADERS_H_
