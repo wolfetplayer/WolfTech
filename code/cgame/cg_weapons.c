@@ -5877,7 +5877,18 @@ void CG_MissileHitWall( int weapon, int clientNum, vec3_t origin, vec3_t dir, in
 			shakeDur = 2800;
 			shakeRad = 8192;
 
-			if ( cg_gameType.integer <= GT_SINGLE_PLAYER ) {
+			if ( CG_PointContents( origin, 0 ) & CONTENTS_WATER ) {
+				sfx = cgs.media.sfx_grenexpWater;
+				sfx2 = 0;
+
+				VectorCopy( origin, tmpv );
+				tmpv[2] += 10000;
+
+				trap_CM_BoxTrace( &trace, tmpv, origin, NULL, NULL, 0, MASK_WATER );
+				CG_WaterRipple( cgs.media.wakeMarkShaderAnim, trace.endpos, dir, 150, 1000 );
+
+				CG_AddDirtBulletParticles( trace.endpos, dir, 400, 900, 15, 0.5f, 256, 128, 0.125f, "water_splash" );
+			} else if ( cg_gameType.integer <= GT_SINGLE_PLAYER ) {
 				VectorScale( dir, 16, sprVel );
 
 				for ( i = 0; i < 5; i++ ) {
@@ -5914,7 +5925,17 @@ void CG_MissileHitWall( int weapon, int clientNum, vec3_t origin, vec3_t dir, in
 			shakeDur = 800;
 			shakeRad = 1000;
 
-			if ( cg_gameType.integer <= GT_SINGLE_PLAYER ) {
+			if ( CG_PointContents( origin, 0 ) & CONTENTS_WATER ) {
+				sfx = cgs.media.sfx_grenexpWater;
+
+				VectorCopy( origin, tmpv );
+				tmpv[2] += 10000;
+
+				trap_CM_BoxTrace( &trace, tmpv, origin, NULL, NULL, 0, MASK_WATER );
+				CG_WaterRipple( cgs.media.wakeMarkShaderAnim, trace.endpos, dir, 150, 1000 );
+
+				CG_AddDirtBulletParticles( trace.endpos, dir, 400, 900, 15, 0.5f, 256, 128, 0.125f, "water_splash" );
+			} else if ( cg_gameType.integer <= GT_SINGLE_PLAYER ) {
 				CG_ParticleExplosion( "explode1", sprOrg, sprVel, 1400, 40, 70 );
 
 				for ( i = 0; i < 4; i++ ) {
