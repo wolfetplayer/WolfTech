@@ -130,6 +130,9 @@ static uint32_t s_idxWrite;
 // This frame's region within each (now VK_FRAMES_IN_FLIGHT-sized) buffer; the write cursors above stay region-relative, added in at write/bind time.
 static uint32_t s_idxRegionBase;
 
+static cvar_t *r_showtris;
+static qboolean s_showtrisEntities = qfalse; // set once per vk_entity_draw_all call, read by DrawLerpSurface/DrawSkinSurface
+
 void vk_entity_begin_frame( void ) {
 	s_idxWrite = 0;
 	s_lerpVertWrite = 0;
@@ -1789,6 +1792,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 		int s;
 		uint32_t idxBase = s_idxWrite;
 		qboolean usingEnvmapLayout = qfalse;
+		qboolean wireframeDrawn = qfalse;
 		qboolean staticPipelineAvailable = animBuf->uvBuffer != VK_NULL_HANDLE && vk_entity_lerp_envmap_static_vs != VK_NULL_HANDLE;
 
 		vk_profile_cpu_zone_begin( VKPROF_ENTITY_STAGE_WRITE );
@@ -1871,6 +1875,12 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				qvkCmdBindVertexBuffers( vk.command_buffer, 2, 1, &s_lerpVertexBuffer, &dynOffset ); // offset always differs per stage, nothing to dedup
 				vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageImage->vk_descriptor, 0, NULL );
 				qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)numTriangles * 3, 1, 0, 0, 0 );
+
+				if ( s_showtrisEntities && !wireframeDrawn ) {
+					vk_bind_pipeline_cached( vk.pipeline_entity_lerp_wireframe );
+					qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)numTriangles * 3, 1, 0, 0, 0 );
+					wireframeDrawn = qtrue;
+				}
 			}
 		}
 
@@ -2121,6 +2131,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 	{
 		int s;
 		uint32_t idxBase = s_idxWrite;
+		qboolean wireframeDrawn = qfalse;
 
 		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, ent, numVerts, baseVerts,
 			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite], qfalse, qfalse );
@@ -2147,6 +2158,12 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			qvkCmdBindVertexBuffers( vk.command_buffer, 1, 1, &s_lerpVertexBuffer, &dynOffset ); // offset always differs per stage, nothing to dedup
 			vk_bind_descriptor_set_cached( vk.skin_pipeline_layout, 0, stageImage->vk_descriptor, 0, NULL );
 			qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)numTriangles * 3, 1, 0, 0, 0 );
+
+			if ( s_showtrisEntities && !wireframeDrawn && vk.pipeline_entity_skin_wireframe != VK_NULL_HANDLE ) {
+				vk_bind_pipeline_cached( vk.pipeline_entity_skin_wireframe );
+				qvkCmdDrawIndexed( vk.command_buffer, (uint32_t)numTriangles * 3, 1, 0, 0, 0 );
+				wireframeDrawn = qtrue;
+			}
 		}
 
 		s_lerpVertWrite += (uint32_t)numVerts * (uint32_t)shaderPtr->numStages;
@@ -3176,6 +3193,10 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 	if ( !r_lodbias ) {
 		r_lodbias = ri.Cvar_Get( "r_lodbias", "0", CVAR_ARCHIVE );
 	}
+	if ( !r_showtris ) {
+		r_showtris = ri.Cvar_Get( "r_showtris", "0", CVAR_CHEAT );
+	}
+	s_showtrisEntities = r_showtris->integer && vk.pipeline_entity_lerp_wireframe != VK_NULL_HANDLE;
 	s_weaponDbgFrame++;
 	dbgFrame = r_vk_debugWeapon->integer && ( s_weaponDbgFrame % 10 ) == 0;
 

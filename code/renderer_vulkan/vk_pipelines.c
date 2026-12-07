@@ -1614,6 +1614,8 @@ static void vk_resetWorldDlightPipelineCache( void );
 static void vk_destroyWorldDlightPipelineCache( void );
 static void vk_resetWorldDlightWavePipelineCache( void );
 static void vk_destroyWorldDlightWavePipelineCache( void );
+static void GetEntityLerpAttribs( VkVertexInputBindingDescription bindings[3], VkVertexInputAttributeDescription attribs[5] );
+static void GetEntitySkinAttribs( VkVertexInputBindingDescription bindings[2], VkVertexInputAttributeDescription attribs[7] );
 
 // world_lightmap.vert/.frag's spec constants: clip_plane is constant_id 0 (not single_texture's 2), alpha_test_func is constant_id 1.
 typedef struct {
@@ -1776,6 +1778,33 @@ void vk_create3DPipelines( void ) {
 			VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
 			VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP ) : VK_NULL_HANDLE;
 
+	// r_showtris entity overlay, same reuse-the-real-shader-just-change-polygon-mode approach as pipeline_world_wireframe above.
+	if ( vk.features.fillModeNonSolid ) {
+		VkVertexInputBindingDescription lerpBindings[3];
+		VkVertexInputAttributeDescription lerpAttribs[5];
+		VkVertexInputBindingDescription skinBindings[2];
+		VkVertexInputAttributeDescription skinAttribs[9];
+
+		GetEntityLerpAttribs( lerpBindings, lerpAttribs );
+		vk.pipeline_entity_lerp_wireframe = create_pipeline_ex( vk_entity_lerp_vs, vk_single_texture_fs, vk.pipeline_layout, NULL,
+			lerpBindings, 3, lerpAttribs, 5, VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO,
+			VK_TRUE, VK_CULL_MODE_NONE, VK_POLYGON_MODE_LINE, VK_FALSE, VK_TRUE,
+			VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+			VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+
+		GetEntitySkinAttribs( skinBindings, skinAttribs );
+		skinAttribs[7].location = 7; skinAttribs[7].binding = 1; skinAttribs[7].format = VK_FORMAT_R8G8B8A8_UNORM; skinAttribs[7].offset = offsetof( vkEntityDynamicVert_t, color );
+		skinAttribs[8].location = 8; skinAttribs[8].binding = 1; skinAttribs[8].format = VK_FORMAT_R32G32_SFLOAT; skinAttribs[8].offset = offsetof( vkEntityDynamicVert_t, uv );
+		vk.pipeline_entity_skin_wireframe = create_pipeline_ex( vk_entity_skin_vs, vk_single_texture_fs, vk.skin_pipeline_layout, NULL,
+			skinBindings, 2, skinAttribs, 9, VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO,
+			VK_TRUE, VK_CULL_MODE_NONE, VK_POLYGON_MODE_LINE, VK_FALSE, VK_TRUE,
+			VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+			VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+	} else {
+		vk.pipeline_entity_lerp_wireframe = VK_NULL_HANDLE;
+		vk.pipeline_entity_skin_wireframe = VK_NULL_HANDLE;
+	}
+
 	// Coronas' occlusion-visibility probe (vk_flares.c): depth-tested like real geometry, writes neither depth nor color.
 	vk.pipeline_occlusion_probe = create_pipeline_ex( vk_single_texture_vs, vk_single_texture_fs, vk.pipeline_layout, &specInfo,
 		&binding2d, 1, attribs2d, 3, VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO,
@@ -1857,6 +1886,8 @@ void vk_destroy3DPipelines( void ) {
 	}
 	qvkDestroyPipeline( vk.device, vk.pipeline_sky, NULL );
 	qvkDestroyPipeline( vk.device, vk.pipeline_world_wireframe, NULL );
+	qvkDestroyPipeline( vk.device, vk.pipeline_entity_lerp_wireframe, NULL );
+	qvkDestroyPipeline( vk.device, vk.pipeline_entity_skin_wireframe, NULL );
 	qvkDestroyPipeline( vk.device, vk.pipeline_occlusion_probe, NULL );
 	qvkDestroyPipeline( vk.device, vk.pipeline_shadow_volume_incr, NULL );
 	qvkDestroyPipeline( vk.device, vk.pipeline_shadow_volume_decr, NULL );
