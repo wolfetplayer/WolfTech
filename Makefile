@@ -2001,6 +2001,7 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/vk_draw3d.o \
   $(B)/renderer_vulkan/vk_sky.o \
   $(B)/renderer_vulkan/vk_poly.o \
+  $(B)/renderer_vulkan/vk_rail.o \
   $(B)/renderer_vulkan/vk_soft.o \
   $(B)/renderer_vulkan/vk_capture.o \
   $(B)/renderer_vulkan/vk_gamma.o \

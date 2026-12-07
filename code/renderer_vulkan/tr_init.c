@@ -53,6 +53,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "vk_entity.h"
 #include "vk_sky.h"
 #include "vk_poly.h"
+#include "vk_rail.h"
 #include "vk_soft.h"
 #include "vk_world.h"
 #include "vk_flares.h"
@@ -341,6 +342,12 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 	}
 	vk_profile_zone_end( VKPROF_POLY );
 
+	{
+		int numRailEntities;
+		const refEntity_t *railEntities = R_GetSceneEntities( &numRailEntities );
+		vk_rail_draw( railEntities, numRailEntities, viewProj, fogPush, fd->viewaxis, fd->vieworg, R_InMirrorView() );
+	}
+
 	// Coronas are real-world effects (torches, treasure glow, fuses) -- skip the sky room and any mirror/portal recursion.
 	if ( !( fd->rdflags & RDF_NOWORLDMODEL ) && !isSkyboxPortalScene && !R_InPortalView() ) {
 		vk_profile_zone_begin( VKPROF_FLARES );
@@ -458,6 +465,7 @@ static void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	vk_entity_begin_frame();
 	vk_poly_begin_frame();
 	vk_shadows_begin_frame();
+	vk_rail_begin_frame();
 	R_BeginFrameSkyboxOrder();
 	vk_profile_zone_end( VKPROF_FRAME_SETUP );
 
