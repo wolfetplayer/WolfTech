@@ -93,7 +93,7 @@ void vk_soft_createResources( uint32_t width, uint32_t height ) {
 		image_desc.extent.depth = 1;
 		image_desc.mipLevels = 1;
 		image_desc.arrayLayers = 1;
-		image_desc.samples = VK_SAMPLE_COUNT_1_BIT;
+		image_desc.samples = vk.msaa_samples; // must match vk.depth_image's sample count -- vkCmdCopyImage requires equal samples on both sides
 		image_desc.tiling = VK_IMAGE_TILING_OPTIMAL;
 		image_desc.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 		image_desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;

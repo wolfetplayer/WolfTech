@@ -9,6 +9,7 @@ void vk_destroyShaderModules( void );
 extern VkShaderModule vk_single_texture_vs;
 extern VkShaderModule vk_single_texture_fs;
 extern VkShaderModule vk_single_texture_soft_fs;
+extern VkShaderModule vk_single_texture_soft_ms_fs;
 
 extern VkShaderModule vk_world_lightmap_vs;
 extern VkShaderModule vk_world_lightmap_fs;
