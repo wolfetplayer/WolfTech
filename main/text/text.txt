@@ -437,6 +437,7 @@ SYSTEM_APPLY                       "Apply"
 
 SYSTEM_VULKAN                       "Vulkan"
 SYSTEM_SOFTPARTICLES_LABEL          "Soft Particles:"
+SYSTEM_VIGNETTE_LABEL               "Vignette:"
 
 //=============================================================
 // SYSTEM / REND2 (system.menu / ingame_system.menu)
@@ -568,6 +569,7 @@ SYSTEM_TIP_R2_APPLY                "Applies Rend2 settings changes, which may br
 SYSTEM_TIP_R2_BACK                 "Returns to the main Graphics settings."
 SYSTEM_TIP_VK_SOFTPARTICLES        "Smooths the intersection between particles and solid geometry."
 SYSTEM_TIP_VK_LIGHTBLOOMS          "Toggles a glow effect around bright light sources."
+SYSTEM_TIP_VK_VIGNETTE             "Darkens the edges of the screen for a cinematic look."
 SYSTEM_TIP_VK_BACK                 "Returns to the main Graphics settings."
 
 SYSTEM_SOUND                       "Sound"

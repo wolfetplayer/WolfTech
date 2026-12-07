@@ -1,8 +1,11 @@
+#include <string.h>
+#include <math.h>
 #include "VKimpl.h"
 #include "vk_instance.h"
 #include "vk_image.h"
 #include "vk_shaders.h"
 #include "vk_cmd.h"
+#include "vk_pipelines.h"
 #include "glConfig.h"
 #include "vk_gamma.h"
 
@@ -17,6 +20,17 @@ static VkDescriptorPool s_pool;
 static VkDescriptorSet s_descSet;
 static VkFramebuffer s_framebuffers[MAX_SWAPCHAIN_IMAGES];
 static qboolean s_resourcesReady;
+
+static cvar_t *r_vkVignette;
+#define VK_VIGNETTE_GRID 9
+#define VK_VIGNETTE_CELLS ( VK_VIGNETTE_GRID - 1 )
+#define VK_VIGNETTE_VERTS ( VK_VIGNETTE_CELLS * VK_VIGNETTE_CELLS * 6 )
+#define VK_VIGNETTE_INNER_RADIUS 0.5f
+static VkPipeline s_vignettePipeline;
+static VkBuffer s_vignetteBuffer;
+static VkDeviceMemory s_vignetteMemory;
+static vk2d_vertex_t *s_vignetteMapped;
+static float s_vignetteLastStrength = -1.0f;
 
 void vk_createSceneColorImage( uint32_t width, uint32_t height ) {
 	VkImageCreateInfo image_desc;
@@ -305,6 +319,258 @@ static void create_pipeline( void ) {
 	VK_CHECK( qvkCreateGraphicsPipelines( vk.device, vk.pipeline_cache, 1, &desc, NULL, &s_pipeline ) );
 }
 
+typedef struct {
+	int32_t alpha_test_func;
+	int32_t color_op;
+	int32_t clip_plane;
+	int32_t fog_enabled;
+} vignetteSpecData_t;
+
+static void VignetteCornerAlpha( float nx, float ny, float strength, byte *outAlpha ) {
+	float radius = sqrtf( nx * nx + ny * ny ) * 0.70710678f;
+	float weight;
+
+	if ( radius <= VK_VIGNETTE_INNER_RADIUS ) {
+		weight = 0.0f;
+	} else if ( radius >= 1.0f ) {
+		weight = 1.0f;
+	} else {
+		weight = ( radius - VK_VIGNETTE_INNER_RADIUS ) / ( 1.0f - VK_VIGNETTE_INNER_RADIUS );
+	}
+	weight = weight * weight * ( 3.0f - 2.0f * weight );
+	*outAlpha = (byte)( weight * strength * 255.0f + 0.5f );
+}
+
+static void BuildVignetteGrid( float strength ) {
+	int i, j, k = 0;
+	float step = 2.0f / (float)VK_VIGNETTE_CELLS;
+
+	for ( j = 0; j < VK_VIGNETTE_CELLS; j++ ) {
+		for ( i = 0; i < VK_VIGNETTE_CELLS; i++ ) {
+			float x0 = -1.0f + (float)i * step;
+			float x1 = -1.0f + (float)( i + 1 ) * step;
+			float y0 = -1.0f + (float)j * step;
+			float y1 = -1.0f + (float)( j + 1 ) * step;
+			vk2d_vertex_t corners[4];
+			int idx[6] = { 0, 1, 2, 0, 2, 3 };
+			int c;
+
+			corners[0].pos[0] = x0; corners[0].pos[1] = y0; corners[0].pos[2] = 0.0f;
+			corners[1].pos[0] = x1; corners[1].pos[1] = y0; corners[1].pos[2] = 0.0f;
+			corners[2].pos[0] = x1; corners[2].pos[1] = y1; corners[2].pos[2] = 0.0f;
+			corners[3].pos[0] = x0; corners[3].pos[1] = y1; corners[3].pos[2] = 0.0f;
+
+			for ( c = 0; c < 4; c++ ) {
+				byte alpha;
+				VignetteCornerAlpha( corners[c].pos[0], corners[c].pos[1], strength, &alpha );
+				corners[c].color[0] = 0; corners[c].color[1] = 0; corners[c].color[2] = 0; corners[c].color[3] = alpha;
+				corners[c].uv[0] = 0.0f; corners[c].uv[1] = 0.0f;
+			}
+
+			for ( c = 0; c < 6; c++ ) {
+				s_vignetteMapped[k++] = corners[idx[c]];
+			}
+		}
+	}
+}
+
+static void create_vignette_buffer( void ) {
+	VkBufferCreateInfo buf_desc;
+	VkMemoryRequirements mem_reqs;
+	VkMemoryAllocateInfo alloc_info;
+
+	buf_desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	buf_desc.pNext = NULL;
+	buf_desc.flags = 0;
+	buf_desc.size = (VkDeviceSize)VK_VIGNETTE_VERTS * sizeof( vk2d_vertex_t );
+	buf_desc.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+	buf_desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	buf_desc.queueFamilyIndexCount = 0;
+	buf_desc.pQueueFamilyIndices = NULL;
+	VK_CHECK( qvkCreateBuffer( vk.device, &buf_desc, NULL, &s_vignetteBuffer ) );
+
+	qvkGetBufferMemoryRequirements( vk.device, s_vignetteBuffer, &mem_reqs );
+
+	alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+	alloc_info.pNext = NULL;
+	alloc_info.allocationSize = mem_reqs.size;
+	alloc_info.memoryTypeIndex = vk_find_memory_type( mem_reqs.memoryTypeBits,
+		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT );
+	VK_CHECK( qvkAllocateMemory( vk.device, &alloc_info, NULL, &s_vignetteMemory ) );
+	VK_CHECK( qvkBindBufferMemory( vk.device, s_vignetteBuffer, s_vignetteMemory, 0 ) );
+	VK_CHECK( qvkMapMemory( vk.device, s_vignetteMemory, 0, VK_WHOLE_SIZE, 0, (void **)&s_vignetteMapped ) );
+}
+
+static void create_vignette_pipeline( void ) {
+	VkPipelineShaderStageCreateInfo stages[2];
+	VkVertexInputBindingDescription binding;
+	VkVertexInputAttributeDescription attribs[3];
+	VkPipelineVertexInputStateCreateInfo vertex_input;
+	VkPipelineInputAssemblyStateCreateInfo input_assembly;
+	VkPipelineViewportStateCreateInfo viewport_state;
+	VkPipelineRasterizationStateCreateInfo rasterization;
+	VkPipelineMultisampleStateCreateInfo multisample;
+	VkPipelineDepthStencilStateCreateInfo depth_stencil;
+	VkPipelineColorBlendAttachmentState blend_attachment;
+	VkPipelineColorBlendStateCreateInfo blend_state;
+	VkDynamicState dynamic_states[2];
+	VkPipelineDynamicStateCreateInfo dynamic_state;
+	VkGraphicsPipelineCreateInfo desc;
+	vignetteSpecData_t spec_data;
+	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationInfo specInfo;
+
+	spec_data.alpha_test_func = 0;
+	spec_data.color_op = 0;
+	spec_data.clip_plane = 0;
+	spec_data.fog_enabled = 0;
+	spec_entries[0].constantID = 0; spec_entries[0].offset = offsetof( vignetteSpecData_t, alpha_test_func ); spec_entries[0].size = sizeof( int32_t );
+	spec_entries[1].constantID = 1; spec_entries[1].offset = offsetof( vignetteSpecData_t, color_op ); spec_entries[1].size = sizeof( int32_t );
+	spec_entries[2].constantID = 2; spec_entries[2].offset = offsetof( vignetteSpecData_t, clip_plane ); spec_entries[2].size = sizeof( int32_t );
+	spec_entries[3].constantID = 3; spec_entries[3].offset = offsetof( vignetteSpecData_t, fog_enabled ); spec_entries[3].size = sizeof( int32_t );
+	specInfo.mapEntryCount = 4;
+	specInfo.pMapEntries = spec_entries;
+	specInfo.dataSize = sizeof( spec_data );
+	specInfo.pData = &spec_data;
+
+	stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+	stages[0].pNext = NULL;
+	stages[0].flags = 0;
+	stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+	stages[0].module = vk_single_texture_vs;
+	stages[0].pName = "main";
+	stages[0].pSpecializationInfo = &specInfo;
+
+	stages[1] = stages[0];
+	stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+	stages[1].module = vk_single_texture_fs;
+
+	binding.binding = 0;
+	binding.stride = sizeof( vk2d_vertex_t );
+	binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+	attribs[0].location = 0; attribs[0].binding = 0; attribs[0].format = VK_FORMAT_R32G32B32_SFLOAT; attribs[0].offset = offsetof( vk2d_vertex_t, pos );
+	attribs[1].location = 1; attribs[1].binding = 0; attribs[1].format = VK_FORMAT_R8G8B8A8_UNORM; attribs[1].offset = offsetof( vk2d_vertex_t, color );
+	attribs[2].location = 2; attribs[2].binding = 0; attribs[2].format = VK_FORMAT_R32G32_SFLOAT; attribs[2].offset = offsetof( vk2d_vertex_t, uv );
+
+	vertex_input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+	vertex_input.pNext = NULL;
+	vertex_input.flags = 0;
+	vertex_input.vertexBindingDescriptionCount = 1;
+	vertex_input.pVertexBindingDescriptions = &binding;
+	vertex_input.vertexAttributeDescriptionCount = 3;
+	vertex_input.pVertexAttributeDescriptions = attribs;
+
+	input_assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+	input_assembly.pNext = NULL;
+	input_assembly.flags = 0;
+	input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+	input_assembly.primitiveRestartEnable = VK_FALSE;
+
+	viewport_state.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+	viewport_state.pNext = NULL;
+	viewport_state.flags = 0;
+	viewport_state.viewportCount = 1;
+	viewport_state.pViewports = NULL;
+	viewport_state.scissorCount = 1;
+	viewport_state.pScissors = NULL;
+
+	rasterization.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+	rasterization.pNext = NULL;
+	rasterization.flags = 0;
+	rasterization.depthClampEnable = VK_FALSE;
+	rasterization.rasterizerDiscardEnable = VK_FALSE;
+	rasterization.polygonMode = VK_POLYGON_MODE_FILL;
+	rasterization.cullMode = VK_CULL_MODE_NONE;
+	rasterization.frontFace = VK_FRONT_FACE_CLOCKWISE;
+	rasterization.depthBiasEnable = VK_FALSE;
+	rasterization.depthBiasConstantFactor = 0.0f;
+	rasterization.depthBiasClamp = 0.0f;
+	rasterization.depthBiasSlopeFactor = 0.0f;
+	rasterization.lineWidth = 1.0f;
+
+	multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+	multisample.pNext = NULL;
+	multisample.flags = 0;
+	multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+	multisample.sampleShadingEnable = VK_FALSE;
+	multisample.minSampleShading = 1.0f;
+	multisample.pSampleMask = NULL;
+	multisample.alphaToCoverageEnable = VK_FALSE;
+	multisample.alphaToOneEnable = VK_FALSE;
+
+	depth_stencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+	depth_stencil.pNext = NULL;
+	depth_stencil.flags = 0;
+	depth_stencil.depthTestEnable = VK_FALSE;
+	depth_stencil.depthWriteEnable = VK_FALSE;
+	depth_stencil.depthCompareOp = VK_COMPARE_OP_ALWAYS;
+	depth_stencil.depthBoundsTestEnable = VK_FALSE;
+	depth_stencil.stencilTestEnable = VK_FALSE;
+	depth_stencil.front.failOp = VK_STENCIL_OP_KEEP;
+	depth_stencil.front.passOp = VK_STENCIL_OP_KEEP;
+	depth_stencil.front.depthFailOp = VK_STENCIL_OP_KEEP;
+	depth_stencil.front.compareOp = VK_COMPARE_OP_ALWAYS;
+	depth_stencil.front.compareMask = 0xFF;
+	depth_stencil.front.writeMask = 0xFF;
+	depth_stencil.front.reference = 0;
+	depth_stencil.back = depth_stencil.front;
+	depth_stencil.minDepthBounds = 0.0f;
+	depth_stencil.maxDepthBounds = 1.0f;
+
+	blend_attachment.blendEnable = VK_TRUE;
+	blend_attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+	blend_attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+	blend_attachment.colorBlendOp = VK_BLEND_OP_ADD;
+	blend_attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+	blend_attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+	blend_attachment.alphaBlendOp = VK_BLEND_OP_ADD;
+	blend_attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+		VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+
+	blend_state.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+	blend_state.pNext = NULL;
+	blend_state.flags = 0;
+	blend_state.logicOpEnable = VK_FALSE;
+	blend_state.logicOp = VK_LOGIC_OP_COPY;
+	blend_state.attachmentCount = 1;
+	blend_state.pAttachments = &blend_attachment;
+	blend_state.blendConstants[0] = 0.0f;
+	blend_state.blendConstants[1] = 0.0f;
+	blend_state.blendConstants[2] = 0.0f;
+	blend_state.blendConstants[3] = 0.0f;
+
+	dynamic_states[0] = VK_DYNAMIC_STATE_VIEWPORT;
+	dynamic_states[1] = VK_DYNAMIC_STATE_SCISSOR;
+	dynamic_state.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+	dynamic_state.pNext = NULL;
+	dynamic_state.flags = 0;
+	dynamic_state.dynamicStateCount = 2;
+	dynamic_state.pDynamicStates = dynamic_states;
+
+	desc.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+	desc.pNext = NULL;
+	desc.flags = 0;
+	desc.stageCount = 2;
+	desc.pStages = stages;
+	desc.pVertexInputState = &vertex_input;
+	desc.pInputAssemblyState = &input_assembly;
+	desc.pTessellationState = NULL;
+	desc.pViewportState = &viewport_state;
+	desc.pRasterizationState = &rasterization;
+	desc.pMultisampleState = &multisample;
+	desc.pDepthStencilState = &depth_stencil;
+	desc.pColorBlendState = &blend_state;
+	desc.pDynamicState = &dynamic_state;
+	desc.layout = vk.pipeline_layout;
+	desc.renderPass = s_renderPass;
+	desc.subpass = 0;
+	desc.basePipelineHandle = VK_NULL_HANDLE;
+	desc.basePipelineIndex = -1;
+
+	VK_CHECK( qvkCreateGraphicsPipelines( vk.device, vk.pipeline_cache, 1, &desc, NULL, &s_vignettePipeline ) );
+}
+
 void vk_gamma_init( void ) {
 	VkDescriptorSetLayoutBinding binding;
 	VkDescriptorSetLayoutCreateInfo setLayoutDesc;
@@ -315,6 +581,8 @@ void vk_gamma_init( void ) {
 	VkDescriptorPoolCreateInfo pool_desc;
 
 	r_gamma = ri.Cvar_Get( "r_gamma", "1.4", CVAR_ARCHIVE );
+	r_vkVignette = ri.Cvar_Get( "r_vkVignette", "0.4", CVAR_ARCHIVE );
+	s_vignetteLastStrength = -1.0f;
 
 	s_resourcesReady = qfalse;
 
@@ -347,6 +615,8 @@ void vk_gamma_init( void ) {
 	VK_CHECK( qvkCreatePipelineLayout( vk.device, &layoutDesc, NULL, &s_pipelineLayout ) );
 
 	create_pipeline();
+	create_vignette_pipeline();
+	create_vignette_buffer();
 
 	sampler_desc.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
 	sampler_desc.pNext = NULL;
@@ -384,6 +654,13 @@ void vk_gamma_shutdown( void ) {
 	qvkDestroyDescriptorPool( vk.device, s_pool, NULL );
 	qvkDestroySampler( vk.device, s_sampler, NULL );
 	qvkDestroyPipeline( vk.device, s_pipeline, NULL );
+	qvkDestroyPipeline( vk.device, s_vignettePipeline, NULL );
+	if ( s_vignetteMapped ) {
+		qvkUnmapMemory( vk.device, s_vignetteMemory );
+		s_vignetteMapped = NULL;
+	}
+	qvkDestroyBuffer( vk.device, s_vignetteBuffer, NULL );
+	qvkFreeMemory( vk.device, s_vignetteMemory, NULL );
 	qvkDestroyPipelineLayout( vk.device, s_pipelineLayout, NULL );
 	qvkDestroyDescriptorSetLayout( vk.device, s_setLayout, NULL );
 	qvkDestroyRenderPass( vk.device, s_renderPass, NULL );
@@ -502,6 +779,32 @@ void vk_gamma_apply( void ) {
 	qvkCmdPushConstants( vk.command_buffer, s_pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( invGamma ), &invGamma );
 
 	qvkCmdDraw( vk.command_buffer, 3, 1, 0, 0 );
+
+	{
+		float strength = r_vkVignette->value;
+		if ( strength < 0.0f ) strength = 0.0f;
+		if ( strength > 1.0f ) strength = 1.0f;
+
+		if ( strength != s_vignetteLastStrength ) {
+			BuildVignetteGrid( strength );
+			s_vignetteLastStrength = strength;
+		}
+
+		if ( strength > 0.0f ) {
+			float identity[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
+			float push_data[32];
+			VkDeviceSize vbOffset = 0;
+
+			memset( push_data, 0, sizeof( push_data ) );
+			memcpy( push_data, identity, sizeof( identity ) );
+
+			vk_bind_pipeline_cached( s_vignettePipeline );
+			qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push_data ), push_data );
+			vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, R_GetWhiteImage()->vk_descriptor, 0, NULL );
+			qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_vignetteBuffer, &vbOffset );
+			qvkCmdDraw( vk.command_buffer, VK_VIGNETTE_VERTS, 1, 0, 0 );
+		}
+	}
 
 	qvkCmdEndRenderPass( vk.command_buffer );
 }
