@@ -2013,7 +2013,6 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/shaders/Compiled/single_texture_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/single_texture_frag.o \
   $(B)/renderer_vulkan/shaders/Compiled/single_texture_soft_frag.o \
-  $(B)/renderer_vulkan/shaders/Compiled/single_texture_soft_ms_frag.o \
   $(B)/renderer_vulkan/shaders/Compiled/single_texture_clip_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_lightmap_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_lightmap_frag.o \

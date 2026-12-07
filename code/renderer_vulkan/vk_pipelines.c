@@ -815,7 +815,8 @@ void vk_createPipelineLayout( void ) {
 		vk.entity_envmap_pipeline_layout = VK_NULL_HANDLE;
 	}
 
-	vk.softParticlesSupported = ( vk.depthTransferSampledSupported && vk.deviceProperties.limits.maxPushConstantsSize >= 160 ) ? qtrue : qfalse;
+	vk.softParticlesSupported = ( vk.depthTransferSampledSupported && vk.deviceProperties.limits.maxPushConstantsSize >= 160 &&
+		vk.msaa_samples == VK_SAMPLE_COUNT_1_BIT ) ? qtrue : qfalse;
 
 	if ( vk.softParticlesSupported ) {
 		VkDescriptorSetLayoutBinding binding;
@@ -1520,16 +1521,11 @@ VkPipeline vk_getPipelineSoftPoly( VkBlendFactor srcBlend, VkBlendFactor dstBlen
 	s_cachedSoftPolyKeys[s_numCachedSoftPolyPipelines].cullMode = cullMode;
 	s_cachedSoftPolyKeys[s_numCachedSoftPolyPipelines].alphaTestFunc = alphaTestFunc;
 
-	{
-		// Under MSAA, vk.depth_image (and the s_depthImage it's copied into, see vk_soft.c) is multisampled,
-		// so the scene-depth lookup needs a sampler2DMS fragment shader instead of the plain sampler2D one.
-		VkShaderModule softFs = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT ) ? vk_single_texture_soft_ms_fs : vk_single_texture_soft_fs;
-		s_cachedSoftPolyPipelines[s_numCachedSoftPolyPipelines] = create_pipeline_ex( vk_single_texture_vs, softFs,
-			vk.poly_soft_pipeline_layout, &specInfo, &binding2d, 1, attribs2d, 3, VK_TRUE, srcBlend, dstBlend, VK_TRUE, cullMode,
-			VK_POLYGON_MODE_FILL, VK_FALSE, VK_FALSE,
-			VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
-			VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
-	}
+	s_cachedSoftPolyPipelines[s_numCachedSoftPolyPipelines] = create_pipeline_ex( vk_single_texture_vs, vk_single_texture_soft_fs,
+		vk.poly_soft_pipeline_layout, &specInfo, &binding2d, 1, attribs2d, 3, VK_TRUE, srcBlend, dstBlend, VK_TRUE, cullMode,
+		VK_POLYGON_MODE_FILL, VK_FALSE, VK_FALSE,
+		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
 
 	return s_cachedSoftPolyPipelines[s_numCachedSoftPolyPipelines++];
 }
