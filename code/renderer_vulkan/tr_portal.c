@@ -1,6 +1,7 @@
 // tr_portal.c -- see tr_portal.h.
 
 #include <string.h>
+#include <math.h>
 
 #include "tr_local.h"
 #include "tr_main.h"
@@ -34,7 +35,7 @@ void R_GetActivePortalPlane( vec3_t outNormal, float *outDist ) {
 }
 
 // Mirrors code/renderer's R_GetPortalOrientations, trimmed to the world-surface-only case (tr_portal.h).
-static qboolean R_FindPortalCamera( const vec3_t planeNormal, float planeDist,
+static qboolean R_FindPortalCamera( const vec3_t planeNormal, float planeDist, int refTimeMs,
 									 vec3_t outCameraOrigin, vec3_t outCameraAxis[3], qboolean *outIsMirror ) {
 	vec3_t surfaceAxis[3];
 	const refEntity_t *entities;
@@ -71,7 +72,32 @@ static qboolean R_FindPortalCamera( const vec3_t planeNormal, float planeDist,
 			return qtrue;
 		}
 
-		// Remote (periscope-style) portal -- not ported (see tr_portal.h); treated as no match.
+		VectorCopy( e->oldorigin, outCameraOrigin );
+		VectorSubtract( vec3_origin, e->axis[0], outCameraAxis[0] );
+		VectorSubtract( vec3_origin, e->axis[1], outCameraAxis[1] );
+		VectorCopy( e->axis[2], outCameraAxis[2] );
+
+		if ( e->oldframe ) {
+			vec3_t transformed;
+			float rotAng;
+
+			if ( e->frame ) {
+				rotAng = ( refTimeMs / 1000.0f ) * e->frame;
+			} else {
+				rotAng = e->skinNum + sinf( refTimeMs * 0.003f ) * 4.0f;
+			}
+			VectorCopy( outCameraAxis[1], transformed );
+			RotatePointAroundVector( outCameraAxis[1], outCameraAxis[0], transformed, rotAng );
+			CrossProduct( outCameraAxis[0], outCameraAxis[1], outCameraAxis[2] );
+		} else if ( e->skinNum ) {
+			vec3_t transformed;
+			VectorCopy( outCameraAxis[1], transformed );
+			RotatePointAroundVector( outCameraAxis[1], outCameraAxis[0], transformed, (float)e->skinNum );
+			CrossProduct( outCameraAxis[0], outCameraAxis[1], outCameraAxis[2] );
+		}
+
+		*outIsMirror = qfalse;
+		return qtrue;
 	}
 
 	return qfalse;
@@ -91,7 +117,7 @@ qboolean R_TryRenderPortalView( const refdef_t *fd ) {
 		return qfalse;
 	}
 
-	if ( !R_FindPortalCamera( planeNormal, planeDist, cameraOrigin, cameraAxis, &isMirror ) ) {
+	if ( !R_FindPortalCamera( planeNormal, planeDist, fd->time, cameraOrigin, cameraAxis, &isMirror ) ) {
 		return qfalse; // no matching RT_PORTALSURFACE entity yet -- not an error
 	}
 
