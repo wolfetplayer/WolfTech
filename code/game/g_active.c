@@ -530,28 +530,30 @@ if ((g_gametype.integer == GT_COOP_SURVIVAL) && level.time >= client->healthRege
 			if (!ent->aiCharacter){ // no regen for AI
 
 
-			if (ent->health >= client->ps.stats[STAT_MAX_HEALTH] * 0.75)
+			if (client->ps.stats[STAT_PLAYER_CLASS] == PC_MEDIC)
 				{
-					client->healthRegenStartTime = level.time + 500;
-					ent->health += 8;
+					client->healthRegenStartTime = level.time + 300;
+					ent->health += 10;
 
 					if (ent->health > client->ps.stats[STAT_MAX_HEALTH])
 					{
 						ent->health = client->ps.stats[STAT_MAX_HEALTH];
 					}
 				}
-				  else if (ent->health >= client->ps.stats[STAT_MAX_HEALTH] * 0.50 && ent->health < client->ps.stats[STAT_MAX_HEALTH] * 0.75)
+				else if (ent->health >= client->ps.stats[STAT_MAX_HEALTH] * 0.50)
 				{
-					client->healthRegenStartTime = level.time + 750;
-					ent->health += 6; 
-				} else if (ent->health >= client->ps.stats[STAT_MAX_HEALTH] * 0.25 && ent->health < client->ps.stats[STAT_MAX_HEALTH] * 0.50)
+					client->healthRegenStartTime = level.time + 500;
+					ent->health += 10;
+
+					if (ent->health > client->ps.stats[STAT_MAX_HEALTH])
+					{
+						ent->health = client->ps.stats[STAT_MAX_HEALTH];
+					}
+				}
+				else
 				{
-                   	client->healthRegenStartTime = level.time + 1000;
-					ent->health += 4; 
-				}  else if (ent->health < client->ps.stats[STAT_MAX_HEALTH] * 0.25)
-				{
-					client->healthRegenStartTime = level.time + 1500;
-					ent->health += 2;  
+					client->healthRegenStartTime = level.time + 500;
+					ent->health += 5;
 				}
 
 
