@@ -1607,6 +1607,10 @@ typedef struct playerState_s {
 
 	qboolean simpleZoomed;               // networked mirror of cg.simpleZoomed, so spectators/followers see it too
 
+	vec3_t ziplineEnd;
+	float ziplineSpeed;
+	int ziplineStartTime;
+
 } playerState_t;
 
 

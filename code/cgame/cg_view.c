@@ -619,6 +619,11 @@ static void CG_OffsetFirstPersonView( void ) {
 	}
 	angles[ROLL] += delta;
 
+	if ( cg.predictedPlayerState.ziplineSpeed > 0 ) {
+		angles[ROLL] += sin( cg.time * 0.03f ) * 1.5f;
+		angles[PITCH] += sin( cg.time * 0.045f + 1.3f ) * 0.8f;
+	}
+
 //===================================
 
 	// add view height

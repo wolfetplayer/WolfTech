@@ -1417,6 +1417,11 @@ netField_t playerStateFields[] =
 	{ PSF( weaponSlotsSoldier[1] ), 8 },
 	{ PSF( weaponSlotsSoldier[2] ), 8 },
 	{ PSF( weaponSlotsSoldier[3] ), 8 },
+	{ PSF( ziplineEnd[0] ), 0 },
+	{ PSF( ziplineEnd[1] ), 0 },
+	{ PSF( ziplineEnd[2] ), 0 },
+	{ PSF( ziplineSpeed ), 0 },
+	{ PSF( ziplineStartTime ), 32 },
 };
 
 /*

@@ -4976,12 +4976,29 @@ static void CG_ScreenFade( void ) {
 
 
 
+static void CG_ZiplineLoopSound( void ) {
+	int soundIndex;
+
+	if ( cg.snap->ps.ziplineSpeed <= 0 ) {
+		return;
+	}
+
+	soundIndex = cg_entities[ cg.snap->ps.clientNum ].currentState.loopSound;
+	if ( !soundIndex ) {
+		return;
+	}
+
+	CG_S_AddLoopingSound( cg.snap->ps.clientNum, cg.snap->ps.origin, vec3_origin, cgs.gameSounds[ soundIndex ], 255 );
+}
+
 /*
 =================
 CG_Draw2D
 =================
 */
 static void CG_Draw2D(stereoFrame_t stereoFrame) {
+
+	CG_ZiplineLoopSound();
 
 	// if we are taking a levelshot for the menu, don't draw anything
 	if ( cg.levelShot ) {

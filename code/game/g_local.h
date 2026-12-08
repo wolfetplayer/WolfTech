@@ -766,6 +766,9 @@ struct gclient_s {
 	int bleedoutMOD;                 // means of death to use if bleed-out expires into a real death
 	int bleedoutFallEndTime;        // when the falling-down anim finishes and we should settle into wounded_idle_1; 0 once handled
 	int exfilZoneTime;              // GT_COOP_SURVIVAL: level.time this client last stood in a trigger_exfil brush, 0 = never
+
+	gentity_t   *ziplineHead;
+	gentity_t   *ziplineNode;
 };
 
 
@@ -1012,6 +1015,7 @@ gentity_t* G_FindByTargetname( gentity_t *from, const char* match );
 gentity_t* G_FindByTargetnameFast( gentity_t *from, const char* match, int hash );
 void    G_UseTargets( gentity_t *ent, gentity_t *activator );
 void    G_SetMovedir( vec3_t angles, vec3_t movedir );
+void    G_ZiplineThink( gentity_t *ent );
 
 void    G_InitGentity( gentity_t *e );
 gentity_t   *G_Spawn( void );

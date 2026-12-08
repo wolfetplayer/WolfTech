@@ -1294,6 +1294,8 @@ void ClientThink_real( gentity_t *ent ) {
 	// perform a pmove
 	monsterslick = Pmove( &pm );
 
+	G_ZiplineThink( ent );
+
 	if ( g_gametype.integer == GT_COOP_SURVIVAL ) {
 		for ( i = 0; i < level.num_entities; ++i ) {
 			if ( g_entities[i].r.svFlags & SVF_CASTAI && g_entities[i].aiTeam == ent->aiTeam && &g_entities[i] != ent ) {

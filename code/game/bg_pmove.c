@@ -969,6 +969,39 @@ static void PM_GrappleMove( void ) {
 }
 */
 
+static void PM_ZiplineMove( void ) {
+	vec3_t toEnd;
+	float dist;
+	float speed;
+	float elapsed;
+	float step;
+
+	VectorSubtract( pm->ps->ziplineEnd, pm->ps->origin, toEnd );
+	dist = VectorNormalize( toEnd );
+
+	if ( pm->cmd.upmove > 0 || dist < 2.0f ) {
+		VectorScale( toEnd, pm->ps->ziplineSpeed, pm->ps->velocity );
+		pm->ps->ziplineSpeed = 0;
+		return;
+	}
+
+	elapsed = ( pm->cmd.serverTime - pm->ps->ziplineStartTime ) * 0.001f;
+	speed = pm->ps->ziplineSpeed * ( 1.0f + 0.05f * sin( elapsed * 9.0f ) );
+	step = speed * pml.frametime;
+
+	if ( step >= dist ) {
+		VectorCopy( pm->ps->ziplineEnd, pm->ps->origin );
+		VectorScale( toEnd, pm->ps->ziplineSpeed, pm->ps->velocity );
+		pm->ps->ziplineSpeed = 0;
+		return;
+	}
+
+	VectorMA( pm->ps->origin, step, toEnd, pm->ps->origin );
+	VectorScale( toEnd, speed, pm->ps->velocity );
+	pml.groundPlane = qfalse;
+	pm->ps->groundEntityNum = ENTITYNUM_NONE;
+}
+
 /*
 ===================
 PM_WalkMove
@@ -1712,6 +1745,12 @@ static void PM_CheckDuck( void ) {
 		return;
 	}
 
+	if ( pm->ps->ziplineSpeed > 0 ) {
+		pm->maxs[2] = pm->ps->maxs[2];
+		pm->ps->viewheight = pm->ps->standViewHeight;
+		return;
+	}
+
 	if ( pm->cmd.upmove < 0 ) { // duck
 		pm->ps->pm_flags |= PMF_DUCKED;
 	} else
@@ -1755,6 +1794,10 @@ static void PM_Footsteps( void ) {
 	int animResult = -1;
 
 	if ( pm->ps->eFlags & EF_DEAD ) {
+		return;
+	}
+
+	if ( pm->ps->ziplineSpeed > 0 ) {
 		return;
 	}
 
@@ -4997,7 +5040,9 @@ void PmoveSingle( pmove_t *pmove ) {
 		PM_DropTimers();
 	}
 
-	if ( pm->ps->powerups[PW_FLIGHT] ) {
+	if ( pm->ps->ziplineSpeed > 0 ) {
+		PM_ZiplineMove();
+	} else if ( pm->ps->powerups[PW_FLIGHT] ) {
 		// flight powerup doesn't allow jump and has different friction
 		PM_FlyMove();
 // RF, removed grapple flag since it's not used

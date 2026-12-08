@@ -985,6 +985,24 @@ up to 4 control points.
 "control4"	optional 4th control point
 </point>
 
+<point name="info_zipline" color="0 1 1" box="-8 -8 -8 8 8 8">
+Zipline cable node. Place a func_invisible_user near the start and target it
+at this entity; a player who activates it rides from here to the next
+info_zipline or path_corner named by "target".
+Target: next info_zipline/path_corner node and other targets to fire on
+arrival at this node (same convention as path_corner).
+To bend the cable, chain more info_zipline (or path_corner) nodes via
+"target". The final node in the chain has no info_zipline/path_corner among
+its targets, so the ride ends there; it can still target ordinary entities
+to fire them on arrival.
+"targetname"	name the activating func_invisible_user's "target" points at
+"target"	the next info_zipline/path_corner node, and/or other targets to fire
+"speed"		travel speed for the leg leaving this node, default 350
+"sndstart"	sound played once when the player attaches, default sound/movers/zipline_start.wav
+"sndloop"	looping sound played while riding, default sound/movers/zipline_loop.wav
+"sndend"	sound played once on arrival or early release, default sound/movers/zipline_end.wav
+</point>
+
 <group name="func_train_rotating" color="0 .5 .8">
 *** use script_mover instead ***
 
