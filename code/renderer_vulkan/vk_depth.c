@@ -119,9 +119,72 @@ void vk_createDepthResources( uint32_t width, uint32_t height ) {
 	view_desc.subresourceRange.baseArrayLayer = 0;
 	view_desc.subresourceRange.layerCount = 1;
 	VK_CHECK( qvkCreateImageView( vk.device, &view_desc, NULL, &vk.depth_view ) );
+
+	vk.depthResolveActive = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT && vk.depthResolveSupported &&
+		( formatProps.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT ) ) ? qtrue : qfalse;
+
+	if ( vk.depthResolveActive ) {
+		VkImageCreateInfo resolved_image_desc;
+		resolved_image_desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+		resolved_image_desc.pNext = NULL;
+		resolved_image_desc.flags = 0;
+		resolved_image_desc.imageType = VK_IMAGE_TYPE_2D;
+		resolved_image_desc.format = vk.depth_format;
+		resolved_image_desc.extent.width = width;
+		resolved_image_desc.extent.height = height;
+		resolved_image_desc.extent.depth = 1;
+		resolved_image_desc.mipLevels = 1;
+		resolved_image_desc.arrayLayers = 1;
+		resolved_image_desc.samples = VK_SAMPLE_COUNT_1_BIT;
+		resolved_image_desc.tiling = VK_IMAGE_TILING_OPTIMAL;
+		resolved_image_desc.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+		resolved_image_desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+		resolved_image_desc.queueFamilyIndexCount = 0;
+		resolved_image_desc.pQueueFamilyIndices = NULL;
+		resolved_image_desc.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		VK_CHECK( qvkCreateImage( vk.device, &resolved_image_desc, NULL, &vk.resolved_depth_image ) );
+
+		VkMemoryRequirements resolved_mem_reqs;
+		qvkGetImageMemoryRequirements( vk.device, vk.resolved_depth_image, &resolved_mem_reqs );
+
+		VkMemoryAllocateInfo resolved_alloc_info;
+		resolved_alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+		resolved_alloc_info.pNext = NULL;
+		resolved_alloc_info.allocationSize = resolved_mem_reqs.size;
+		resolved_alloc_info.memoryTypeIndex = vk_find_memory_type( resolved_mem_reqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT );
+		VK_CHECK( qvkAllocateMemory( vk.device, &resolved_alloc_info, NULL, &vk.resolved_depth_memory ) );
+		VK_CHECK( qvkBindImageMemory( vk.device, vk.resolved_depth_image, vk.resolved_depth_memory, 0 ) );
+
+		VkImageViewCreateInfo resolved_view_desc;
+		resolved_view_desc.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+		resolved_view_desc.pNext = NULL;
+		resolved_view_desc.flags = 0;
+		resolved_view_desc.image = vk.resolved_depth_image;
+		resolved_view_desc.viewType = VK_IMAGE_VIEW_TYPE_2D;
+		resolved_view_desc.format = vk.depth_format;
+		resolved_view_desc.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
+		resolved_view_desc.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
+		resolved_view_desc.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
+		resolved_view_desc.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
+		resolved_view_desc.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+		resolved_view_desc.subresourceRange.baseMipLevel = 0;
+		resolved_view_desc.subresourceRange.levelCount = 1;
+		resolved_view_desc.subresourceRange.baseArrayLayer = 0;
+		resolved_view_desc.subresourceRange.layerCount = 1;
+		VK_CHECK( qvkCreateImageView( vk.device, &resolved_view_desc, NULL, &vk.resolved_depth_view ) );
+	} else {
+		vk.resolved_depth_image = VK_NULL_HANDLE;
+		vk.resolved_depth_memory = VK_NULL_HANDLE;
+		vk.resolved_depth_view = VK_NULL_HANDLE;
+	}
 }
 
 void vk_destroyDepthResources( void ) {
+	if ( vk.depthResolveActive ) {
+		qvkDestroyImageView( vk.device, vk.resolved_depth_view, NULL );
+		qvkDestroyImage( vk.device, vk.resolved_depth_image, NULL );
+		qvkFreeMemory( vk.device, vk.resolved_depth_memory, NULL );
+	}
 	qvkDestroyImageView( vk.device, vk.depth_view, NULL );
 	qvkDestroyImage( vk.device, vk.depth_image, NULL );
 	qvkFreeMemory( vk.device, vk.depth_memory, NULL );

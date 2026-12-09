@@ -81,6 +81,38 @@ void vk_soft_createResources( uint32_t width, uint32_t height ) {
 		return;
 	}
 
+	if ( vk.depthResolveActive ) {
+		VkDescriptorSetAllocateInfo allocInfo;
+		VkDescriptorImageInfo imageInfo;
+		VkWriteDescriptorSet write;
+
+		allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		allocInfo.pNext = NULL;
+		allocInfo.descriptorPool = s_pool;
+		allocInfo.descriptorSetCount = 1;
+		allocInfo.pSetLayouts = &vk.soft_depth_set_layout;
+		VK_CHECK( qvkAllocateDescriptorSets( vk.device, &allocInfo, &s_descSet ) );
+
+		imageInfo.sampler = s_sampler;
+		imageInfo.imageView = vk.resolved_depth_view;
+		imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+		write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		write.pNext = NULL;
+		write.dstSet = s_descSet;
+		write.dstBinding = 0;
+		write.dstArrayElement = 0;
+		write.descriptorCount = 1;
+		write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		write.pImageInfo = &imageInfo;
+		write.pBufferInfo = NULL;
+		write.pTexelBufferView = NULL;
+		qvkUpdateDescriptorSets( vk.device, 1, &write, 0, NULL );
+
+		s_resourcesReady = qtrue;
+		return;
+	}
+
 	{
 		VkImageCreateInfo image_desc;
 		image_desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -170,9 +202,11 @@ void vk_soft_destroyResources( void ) {
 	}
 
 	qvkFreeDescriptorSets( vk.device, s_pool, 1, &s_descSet );
-	qvkDestroyImageView( vk.device, s_depthView, NULL );
-	qvkDestroyImage( vk.device, s_depthImage, NULL );
-	qvkFreeMemory( vk.device, s_depthMemory, NULL );
+	if ( !vk.depthResolveActive ) {
+		qvkDestroyImageView( vk.device, s_depthView, NULL );
+		qvkDestroyImage( vk.device, s_depthImage, NULL );
+		qvkFreeMemory( vk.device, s_depthMemory, NULL );
+	}
 
 	s_resourcesReady = qfalse;
 }
@@ -198,6 +232,8 @@ qboolean vk_soft_beginPass( void ) {
 	qvkCmdEndRenderPass( vk.command_buffer );
 
 	R_GetWinResolution( &width, &height );
+
+	if ( !vk.depthResolveActive ) {
 
 	memset( barriers, 0, sizeof( barriers ) );
 	barriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -248,6 +284,8 @@ qboolean vk_soft_beginPass( void ) {
 	qvkCmdPipelineBarrier( vk.command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
 		VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
 		0, 0, NULL, 0, NULL, 2, barriers );
+
+	}
 
 	passInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	passInfo.pNext = NULL;

@@ -16,9 +16,151 @@
 static cvar_t *r_offsetFactor;
 static cvar_t *r_offsetUnits;
 
+static void vk_createRenderPassWithDepthResolve( void ) {
+	VkAttachmentDescription2 attachments[4];
+	VkAttachmentReference2 color_ref, depth_ref, resolve_ref, depthResolve_ref;
+	VkSubpassDescriptionDepthStencilResolve depthResolveDesc;
+	VkSubpassDescription2 subpass;
+	VkSubpassDependency2 dependencies[2];
+	VkRenderPassCreateInfo2 desc;
+
+	attachments[0].sType = VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2;
+	attachments[0].pNext = NULL;
+	attachments[0].flags = 0;
+	attachments[0].format = vk.surface_format.format;
+	attachments[0].samples = vk.msaa_samples;
+	attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+	attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	attachments[0].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+	attachments[1].sType = VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2;
+	attachments[1].pNext = NULL;
+	attachments[1].flags = 0;
+	attachments[1].format = vk.depth_format;
+	attachments[1].samples = vk.msaa_samples;
+	attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+	attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+	attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[1].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+	attachments[2].sType = VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2;
+	attachments[2].pNext = NULL;
+	attachments[2].flags = 0;
+	attachments[2].format = vk.surface_format.format;
+	attachments[2].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[2].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[2].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[2].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	attachments[2].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+	attachments[3].sType = VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2;
+	attachments[3].pNext = NULL;
+	attachments[3].flags = 0;
+	attachments[3].format = vk.depth_format;
+	attachments[3].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[3].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[3].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[3].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[3].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[3].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	attachments[3].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+	color_ref.sType = VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2;
+	color_ref.pNext = NULL;
+	color_ref.attachment = 0;
+	color_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	color_ref.aspectMask = 0;
+
+	depth_ref.sType = VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2;
+	depth_ref.pNext = NULL;
+	depth_ref.attachment = 1;
+	depth_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+	depth_ref.aspectMask = 0;
+
+	resolve_ref.sType = VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2;
+	resolve_ref.pNext = NULL;
+	resolve_ref.attachment = 2;
+	resolve_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	resolve_ref.aspectMask = 0;
+
+	depthResolve_ref.sType = VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2;
+	depthResolve_ref.pNext = NULL;
+	depthResolve_ref.attachment = 3;
+	depthResolve_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+	depthResolve_ref.aspectMask = 0;
+
+	depthResolveDesc.sType = VK_STRUCTURE_TYPE_SUBPASS_DESCRIPTION_DEPTH_STENCIL_RESOLVE;
+	depthResolveDesc.pNext = NULL;
+	depthResolveDesc.depthResolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
+	depthResolveDesc.stencilResolveMode = VK_RESOLVE_MODE_NONE;
+	depthResolveDesc.pDepthStencilResolveAttachment = &depthResolve_ref;
+
+	subpass.sType = VK_STRUCTURE_TYPE_SUBPASS_DESCRIPTION_2;
+	subpass.pNext = &depthResolveDesc;
+	subpass.flags = 0;
+	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+	subpass.viewMask = 0;
+	subpass.inputAttachmentCount = 0;
+	subpass.pInputAttachments = NULL;
+	subpass.colorAttachmentCount = 1;
+	subpass.pColorAttachments = &color_ref;
+	subpass.pResolveAttachments = &resolve_ref;
+	subpass.pDepthStencilAttachment = &depth_ref;
+	subpass.preserveAttachmentCount = 0;
+	subpass.pPreserveAttachments = NULL;
+
+	dependencies[0].sType = VK_STRUCTURE_TYPE_SUBPASS_DEPENDENCY_2;
+	dependencies[0].pNext = NULL;
+	dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+	dependencies[0].dstSubpass = 0;
+	dependencies[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+	dependencies[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+	dependencies[0].srcAccessMask = 0;
+	dependencies[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	dependencies[0].dependencyFlags = 0;
+	dependencies[0].viewOffset = 0;
+
+	dependencies[1].sType = VK_STRUCTURE_TYPE_SUBPASS_DEPENDENCY_2;
+	dependencies[1].pNext = NULL;
+	dependencies[1].srcSubpass = 0;
+	dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+	dependencies[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	dependencies[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	dependencies[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	dependencies[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+	dependencies[1].dependencyFlags = 0;
+	dependencies[1].viewOffset = 0;
+
+	desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO_2;
+	desc.pNext = NULL;
+	desc.flags = 0;
+	desc.attachmentCount = 4;
+	desc.pAttachments = attachments;
+	desc.subpassCount = 1;
+	desc.pSubpasses = &subpass;
+	desc.dependencyCount = 2;
+	desc.pDependencies = dependencies;
+	desc.correlatedViewMaskCount = 0;
+	desc.pCorrelatedViewMasks = NULL;
+
+	VK_CHECK( qvkCreateRenderPass2( vk.device, &desc, NULL, &vk.render_pass ) );
+}
+
 void vk_createRenderPass( void ) {
 	VkAttachmentDescription attachments[3];
 	qboolean msaa = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT );
+
+	if ( vk.depthResolveActive ) {
+		vk_createRenderPassWithDepthResolve();
+		return;
+	}
 
 	attachments[0].flags = 0;
 	attachments[0].format = vk.surface_format.format;
@@ -206,14 +348,21 @@ void vk_createFrameBuffers( uint32_t width, uint32_t height ) {
 	qboolean msaa = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT );
 	uint32_t i;
 	for ( i = 0; i < vk.swapchain_image_count; i++ ) {
-		VkImageView attachments[3];
+		VkImageView attachments[4];
+		uint32_t attachmentCount;
 		if ( msaa ) {
 			attachments[0] = vk.msaa_color_view;
 			attachments[1] = vk.depth_view;
 			attachments[2] = vk.scene_color_view;
+			attachmentCount = 3;
+			if ( vk.depthResolveActive ) {
+				attachments[3] = vk.resolved_depth_view;
+				attachmentCount = 4;
+			}
 		} else {
 			attachments[0] = vk.scene_color_view;
 			attachments[1] = vk.depth_view;
+			attachmentCount = 2;
 		}
 
 		VkFramebufferCreateInfo desc;
@@ -221,7 +370,7 @@ void vk_createFrameBuffers( uint32_t width, uint32_t height ) {
 		desc.pNext = NULL;
 		desc.flags = 0;
 		desc.renderPass = vk.render_pass;
-		desc.attachmentCount = msaa ? 3 : 2;
+		desc.attachmentCount = attachmentCount;
 		desc.pAttachments = attachments;
 		desc.width = width;
 		desc.height = height;
@@ -815,8 +964,10 @@ void vk_createPipelineLayout( void ) {
 		vk.entity_envmap_pipeline_layout = VK_NULL_HANDLE;
 	}
 
-	vk.softParticlesSupported = ( vk.depthTransferSampledSupported && vk.deviceProperties.limits.maxPushConstantsSize >= 160 &&
-		vk.msaa_samples == VK_SAMPLE_COUNT_1_BIT ) ? qtrue : qfalse;
+	{
+		qboolean msaaSoftOk = ( vk.msaa_samples == VK_SAMPLE_COUNT_1_BIT ) ? vk.depthTransferSampledSupported : vk.depthResolveActive;
+		vk.softParticlesSupported = ( msaaSoftOk && vk.deviceProperties.limits.maxPushConstantsSize >= 160 ) ? qtrue : qfalse;
+	}
 
 	if ( vk.softParticlesSupported ) {
 		VkDescriptorSetLayoutBinding binding;

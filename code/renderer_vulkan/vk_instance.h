@@ -12,6 +12,7 @@
 extern PFN_vkGetInstanceProcAddr                       qvkGetInstanceProcAddr;
 extern PFN_vkGetPhysicalDeviceFeatures2                qvkGetPhysicalDeviceFeatures2;
 extern PFN_vkGetPhysicalDeviceProperties2              qvkGetPhysicalDeviceProperties2;
+extern PFN_vkCreateRenderPass2                         qvkCreateRenderPass2;
 
 extern PFN_vkEnumerateInstanceLayerProperties          qvkEnumerateInstanceLayerProperties;
 extern PFN_vkCreateInstance                            qvkCreateInstance;
@@ -190,6 +191,12 @@ struct Vk_Instance {
 	qboolean depthTransferSampledSupported;
 
 	VkSampleCountFlagBits msaa_samples;
+
+	qboolean depthResolveSupported;
+	qboolean depthResolveActive;
+	VkImage resolved_depth_image;
+	VkDeviceMemory resolved_depth_memory;
+	VkImageView resolved_depth_view;
 
 	VkImage scene_color_image;
 	VkDeviceMemory scene_color_memory;

@@ -15,6 +15,7 @@ static PFN_vkGetDeviceFaultInfoEXT qvkGetDeviceFaultInfoEXT;
 PFN_vkGetInstanceProcAddr                       qvkGetInstanceProcAddr;
 PFN_vkGetPhysicalDeviceFeatures2                qvkGetPhysicalDeviceFeatures2;
 PFN_vkGetPhysicalDeviceProperties2              qvkGetPhysicalDeviceProperties2;
+PFN_vkCreateRenderPass2                         qvkCreateRenderPass2;
 
 PFN_vkEnumerateInstanceLayerProperties          qvkEnumerateInstanceLayerProperties;
 PFN_vkCreateInstance                            qvkCreateInstance;
@@ -436,13 +437,17 @@ static void vk_selectQueueFamilyForPresentation( void ) {
 
 
 static void vk_createLogicalDevice( void ) {
-	const char *enabledExtensions[2];
+	const char *enabledExtensions[4];
 	uint32_t numEnabledExtensions = 0;
 	uint32_t nDevExts = 0;
 	VkBool32 swapchainExtFound = VK_FALSE;
 	VkBool32 deviceFaultExtFound = VK_FALSE;
+	VkBool32 renderPass2ExtFound = VK_FALSE;
+	VkBool32 depthStencilResolveExtFound = VK_FALSE;
 	VkPhysicalDeviceFaultFeaturesEXT faultFeatures;
 	qboolean enableDeviceFault = qfalse;
+	qboolean depthResolveCore12 = qfalse;
+	qboolean depthResolveViaExt = qfalse;
 	void *pNextChain = NULL;
 
 	qvkEnumerateDeviceExtensionProperties( vk.physical_device, NULL, &nDevExts, NULL );
@@ -456,6 +461,10 @@ static void vk_createLogicalDevice( void ) {
 			swapchainExtFound = VK_TRUE;
 		} else if ( !strcmp( VK_EXT_DEVICE_FAULT_EXTENSION_NAME, pDeviceExt[j].extensionName ) ) {
 			deviceFaultExtFound = VK_TRUE;
+		} else if ( !strcmp( VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME, pDeviceExt[j].extensionName ) ) {
+			renderPass2ExtFound = VK_TRUE;
+		} else if ( !strcmp( VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME, pDeviceExt[j].extensionName ) ) {
+			depthStencilResolveExtFound = VK_TRUE;
 		}
 	}
 	free( pDeviceExt );
@@ -464,6 +473,14 @@ static void vk_createLogicalDevice( void ) {
 		ri.Error( ERR_FATAL, "VK_KHR_SWAPCHAIN_EXTENSION_NAME is not available" );
 	}
 	enabledExtensions[numEnabledExtensions++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+
+	depthResolveCore12 = ( vk.instanceVersion >= VK_API_VERSION_1_2 && vk.deviceProperties.apiVersion >= VK_API_VERSION_1_2 ) ? qtrue : qfalse;
+	depthResolveViaExt = ( renderPass2ExtFound && depthStencilResolveExtFound ) ? qtrue : qfalse;
+	if ( !depthResolveCore12 && depthResolveViaExt ) {
+		enabledExtensions[numEnabledExtensions++] = VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME;
+		enabledExtensions[numEnabledExtensions++] = VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME;
+	}
+	vk.depthResolveSupported = ( depthResolveCore12 || depthResolveViaExt ) ? qtrue : qfalse;
 
 	memset( &faultFeatures, 0, sizeof( faultFeatures ) );
 	if ( deviceFaultExtFound && qvkGetPhysicalDeviceFeatures2 != NULL ) {
@@ -564,6 +581,15 @@ static void vk_createLogicalDevice( void ) {
 
 	qvkGetDeviceFaultInfoEXT = vk.deviceFault ?
 		(PFN_vkGetDeviceFaultInfoEXT)qvkGetDeviceProcAddr( vk.device, "vkGetDeviceFaultInfoEXT" ) : NULL;
+
+	qvkCreateRenderPass2 = NULL;
+	if ( vk.depthResolveSupported ) {
+		qvkCreateRenderPass2 = (PFN_vkCreateRenderPass2)qvkGetDeviceProcAddr( vk.device, "vkCreateRenderPass2" );
+		if ( !qvkCreateRenderPass2 ) {
+			qvkCreateRenderPass2 = (PFN_vkCreateRenderPass2)qvkGetDeviceProcAddr( vk.device, "vkCreateRenderPass2KHR" );
+		}
+	}
+	vk.depthResolveSupported = ( vk.depthResolveSupported && qvkCreateRenderPass2 != NULL ) ? qtrue : qfalse;
 }
 
 static void vk_reportDriverInfo( void ) {
