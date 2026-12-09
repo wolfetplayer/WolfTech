@@ -281,6 +281,42 @@ void Cmd_Fogswitch_f( void ) {
 
 //----(SA)	end
 
+static void G_GiveSpecialGrenadeAmmo( gentity_t *ent, int weapon, int count ) {
+	int maxammo;
+
+	COM_BitSet( ent->client->ps.weapons, weapon );
+	ent->client->ps.ammo[weapon] += count;
+
+	maxammo = BG_GetMaxAmmo( &ent->client->ps, weapon, FIELDOPS_AMMO_BONUS_MULTIPLIER );
+	if ( count >= 999 ) {
+		ent->client->ps.ammo[weapon] = count;
+	} else if ( ent->client->ps.ammo[weapon] > maxammo ) {
+		ent->client->ps.ammo[weapon] = maxammo;
+	}
+
+	Fill_Clip( &ent->client->ps, weapon );
+	if ( ent->client->ps.ammoclip[weapon] > BG_GetMaxClip( &ent->client->ps, weapon ) ) {
+		ent->client->ps.ammoclip[weapon] = BG_GetMaxClip( &ent->client->ps, weapon );
+	}
+}
+
+static qboolean G_GiveableWeapon( int weapon ) {
+	switch ( weapon ) {
+	case WP_MONSTER_ATTACK1:
+	case WP_MONSTER_ATTACK2:
+	case WP_MONSTER_ATTACK3:
+	case WP_SNIPER:
+	case WP_GRENADE_SMOKE:
+	case WP_MEDIC_HEAL:
+	case WP_MORTAR:
+	case VERYBIGEXPLOSION:
+	case WP_SMOKETRAIL:
+		return qfalse;
+	default:
+		return qtrue;
+	}
+}
+
 /*
 ==================
 Cmd_Give_f
@@ -334,21 +370,13 @@ void Cmd_Give_f( gentity_t *ent ) {
 	if ( give_all || Q_stricmp( name, "weapons" ) == 0 ) {
 		//ent->client->ps.weapons[0] = (1 << (WP_MONSTER_ATTACK1)) - 1 - (1<<WP_NONE);	//----(SA)	gives the cross now as well
 
-		//(SA) we really don't want to give anything beyond WP_DYNAMITE
-		for ( i = 0; i <= WP_DYNAMITE; i++ )
+		for ( i = 0; i < WP_NUM_WEAPONS; i++ ) {
+			if ( !G_GiveableWeapon( i ) ) {
+				continue;
+			}
 			COM_BitSet( ent->client->ps.weapons, i );
+		}
 
-//		for (i=0; i<WP_NUM_WEAPONS; i++) {
-//			switch (i) {
-//			case WP_MONSTER_ATTACK1:
-//			case WP_MONSTER_ATTACK2:
-//			case WP_MONSTER_ATTACK3:
-//			case WP_NONE:
-//				break;
-//			default:
-//				COM_BitSet( ent->client->ps.weapons, i );
-//			}
-//		}
 		if ( !give_all ) {
 			return;
 		}
@@ -371,8 +399,14 @@ void Cmd_Give_f( gentity_t *ent ) {
 				Add_Ammo( ent, ent->client->ps.weapon, amount, qtrue );
 			}
 		} else {
-			for ( i = 1 ; i < WP_MONSTER_ATTACK1 ; i++ )
+			for ( i = 1; i < WP_NUM_WEAPONS; i++ ) {
+				if ( !G_GiveableWeapon( i ) || i == WP_POISONGAS || i == WP_SMOKEBOMB ) {
+					continue;
+				}
 				Add_Ammo( ent, i, 999, qtrue );
+			}
+			G_GiveSpecialGrenadeAmmo( ent, WP_POISONGAS, 999 );
+			G_GiveSpecialGrenadeAmmo( ent, WP_SMOKEBOMB, 999 );
 		}
 
 		if ( !give_all ) {
@@ -394,8 +428,14 @@ void Cmd_Give_f( gentity_t *ent ) {
 	//	"give allammo <n>" allows you to give a specific amount of ammo to /all/ weapons while
 	//	allowing "give ammo <n>" to only give to the selected weap.
 	if ( Q_stricmpn( name, "allammo", 7 ) == 0 && amount ) {
-		for ( i = 1 ; i < WP_MONSTER_ATTACK1 ; i++ )
+		for ( i = 1; i < WP_NUM_WEAPONS; i++ ) {
+			if ( !G_GiveableWeapon( i ) || i == WP_POISONGAS || i == WP_SMOKEBOMB ) {
+				continue;
+			}
 			Add_Ammo( ent, i, amount, qtrue );
+		}
+		G_GiveSpecialGrenadeAmmo( ent, WP_POISONGAS, amount );
+		G_GiveSpecialGrenadeAmmo( ent, WP_SMOKEBOMB, amount );
 
 		if ( !give_all ) {
 			return;
