@@ -6551,3 +6551,264 @@ void CG_ClientDamage( int entnum, int enemynum, int id ) {
 
 	trap_SendClientCommand( va( "cld %i %i %i", entnum, enemynum, id ) );
 }
+
+#define CG_GRENADE_THROW_POWER        1300.0f
+#define CG_AIRSTRIKE_THROW_POWER       800.0f
+#define CG_POISONGAS_THROW_POWER       600.0f
+#define CG_SHORT_TOSS_THROW_POWER      400.0f
+#define CG_GRENADE_PITCH_SWING           0.4f
+
+#define CG_GRENADE_TRAJ_STEP           0.05f
+#define CG_GRENADE_TRAJ_MAXTIME         5.0f
+#define CG_GRENADE_TRAJ_MAXPOINTS         64
+
+static int CG_CookingGrenadeType( const playerState_t *ps ) {
+	if ( ps->grenadeTimeLeft > 0 ) {
+		switch ( ps->weapon ) {
+		case WP_GRENADE_LAUNCHER:
+		case WP_GRENADE_PINEAPPLE:
+		case WP_DYNAMITE:
+		case WP_AIRSTRIKE:
+		case WP_POISONGAS:
+		case WP_SMOKEBOMB:
+			return ps->weapon;
+		default:
+			return ps->weaponDelay;
+		}
+	}
+
+	if ( ps->specialGrenadeTimeLeft > 0 ) {
+		return ps->specialGrenWeapon;
+	}
+
+	return 0;
+}
+
+static float CG_GrenadeThrowPower( int grenType, float pitchDeg ) {
+	float basePower, upangle;
+
+	switch ( grenType ) {
+	case WP_GRENADE_LAUNCHER:
+	case WP_GRENADE_PINEAPPLE:
+	case WP_GRENADE_SMOKE:
+		basePower = CG_GRENADE_THROW_POWER;
+		break;
+	case WP_AIRSTRIKE:
+		basePower = CG_AIRSTRIKE_THROW_POWER;
+		break;
+	case WP_POISONGAS:
+	case WP_SMOKEBOMB:
+		basePower = CG_POISONGAS_THROW_POWER;
+		break;
+	default:
+		basePower = CG_SHORT_TOSS_THROW_POWER;
+		break;
+	}
+
+	upangle = -pitchDeg;
+	if ( upangle > 50.f ) {
+		upangle = 50.f;
+	} else if ( upangle < -50.f ) {
+		upangle = -50.f;
+	}
+	upangle = 1.f + ( upangle / 50.f ) * CG_GRENADE_PITCH_SWING;
+
+	return upangle * basePower;
+}
+
+#define CG_GRENADE_FUSE_TIME    4000.0f
+#define CG_DYNAMITE_FUSE_TIME   8000.0f
+#define CG_TRAJ_LINE_WIDTH         1.5f
+
+static float CG_GrenadeFuseFraction( const playerState_t *ps, int grenType ) {
+	float frac;
+
+	if ( grenType == WP_DYNAMITE ) {
+		frac = ps->grenadeTimeLeft / CG_DYNAMITE_FUSE_TIME;
+	} else if ( ps->grenadeTimeLeft > 0 ) {
+		frac = 1.f - ( ps->grenadeTimeLeft / CG_GRENADE_FUSE_TIME );
+	} else {
+		frac = 1.f - ( ps->specialGrenadeTimeLeft / CG_GRENADE_FUSE_TIME );
+	}
+
+	if ( frac < 0.f ) {
+		frac = 0.f;
+	} else if ( frac > 1.f ) {
+		frac = 1.f;
+	}
+
+	return frac;
+}
+
+static void CG_DrawTrajectorySegment( const vec3_t start, const vec3_t end, float width, byte r, byte g, byte b, byte alpha ) {
+	vec3_t forward, right, line;
+	polyVert_t verts[4];
+	int i;
+
+	VectorSubtract( end, start, forward );
+	line[0] = DotProduct( forward, cg.refdef.viewaxis[1] );
+	line[1] = DotProduct( forward, cg.refdef.viewaxis[2] );
+	VectorScale( cg.refdef.viewaxis[1], line[1], right );
+	VectorMA( right, -line[0], cg.refdef.viewaxis[2], right );
+	VectorNormalize( right );
+
+	VectorMA( end, width, right, verts[0].xyz );
+	verts[0].st[0] = 1; verts[0].st[1] = 1;
+	VectorMA( end, -width, right, verts[1].xyz );
+	verts[1].st[0] = 0; verts[1].st[1] = 1;
+	VectorMA( start, -width, right, verts[2].xyz );
+	verts[2].st[0] = 0; verts[2].st[1] = 0;
+	VectorMA( start, width, right, verts[3].xyz );
+	verts[3].st[0] = 1; verts[3].st[1] = 0;
+
+	for ( i = 0; i < 4; i++ ) {
+		verts[i].modulate[0] = r;
+		verts[i].modulate[1] = g;
+		verts[i].modulate[2] = b;
+		verts[i].modulate[3] = alpha;
+	}
+
+	trap_R_AddPolyToScene( cgs.media.whiteShader, 4, verts );
+}
+
+static float CG_QuickGrenadeThrowPower( float pitchDeg ) {
+	float upangle = -pitchDeg;
+
+	if ( upangle > 50.f ) {
+		upangle = 50.f;
+	} else if ( upangle < -50.f ) {
+		upangle = -50.f;
+	}
+	upangle = upangle / 100.0f + 0.5f;
+	if ( upangle < 0.1f ) {
+		upangle = 0.1f;
+	}
+
+	return upangle * 1000.0f;
+}
+
+void CG_DrawGrenadeTrajectory( void ) {
+	playerState_t *ps;
+	int grenType;
+	qboolean quickThrow;
+	vec3_t forward, right, up;
+	vec3_t muzzle, tosspos, viewpos, velocity;
+	vec3_t mins, maxs;
+	trace_t tr;
+	float pitchDeg, upFrac, power, fuseFrac;
+	vec3_t points[CG_GRENADE_TRAJ_MAXPOINTS];
+	int numPoints;
+	float simTime;
+	byte r, g, b;
+	int i;
+
+	if ( !cg_drawGrenadeTrajectory.integer ) {
+		return;
+	}
+
+	ps = &cg.predictedPlayerState;
+
+	if ( ps->pm_type != PM_NORMAL || ps->stats[STAT_HEALTH] <= 0 ) {
+		return;
+	}
+
+	grenType = CG_CookingGrenadeType( ps );
+	if ( !grenType ) {
+		return;
+	}
+
+	quickThrow = ( ps->weapon != grenType ) && ( grenType == WP_GRENADE_LAUNCHER || grenType == WP_GRENADE_PINEAPPLE );
+
+	AngleVectors( ps->viewangles, forward, right, up );
+
+	pitchDeg = ps->viewangles[PITCH];
+
+	if ( quickThrow ) {
+		forward[2] += 0.2f;
+	} else if ( pitchDeg >= 0 ) {
+		forward[2] += 0.5f;
+	} else {
+		upFrac = -pitchDeg;
+		if ( upFrac > 30.f ) {
+			upFrac = 30.f;
+		}
+		upFrac /= 30.f;
+		forward[2] += ( 1.f - upFrac ) * 0.5f;
+	}
+	VectorNormalize( forward );
+
+	power = quickThrow ? CG_QuickGrenadeThrowPower( pitchDeg ) : CG_GrenadeThrowPower( grenType, pitchDeg );
+	fuseFrac = CG_GrenadeFuseFraction( ps, grenType );
+
+	VectorCopy( ps->origin, muzzle );
+	muzzle[2] += ps->viewheight;
+	if ( ps->weapon == grenType ) {
+		VectorMA( muzzle, 20, right, muzzle );
+	} else {
+		VectorMA( muzzle, 6, right, muzzle );
+		VectorMA( muzzle, -4, up, muzzle );
+	}
+
+	if ( quickThrow ) {
+		VectorCopy( muzzle, tosspos );
+	} else {
+		VectorMA( muzzle, 8, forward, tosspos );
+		tosspos[2] -= 8;
+	}
+
+	VectorCopy( ps->origin, viewpos );
+	viewpos[2] += ps->viewheight;
+
+	if ( grenType == WP_DYNAMITE ) {
+		VectorSet( mins, -12.f, -12.f, 0.f );
+		VectorSet( maxs, 12.f, 12.f, 20.f );
+	} else {
+		VectorSet( mins, -4.f, -4.f, 0.f );
+		VectorSet( maxs, 4.f, 4.f, 6.f );
+	}
+
+	CG_Trace( &tr, viewpos, mins, maxs, tosspos, ps->clientNum, MASK_MISSILESHOT );
+	if ( tr.fraction < 1.f ) {
+		VectorCopy( tr.endpos, tosspos );
+	}
+
+	VectorScale( forward, power, velocity );
+
+	VectorCopy( tosspos, points[0] );
+	numPoints = 1;
+	simTime = 0.f;
+
+	while ( numPoints < CG_GRENADE_TRAJ_MAXPOINTS && simTime < CG_GRENADE_TRAJ_MAXTIME ) {
+		vec3_t next;
+
+		next[0] = points[numPoints - 1][0] + velocity[0] * CG_GRENADE_TRAJ_STEP;
+		next[1] = points[numPoints - 1][1] + velocity[1] * CG_GRENADE_TRAJ_STEP;
+		next[2] = points[numPoints - 1][2] + velocity[2] * CG_GRENADE_TRAJ_STEP
+				  - 0.5f * DEFAULT_GRAVITY * CG_GRENADE_TRAJ_STEP * CG_GRENADE_TRAJ_STEP;
+
+		velocity[2] -= DEFAULT_GRAVITY * CG_GRENADE_TRAJ_STEP;
+
+		CG_Trace( &tr, points[numPoints - 1], NULL, NULL, next, ps->clientNum, MASK_MISSILESHOT );
+
+		if ( tr.fraction < 1.f ) {
+			VectorCopy( tr.endpos, points[numPoints] );
+			numPoints++;
+			break;
+		}
+
+		VectorCopy( next, points[numPoints] );
+		numPoints++;
+		simTime += CG_GRENADE_TRAJ_STEP;
+	}
+
+	r = 255;
+	g = (byte)( 255.f * ( 1.f - fuseFrac ) );
+	b = (byte)( 255.f * ( 1.f - fuseFrac ) );
+
+	for ( i = 1; i < numPoints; i++ ) {
+		float distFrac = (float)i / (float)numPoints;
+		byte alpha = (byte)( 220.f * ( 1.f - distFrac * 0.4f ) );
+
+		CG_DrawTrajectorySegment( points[i - 1], points[i], CG_TRAJ_LINE_WIDTH, r, g, b, alpha );
+	}
+}

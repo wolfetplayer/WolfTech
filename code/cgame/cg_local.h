@@ -1892,6 +1892,7 @@ extern vmCvar_t cg_enemyHealthbarRange;
 extern vmCvar_t cg_enemyHealthbarAimRadius;
 extern vmCvar_t cg_drawDamageNumbers;
 extern vmCvar_t cg_drawWeaponIcon;
+extern vmCvar_t cg_drawGrenadeTrajectory;
 extern vmCvar_t cg_showAINames;
 extern vmCvar_t cg_showAIStats;
 extern vmCvar_t cg_drawStatus;
@@ -2407,6 +2408,7 @@ void CG_GrappleTrail( centity_t *ent, const weaponInfo_t *wi );
 void CG_AddViewWeapon( playerState_t *ps );
 void CG_RenderViewWeapon( void );
 void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent );
+void CG_DrawGrenadeTrajectory( void );
 
 // shared with cg_actionview.c
 qboolean CG_ParseWeaponConfig( const char *filename, weaponInfo_t *wi, int weaponNum );

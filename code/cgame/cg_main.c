@@ -157,6 +157,7 @@ vmCvar_t cg_enemyHealthbarRange;
 vmCvar_t cg_enemyHealthbarAimRadius;
 vmCvar_t cg_drawDamageNumbers;
 vmCvar_t cg_drawWeaponIcon;
+vmCvar_t cg_drawGrenadeTrajectory;
 vmCvar_t cg_showAINames;
 vmCvar_t cg_showAIStats;
 vmCvar_t cg_draw2D;
@@ -424,6 +425,7 @@ cvarTable_t cvarTable[] = {
 	{&cg_enemyHealthbarAimRadius, "cg_enemyHealthbarAimRadius", "120", CVAR_ARCHIVE},
 	{&cg_drawDamageNumbers, "cg_drawDamageNumbers", "0", CVAR_ARCHIVE},
 	{&cg_drawWeaponIcon, "cg_drawWeaponIcon", "1", CVAR_ARCHIVE},
+	{&cg_drawGrenadeTrajectory, "cg_drawGrenadeTrajectory", "1", CVAR_ARCHIVE},
 	{&cg_showAINames, "cg_showAINames", "0", CVAR_CHEAT},
 	{&cg_showAIStats, "cg_showAIStats", "0", CVAR_CHEAT},
 	{&cg_brassTime, "cg_brassTime", "2500", CVAR_ARCHIVE},
