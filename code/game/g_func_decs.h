@@ -547,7 +547,7 @@ extern void Svcmd_AddIP_f ( void ) ;
 #ifdef _ADMINS
 extern void Svcmd_tempban_f ( void ) ;
 extern void SaveIP ( gclient_t * client , char * sip ) ;
-extern qboolean cmds_admin ( char cmd [ MAX_TOKEN_CHARS ] , gentity_t * ent ) ;
+extern qboolean cmds_admin ( const char * cmd , gentity_t * ent ) ;
 extern qboolean do_help ( gentity_t * ent ) ;
 extern qboolean do_cmds ( gentity_t * ent ) ;
 extern void cmd_listCmds ( gentity_t * ent ) ;

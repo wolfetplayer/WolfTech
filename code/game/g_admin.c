@@ -1781,7 +1781,7 @@ qboolean do_help( gentity_t *ent ) {
 Commands
 ===========
 */
-qboolean cmds_admin( char cmd[MAX_TOKEN_CHARS], gentity_t *ent ) {
+qboolean cmds_admin( const char *cmd, gentity_t *ent ) {
 
 	// We're dealing with command
 	if ( Q_stricmp( cmd, "!" ) == 0 ) {

@@ -52,7 +52,7 @@ void cmd_do_login( gentity_t *ent, qboolean silent );
 void cmd_getstatus( gentity_t *ent );
 
 /* -> g_admin.c <- */
-qboolean cmds_admin( char cmd[MAX_TOKEN_CHARS], gentity_t * ent );
+qboolean cmds_admin( const char *cmd, gentity_t * ent );
 void ParseAdmStr( const char *strInput, char *strCmd, char *strArgs );
 void logEntry( char *filename, char *info );
 
