@@ -432,7 +432,9 @@ void AICast_Die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 	if ( !cs->rebirthTime ) {
 		G_UseTargets( self, self );
 		// really dead now, so call the script
-		if ( attacker ) {
+		if ( meansOfDeath == MOD_POISONGAS ) {
+			AICast_ScriptEvent( cs, "death", "gas" );
+		} else if ( attacker ) {
 			AICast_ScriptEvent( cs, "death", attacker->aiName ? attacker->aiName : "" );
 		} else {
 			AICast_ScriptEvent( cs, "death", "" );

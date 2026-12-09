@@ -58,6 +58,7 @@ qboolean AICast_ScriptAction_CrouchToCast( cast_state_t *cs, char *params );
 qboolean AICast_ScriptAction_Wait( cast_state_t *cs, char *params );
 qboolean AICast_ScriptAction_AbortIfLoadgame( cast_state_t *cs, char *params );		//----(SA)	added
 qboolean AICast_ScriptAction_Trigger( cast_state_t *cs, char *params );
+qboolean AICast_ScriptAction_UnlockDoor( cast_state_t *cs, char *params );
 qboolean AICast_ScriptAction_FollowCast( cast_state_t *cs, char *params );
 qboolean AICast_ScriptAction_HuntCast( cast_state_t *cs, char *params );
 qboolean AICast_ScriptAction_PlaySound( cast_state_t *cs, char *params );
@@ -170,6 +171,7 @@ cast_script_stack_action_t scriptActions[] =
 	{"wait",         AICast_ScriptAction_Wait},
 	{"abort_if_loadgame",AICast_ScriptAction_AbortIfLoadgame},			//----(SA)	added
 	{"trigger",          AICast_ScriptAction_Trigger},
+	{"unlockdoor",       AICast_ScriptAction_UnlockDoor},
 	{"setammo",          AICast_ScriptAction_SetAmmo},
 	{"setclip",          AICast_ScriptAction_SetClip},				//----(SA)	added
 	{"selectweapon", AICast_ScriptAction_SelectWeapon},

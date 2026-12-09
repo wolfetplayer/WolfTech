@@ -832,6 +832,25 @@ qboolean AICast_ScriptAction_Trigger( cast_state_t *cs, char *params ) {
 	return ( oldId == cs->castScriptStatus.scriptId );
 }
 
+qboolean AICast_ScriptAction_UnlockDoor( cast_state_t *cs, char *params ) {
+	gentity_t *door;
+
+	if ( !params || !params[0] ) {
+		G_Error( "AI Scripting: unlockdoor must have a targetname\n" );
+	}
+
+	door = G_Find( NULL, FOFS( targetname ), params );
+	if ( !door ) {
+		G_Printf( "AI Scripting: unlockdoor can't find targetname \"%s\"\n", params );
+		return qtrue;
+	}
+
+	door->key = KEY_NONE;
+	G_TryDoor( door, &g_entities[cs->entityNum], &g_entities[cs->entityNum] );
+
+	return qtrue;
+}
+
 /*
 ===================
 AICast_ScriptAction_FollowCast
