@@ -488,3 +488,57 @@ friendly2
 	}
 
 }
+
+officer1
+{
+
+	attributes
+	{
+	}
+	
+	spawn
+	{
+	resetscript
+	giveweaponfull weapon_luger
+	statetype alert
+	}
+	
+	enemysight
+	{
+	}
+	
+	bulletimpact
+	{
+		deny
+	}
+
+	inspectsoundstart
+	{
+		deny
+	}
+
+	inspectsoundend
+	{
+		deny
+	}
+
+	inspectbodystart
+	{
+		deny
+	}
+
+	inspectbodyend
+	{
+		deny
+	}
+	
+	death gas
+	{
+	   unlockdoor officer_door
+	}
+
+	death
+	{
+	}
+
+}
