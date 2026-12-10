@@ -131,9 +131,11 @@ static void vk_createRenderPassWithDepthResolve( void ) {
 	dependencies[1].pNext = NULL;
 	dependencies[1].srcSubpass = 0;
 	dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-	dependencies[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	dependencies[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+		VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
 	dependencies[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-	dependencies[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	dependencies[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+		VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
 	dependencies[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 	dependencies[1].dependencyFlags = 0;
 	dependencies[1].viewOffset = 0;
@@ -252,8 +254,9 @@ void vk_destroyRenderPass( void ) {
 }
 
 void vk_createSoftRenderPass( void ) {
-	VkAttachmentDescription attachments[3];
+	VkAttachmentDescription attachments[4];
 	qboolean msaa = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT );
+	uint32_t preserveAttachment = 3;
 
 	attachments[0].flags = 0;
 	attachments[0].format = vk.surface_format.format;
@@ -285,6 +288,16 @@ void vk_createSoftRenderPass( void ) {
 	attachments[2].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	attachments[2].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
+	attachments[3].flags = 0;
+	attachments[3].format = vk.depth_format;
+	attachments[3].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[3].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[3].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[3].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[3].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[3].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	attachments[3].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
 	VkAttachmentReference color_ref;
 	color_ref.attachment = 0;
 	color_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -306,8 +319,8 @@ void vk_createSoftRenderPass( void ) {
 	subpass.pColorAttachments = &color_ref;
 	subpass.pResolveAttachments = msaa ? &resolve_ref : NULL;
 	subpass.pDepthStencilAttachment = &depth_ref;
-	subpass.preserveAttachmentCount = 0;
-	subpass.pPreserveAttachments = NULL;
+	subpass.preserveAttachmentCount = vk.depthResolveActive ? 1 : 0;
+	subpass.pPreserveAttachments = vk.depthResolveActive ? &preserveAttachment : NULL;
 
 	VkSubpassDependency dependencies[2];
 	dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
@@ -330,7 +343,7 @@ void vk_createSoftRenderPass( void ) {
 	desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
 	desc.pNext = NULL;
 	desc.flags = 0;
-	desc.attachmentCount = msaa ? 3 : 2;
+	desc.attachmentCount = vk.depthResolveActive ? 4 : ( msaa ? 3 : 2 );
 	desc.pAttachments = attachments;
 	desc.subpassCount = 1;
 	desc.pSubpasses = &subpass;
