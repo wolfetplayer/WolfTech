@@ -71,6 +71,8 @@ qboolean G_ScriptAction_StartCam( gentity_t *ent, char *params );
 qboolean G_ScriptAction_StartCamBlack( gentity_t *ent, char *params );
 qboolean G_ScriptAction_EntityScriptName( gentity_t *ent, char *params );
 qboolean G_ScriptAction_AIScriptName( gentity_t *ent, char *params );
+qboolean G_ScriptAction_SurvivalTimed( gentity_t *ent, char *params );
+qboolean G_ScriptAction_SurvivalWarp( gentity_t *ent, char *params );
 // DHM - Nerve :: Multiplayer scripting commands
 qboolean G_ScriptAction_MapDescription( gentity_t *ent, char *params );
 qboolean G_ScriptAction_AxisRespawntime( gentity_t *ent, char *params );
@@ -133,6 +135,8 @@ g_script_stack_action_t gScriptActions[] =
 	{"startcamblack",             G_ScriptAction_StartCamBlack},
 	{"entityscriptname",     G_ScriptAction_EntityScriptName},
 	{"aiscriptname",         G_ScriptAction_AIScriptName},
+	{"survival_timed",       G_ScriptAction_SurvivalTimed},
+	{"survival_warp",        G_ScriptAction_SurvivalWarp},
 	{"objectivemet", G_ScriptAction_ObjectiveMet},
 	{"atmosphere",               G_ScriptAction_Atmosphere},
 	{"introtitle",               G_ScriptAction_IntroTitle},

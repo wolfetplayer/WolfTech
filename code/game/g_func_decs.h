@@ -686,6 +686,8 @@ extern qboolean G_ScriptAction_ObjectivesNeeded ( gentity_t * ent , char * param
 extern qboolean G_ScriptAction_MissionFailed ( gentity_t * ent , char * params ) ;
 extern qboolean G_ScriptAction_Accum ( gentity_t * ent , char * params ) ;
 extern qboolean G_ScriptAction_Wave ( gentity_t * ent , char * params ) ;
+extern qboolean G_ScriptAction_SurvivalTimed ( gentity_t * ent , char * params ) ;
+extern qboolean G_ScriptAction_SurvivalWarp ( gentity_t * ent , char * params ) ;
 extern qboolean G_ScriptAction_AlertEntity ( gentity_t * ent , char * params ) ;
 extern qboolean G_ScriptAction_RemoveEntity ( gentity_t * ent , char * params ) ;
 extern qboolean G_ScriptAction_PlayAnim ( gentity_t * ent , char * params ) ;

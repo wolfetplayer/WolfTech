@@ -686,6 +686,8 @@ If you have questions concerning this license or the applicable additional terms
 {"G_ScriptAction_MissionFailed", (byte *)G_ScriptAction_MissionFailed},
 {"G_ScriptAction_Accum", (byte *)G_ScriptAction_Accum},
 {"G_ScriptAction_Wave", (byte *)G_ScriptAction_Wave},
+{"G_ScriptAction_SurvivalTimed", (byte *)G_ScriptAction_SurvivalTimed},
+{"G_ScriptAction_SurvivalWarp", (byte *)G_ScriptAction_SurvivalWarp},
 {"G_ScriptAction_AlertEntity", (byte *)G_ScriptAction_AlertEntity},
 {"G_ScriptAction_RemoveEntity", (byte *)G_ScriptAction_RemoveEntity},
 {"G_ScriptAction_PlayAnim", (byte *)G_ScriptAction_PlayAnim},

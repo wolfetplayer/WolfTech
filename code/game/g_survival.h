@@ -66,6 +66,8 @@ void AICast_SpawnGenericSurvivalPool( void );
 void Survival_CheckWipe( void );
 void Survival_TickExfil( void );
 int Survival_CountActivePlayers( void );
+void Survival_SetTimedMode( qboolean enabled );
+void Survival_WarpToWave( int wave );
 
 // Game-over sequence (all players fallen); see Survival_TickGameOver() in ai_cast_survival.c
 typedef enum
@@ -383,6 +385,8 @@ typedef struct svParams_s
 	qboolean wavePending;
     int waveChangeTime;
 	qboolean waveInProgress;
+	qboolean timedMode;
+	qboolean waveWarpPending;
 
 	// Stall watchdog (g_survivalDebug) - see AICast_SurvivalWatchdog() in ai_cast_survival.c.
 	int lastProgressTime;     // level.time a wave kill was last registered; reset on wave start and on every kill

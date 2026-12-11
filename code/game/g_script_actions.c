@@ -1135,6 +1135,31 @@ qboolean G_ScriptAction_Wave( gentity_t *ent, char *params ) {
 	return qtrue;
 }
 
+qboolean G_ScriptAction_SurvivalTimed( gentity_t *ent, char *params ) {
+	Survival_SetTimedMode( qtrue );
+	return qtrue;
+}
+
+qboolean G_ScriptAction_SurvivalWarp( gentity_t *ent, char *params ) {
+	char *pString;
+	char *token;
+	int wave;
+
+	pString = params;
+	token = COM_ParseExt( &pString, qfalse );
+	if ( !token[0] ) {
+		G_Error( "Scripting: survival_warp requires a wave number\n" );
+	}
+
+	wave = atoi( token );
+	if ( wave < 1 ) {
+		G_Error( "Scripting: survival_warp requires a positive wave number\n" );
+	}
+
+	Survival_WarpToWave( wave );
+	return qtrue;
+}
+
 /*
 =================
 G_ScriptAction_MissionFailed

@@ -165,6 +165,8 @@ void AICast_InitSurvival(void) {
 	svParams.spawnedThisWaveFriendly = 0;
 	svParams.waveCount = 0;
 	svParams.waveInProgress = qfalse;
+	svParams.timedMode = qfalse;
+	svParams.waveWarpPending = qfalse;
 	svParams.wavePending = qtrue;
 	svParams.waveChangeTime = level.time + survCfg.prepareTime * 1000;
 	svParams.waveGameOver = qfalse;
@@ -480,6 +482,35 @@ if (!killerPlayer && !killerFriendly) {
 	// Always use attacker to trigger progression check
 	AICast_CheckSurvivalProgression(attacker);
 
+}
+
+void Survival_SetTimedMode( qboolean enabled ) {
+	if ( g_gametype.integer != GT_COOP_SURVIVAL ) {
+		return;
+	}
+
+	svParams.timedMode = enabled;
+}
+
+void Survival_WarpToWave( int wave ) {
+	if ( g_gametype.integer != GT_COOP_SURVIVAL || wave < 1 ) {
+		return;
+	}
+
+	svParams.waveCount = wave - 1;
+	svParams.waveKillCount = 0;
+	svParams.killCountRequirement = 0;
+	svParams.spawnedThisWave = 0;
+	svParams.spawnedThisWaveFriendly = 0;
+	svParams.wavePending = qtrue;
+	svParams.waveInProgress = qfalse;
+	svParams.waveChangeTime = level.time;
+	svParams.specialWaveActive = qfalse;
+	svParams.waveIsUncounted = qfalse;
+	svParams.hasCurrentWaveRow = qfalse;
+	svParams.singleTypeRollActive = qfalse;
+	svParams.bossRollActive = qfalse;
+	svParams.waveWarpPending = qtrue;
 }
 
 
@@ -2336,7 +2367,9 @@ void AICast_CheckSurvivalProgression( gentity_t *attacker ) {
 	// Re-shrink the wave-table admission targets every kill, clamped to how many kills are
 	// still needed - so the concurrent cap never holds more alive than the wave actually
 	// requires, instead of staying at the full per-wave cap right up until the last kill.
-	AICast_ApplyWaveTableComposition();
+	if ( !svParams.timedMode ) {
+		AICast_ApplyWaveTableComposition();
+	}
 
 	if ( svParams.waveKillCount < svParams.killCountRequirement ) {
 		enemiesAlive = 0;
@@ -2403,7 +2436,7 @@ void AICast_CheckSurvivalProgression( gentity_t *attacker ) {
 
 		svParams.wavePending = qtrue;
 		svParams.waveInProgress = qfalse;
-		svParams.waveChangeTime = level.time + survCfg.intermissionTime * 1000;
+		svParams.waveChangeTime = level.time + ( svParams.timedMode ? 0 : survCfg.intermissionTime * 1000 );
 
 		if ( svParams.specialWaveActive ) {
 			endEvent = "specialwave_end";
@@ -2649,6 +2682,9 @@ void AICast_TickSurvivalWave( void ) {
 		G_Printf( "Survival: wave 1 before start_survival script\n" );
 		Survival_GameManagerEvent( "start_survival" );
 		G_Printf( "Survival: wave 1 after start_survival script\n" );
+		if ( !svParams.waveInProgress ) {
+			return;
+		}
 
 		killReq = survCfg.initialKillCountReq;
 	} else {
@@ -2667,6 +2703,24 @@ void AICast_TickSurvivalWave( void ) {
 	// no-op on any map with no .survwave file. See g_survival.h / g_survival_config.c.
 	AICast_ResolveWaveTableRow();
 	AICast_ApplyWaveTableComposition();
+
+	if ( svParams.waveWarpPending ) {
+		for ( i = 0; i < level.num_entities; i++ ) {
+			gentity_t *ent = &g_entities[i];
+			cast_state_t *cs;
+
+			if ( !ent->inuse || !ent->client || !( ent->r.svFlags & SVF_CASTAI ) || ent->aiTeam == AITEAM_ALLIES || ent->oneshot || ent->aiInactive ) {
+				continue;
+			}
+
+			cs = AICast_GetCastState( ent->s.number );
+			BG_SetBehaviorForSurvival( ent->aiCharacter );
+			AICast_ApplySurvivalAttributes( ent, cs );
+			Survival_GiveWaveWeapons( ent, cs );
+		}
+
+		svParams.waveWarpPending = qfalse;
+	}
 
 	if ( svParams.hasCurrentWaveRow && svParams.currentWaveRow.kind == WAVEROW_BOSS ) {
 		// A boss wave is "clear everyone in it" - fixed headcounts, not the quadratic formula above.
@@ -2699,6 +2753,10 @@ void AICast_TickSurvivalWave( void ) {
 		Survival_GameManagerEvent( "first_wave_start" );
 	} else {
 		Survival_GameManagerEvent( "wave_start" );
+	}
+
+	if ( !svParams.waveInProgress ) {
+		return;
 	}
 }
 
@@ -2775,7 +2833,7 @@ void AICast_SurvivalRespawn(gentity_t *ent, cast_state_t *cs) {
    gentity_t *spawnSpot;
    vec3_t spawn_origin, spawn_angles;
 
-   if (ent->aiTeam != 1 && (svParams.spawnedThisWave >= svParams.killCountRequirement || !svParams.waveInProgress))
+   if ( ent->aiTeam != 1 && ( ( !svParams.timedMode && svParams.spawnedThisWave >= svParams.killCountRequirement ) || !svParams.waveInProgress ) )
    {
 	   if ( g_survivalDebug.integer ) {
 		   static int s_lastBlockLogTime = 0;
