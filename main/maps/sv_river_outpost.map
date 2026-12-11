@@ -39258,15 +39258,6 @@ wt_roof/mroof_m01a
 }
 // entity 641
 {
-"classname" "dlight"
-"origin" "-278 518 290"
-"_color" "1.000000 0.921569 0.843137"
-"spawnflags" "3"
-"targetname" "kitchen_light"
-"stylestring" "u"
-}
-// entity 642
-{
 "classname" "func_constructible"
 "price" "100"
 "target" "kitchen_light"
@@ -39282,23 +39273,7 @@ wt_roof/mroof_m01a
 ( -420 800 231 ) ( -416 800 231 ) ( -416 800 183 ) common/trigger 76 23.9977416992 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 643
-{
-"classname" "corona"
-"origin" "-278 518 324"
-"_color" "1.000000 0.792157 0.584314"
-"scale" "1"
-"spawnflags" "1"
-"targetname" "kitchen_light"
-}
-// entity 644
-{
-"classname" "misc_gamemodel"
-"model" "models/mapobjects/wt_lights/Lamp.md3"
-"origin" "-277.94 517.97 245"
-"angle" "-62.5202"
-}
-// entity 645
+// entity 642
 {
 "classname" "corona"
 "origin" "-118 670 259"
@@ -39307,14 +39282,14 @@ wt_roof/mroof_m01a
 "spawnflags" "1"
 "targetname" "kitchen_light"
 }
-// entity 646
+// entity 643
 {
 "classname" "corona"
 "origin" "-1287 384 322"
 "_color" "1.000000 0.792157 0.584314"
 "scale" "1"
 }
-// entity 647
+// entity 644
 {
 "classname" "light"
 "light" "25"
@@ -39322,7 +39297,7 @@ wt_roof/mroof_m01a
 "origin" "-1287 384 251"
 "fade" "0.2"
 }
-// entity 648
+// entity 645
 {
 "classname" "light"
 "_color" "1.000000 0.921569 0.843137"
@@ -39330,21 +39305,21 @@ wt_roof/mroof_m01a
 "light" "55"
 "origin" "-1287 384 307"
 }
-// entity 649
+// entity 646
 {
 "classname" "lightJunior"
 "_color" "1.000000 0.921569 0.843137"
 "light" "200"
 "origin" "-1287 384 298"
 }
-// entity 650
+// entity 647
 {
 "classname" "corona"
 "origin" "-1422 384 322"
 "_color" "1.000000 0.792157 0.584314"
 "scale" "1"
 }
-// entity 651
+// entity 648
 {
 "classname" "light"
 "light" "25"
@@ -39352,7 +39327,7 @@ wt_roof/mroof_m01a
 "origin" "-1422 384 251"
 "fade" "0.2"
 }
-// entity 652
+// entity 649
 {
 "classname" "light"
 "_color" "1.000000 0.921569 0.843137"
@@ -39360,20 +39335,20 @@ wt_roof/mroof_m01a
 "light" "55"
 "origin" "-1422 384 307"
 }
-// entity 653
+// entity 650
 {
 "classname" "lightJunior"
 "_color" "1.000000 0.921569 0.843137"
 "light" "200"
 "origin" "-1422 384 298"
 }
-// entity 654
+// entity 651
 {
 "classname" "misc_model"
 "origin" "-1010 -1081 190"
 "model" "models/mapobjects/malta/med_sink.md3"
 }
-// entity 655
+// entity 652
 {
 "classname" "misc_model"
 "origin" "-935 -1073 190"
@@ -39381,14 +39356,14 @@ wt_roof/mroof_m01a
 "modelscale" "1.2"
 "angle" "180"
 }
-// entity 656
+// entity 653
 {
 "classname" "misc_model"
 "origin" "-921 -1286 191"
 "model" "models/mapobjects/malta/refrigerator.md3"
 "modelscale" "1.2"
 }
-// entity 657
+// entity 654
 {
 "classname" "misc_gamemodel"
 "origin" "-1216.44 -1063.56 232"
@@ -39397,7 +39372,7 @@ wt_roof/mroof_m01a
 "angle" "85.3747"
 "targetname" "exting1"
 }
-// entity 658
+// entity 655
 {
 "classname" "func_static"
 "targetname" "kill_fire"
@@ -39462,7 +39437,7 @@ sfx/xflame2_2250
 }
 }
 }
-// entity 659
+// entity 656
 {
 "classname" "func_invisible_user"
 "spawnflags" "24"
@@ -39495,7 +39470,7 @@ sfx/xflame2_2250
 ( -1208 -1070 190 ) ( -1208 -1064 190 ) ( -1208 -1070 386 ) common/trigger 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 660
+// entity 657
 {
 "classname" "func_static"
 "targetname" "exting1"
@@ -39509,7 +39484,7 @@ sfx/xflame2_2250
 ( -1224 -1068 232 ) ( -1224 -1060 232 ) ( -1224 -1068 264 ) common/clipweap 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 661
+// entity 658
 {
 "classname" "func_constructible"
 "spawnflags" "6"
@@ -39527,7 +39502,7 @@ sfx/xflame2_2250
 ( -1578 912 238 ) ( -1578 1152 238 ) ( -1578 912 286 ) common/trigger 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 662
+// entity 659
 {
 "classname" "func_door"
 "wait" "-1"
@@ -39546,7 +39521,7 @@ sfx/xflame2_2250
 ( -1596.0799773765 972.8799865913 334.2399935579 ) ( -1596.0799773765 1168.7199843216 334.2399935579 ) ( -1584.55997751 1168.7199843216 334.2399935579 ) common/WTF 26.6689453125 48.2090759277 0 0.1799999624 3.0600004196 0 0 0
 }
 }
-// entity 663
+// entity 660
 {
 "classname" "dlight"
 "origin" "-1682.23 953.19 202"
@@ -39556,7 +39531,7 @@ sfx/xflame2_2250
 "atten" "-2"
 "angle" "-18.603"
 }
-// entity 664
+// entity 661
 {
 "classname" "trigger_exfil"
 "wait" "60"
@@ -39570,7 +39545,7 @@ sfx/xflame2_2250
 ( -1856 912 64 ) ( -1856 1168 64 ) ( -1856 912 192 ) common/trigger 32 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 665
+// entity 662
 {
 "classname" "func_button"
 "targetname" "door1"
@@ -39592,14 +39567,14 @@ sfx/xflame2_2250
 ( -1143 -1311 240 ) ( -1143 -1313.8284270763 240 ) ( -1141 -1311 242 ) props/sign_m2dm 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 666
+// entity 663
 {
 "classname" "misc_model"
 "origin" "-1078 315 276"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "1.8 1.5 1.5"
 }
-// entity 667
+// entity 664
 {
 "classname" "func_group"
 // brush 0
@@ -40025,7 +40000,7 @@ sfx/xflame2_2250
 ( 1898.9406529218 -266.4401907697 484 ) ( 1898.5916254371 -262.455447413 484 ) ( 2039.1047253758 -262.1937155202 592 ) metal_misc/ametal_m03 7.999206543 48.0026855469 -89.9999923706 0.4999995828 0.4999995828 134217728 0 0
 }
 }
-// entity 668
+// entity 665
 {
 "classname" "func_group"
 // brush 0
@@ -40451,21 +40426,21 @@ sfx/xflame2_2250
 ( -1509.0593470782 -426.4401907697 548 ) ( -1509.4083745629 -422.455447413 548 ) ( -1368.8952746242 -422.1937155202 656 ) metal_misc/ametal_m03 72.0001831055 15.9968261719 -89.9999923706 0.499999553 0.499999553 134217728 0 0
 }
 }
-// entity 669
+// entity 666
 {
 "classname" "target_speaker"
 "origin" "-1214 -1072 275"
 "noise" "sound/pickup/metal_pickup.wav"
 "targetname" "exting1"
 }
-// entity 670
+// entity 667
 {
 "classname" "target_speaker"
 "origin" "-1129 -1318 282"
 "noise" "sound/buttons/button_press.wav"
 "targetname" "door1_button_sound"
 }
-// entity 671
+// entity 668
 {
 "classname" "misc_model"
 "origin" "-1517 482 212"
@@ -40473,147 +40448,147 @@ sfx/xflame2_2250
 "modelscale" "1.3"
 "angle" "-90"
 }
-// entity 672
+// entity 669
 {
 "classname" "misc_model"
 "origin" "-1517.1 424.44 277"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 673
+// entity 670
 {
 "classname" "misc_model"
 "origin" "-1517.1 429.44 277"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 674
+// entity 671
 {
 "classname" "misc_model"
 "origin" "-1517.1 423.44 258"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 675
+// entity 672
 {
 "classname" "misc_model"
 "origin" "-1517.1 519.44 239"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 676
+// entity 673
 {
 "classname" "misc_model"
 "origin" "-1517.1 514.44 239"
 "model" "models/mapobjects/wt_props/book3.md3"
 "angle" "-177.377"
 }
-// entity 677
+// entity 674
 {
 "classname" "misc_model"
 "origin" "-1517.1 509.44 239"
 "model" "models/mapobjects/wt_props/book4.md3"
 "angle" "-177.377"
 }
-// entity 678
+// entity 675
 {
 "classname" "misc_model"
 "origin" "-1519.61 490.61 227.44"
 "model" "models/mapobjects/wt_props/book4.md3"
 "angles" "2.62259 -151.102 -90"
 }
-// entity 679
+// entity 676
 {
 "classname" "misc_model"
 "origin" "-1517.1 505.44 258"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 680
+// entity 677
 {
 "classname" "misc_model"
 "origin" "-1517.1 510.44 258"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 681
+// entity 678
 {
 "classname" "misc_model"
 "origin" "-1517.1 515.44 258"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 682
+// entity 679
 {
 "classname" "misc_model"
 "origin" "-1517.1 500.44 258"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 683
+// entity 680
 {
 "classname" "misc_model"
 "origin" "-1517.1 495.44 258"
 "model" "models/mapobjects/wt_props/book4.md3"
 "angle" "-177.377"
 }
-// entity 684
+// entity 681
 {
 "classname" "misc_model"
 "origin" "-1517.1 426.44 296"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 685
+// entity 682
 {
 "classname" "misc_model"
 "origin" "-1517.1 431.44 296"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 686
+// entity 683
 {
 "classname" "misc_model"
 "origin" "-1517.1 438.25 294.204"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angles" "0.43848 -177.414 -9.6181"
 }
-// entity 687
+// entity 684
 {
 "classname" "misc_model"
 "origin" "-1517.1 439.44 258"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 688
+// entity 685
 {
 "classname" "misc_model"
 "origin" "-1517.1 444.44 258"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 689
+// entity 686
 {
 "classname" "misc_model"
 "origin" "-1517.1 449.44 258"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 690
+// entity 687
 {
 "classname" "misc_model"
 "origin" "-1517.1 434.44 258"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 691
+// entity 688
 {
 "classname" "misc_model"
 "origin" "-1517.1 429.44 258"
 "model" "models/mapobjects/wt_props/book4.md3"
 "angle" "-177.377"
 }
-// entity 692
+// entity 689
 {
 "classname" "misc_model"
 "origin" "-1515.88 481.49 273.5"
@@ -40621,7 +40596,7 @@ sfx/xflame2_2250
 "modelscale" "0.8"
 "angle" "-4.2491"
 }
-// entity 693
+// entity 690
 {
 "classname" "misc_model"
 "origin" "-1517.38 486.99 273.5"
@@ -40629,35 +40604,35 @@ sfx/xflame2_2250
 "modelscale" "0.8"
 "angle" "31.195"
 }
-// entity 694
+// entity 691
 {
 "classname" "misc_model"
 "origin" "-1517.1 514.44 276.5"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 695
+// entity 692
 {
 "classname" "misc_model"
 "origin" "-1517.1 519.44 276.5"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 696
+// entity 693
 {
 "classname" "misc_model"
 "origin" "-1458.93 488.61 203.44"
 "model" "models/mapobjects/wt_props/book4.md3"
 "angles" "2.62259 -116.084 -90"
 }
-// entity 697
+// entity 694
 {
 "classname" "misc_model"
 "origin" "-1488.69 500.895 203.44"
 "model" "models/mapobjects/wt_props/book4.md3"
 "angles" "2.62259 -31.754 -90"
 }
-// entity 698
+// entity 695
 {
 "classname" "func_explosive"
 "spawnflags" "20"
@@ -40674,7 +40649,7 @@ sfx/xflame2_2250
 ( -1213 472 365 ) ( -1211 472 365 ) ( -1211 472 173 ) props/board_c03 12.0004882812 244.0009765625 180 0.25 -0.25 0 0 0
 }
 }
-// entity 699
+// entity 696
 {
 "classname" "misc_model"
 "origin" "-908.428 -1571.85 143"
@@ -40682,7 +40657,7 @@ sfx/xflame2_2250
 "modelscale" "1.6"
 "angle" "-61.8227"
 }
-// entity 700
+// entity 697
 {
 "classname" "misc_model"
 "origin" "-924.428 -1571.85 143"
@@ -40690,7 +40665,7 @@ sfx/xflame2_2250
 "modelscale" "1.6"
 "angle" "-61.8227"
 }
-// entity 701
+// entity 698
 {
 "classname" "misc_model"
 "origin" "-960.428 -1571.85 143"
@@ -40698,7 +40673,7 @@ sfx/xflame2_2250
 "modelscale" "1.6"
 "angle" "-61.8227"
 }
-// entity 702
+// entity 699
 {
 "classname" "misc_model"
 "origin" "-976.428 -1571.85 143"
@@ -40706,7 +40681,7 @@ sfx/xflame2_2250
 "modelscale" "1.6"
 "angle" "-61.8227"
 }
-// entity 703
+// entity 700
 {
 "classname" "misc_model"
 "origin" "-992.428 -1571.85 143"
@@ -40714,7 +40689,7 @@ sfx/xflame2_2250
 "modelscale" "1.6"
 "angle" "-61.8227"
 }
-// entity 704
+// entity 701
 {
 "classname" "misc_gamemodel"
 "origin" "-1242 -1453 144"
@@ -40722,12 +40697,12 @@ sfx/xflame2_2250
 "modelscale" "0.6"
 "angle" "90"
 }
-// entity 705
+// entity 702
 {
 "classname" "props_skyportal"
 "origin" "-2868 4047 179"
 }
-// entity 706
+// entity 703
 {
 "classname" "func_group"
 // brush 0
@@ -43931,7 +43906,7 @@ sfx/xflame2_2250
 ( -2637.5637 4020.595 214.7102 ) ( -2637.5637 4020.595 216.5309 ) ( -2637.1086 4020.595 214.7102 ) castle_wall/castle_c17 17567.3828125 1436.5098876953 -0 0.0379312001 0.0379312001 134217728 0 0
 }
 }
-// entity 707
+// entity 704
 {
 "classname" "func_group"
 "_terraingen_size" "448 448 39.2"
@@ -44720,7 +44695,7 @@ sfx/xflame2_2250
 ( -2684 4288 122.3999938965 ) ( -2684 4288 186.3999938965 ) ( -2620 4224 122.3999938965 ) common/caulk 0 0 0 0.03125 0.03125 134217728 0 0
 }
 }
-// entity 708
+// entity 705
 {
 "classname" "func_group"
 // brush 0
@@ -45363,7 +45338,7 @@ sfx/xflame2_2250
 ( -2934.862 4045.51 171.539 ) ( -2934.862 4045.51 192.678 ) ( -2933.369 4045.648 171.539 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 709
+// entity 706
 {
 "classname" "func_group"
 // brush 0
@@ -45861,7 +45836,7 @@ sfx/xflame2_2250
 ( -2778.5 3980.8 179.087 ) ( -2778.5 3980.8 182.587 ) ( -2778.5 3981.05 179.087 ) castle_wall/castle_d01 0 0 0 0.0350000001 0.0350000001 134217728 0 0
 }
 }
-// entity 710
+// entity 707
 {
 "classname" "func_group"
 // brush 0
@@ -46519,7 +46494,7 @@ sfx/xflame2_2250
 ( -3025.5 4231.6 263.481 ) ( -3025.5 4231.6 264.181 ) ( -3025.5 4232.4 263.481 ) metal_misc/ametal_m01 0 0 0 0.0625 0.0625 134217728 0 0
 }
 }
-// entity 711
+// entity 708
 {
 "classname" "func_group"
 // brush 0
@@ -46712,7 +46687,7 @@ sfx/xflame2_2250
 ( -2747.707 3984.399 164.385 ) ( -2746.6 3983.387 164.385 ) ( -2747.707 3984.399 181.402 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 712
+// entity 709
 {
 "classname" "func_group"
 // brush 0
@@ -46905,7 +46880,7 @@ sfx/xflame2_2250
 ( -2608 4132 200 ) ( -2608 4065 200 ) ( -2602.8 4065 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 713
+// entity 710
 {
 "classname" "func_group"
 // brush 0
