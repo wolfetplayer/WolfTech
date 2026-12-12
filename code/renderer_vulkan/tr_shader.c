@@ -3,9 +3,11 @@
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
+#include <math.h>
 
 #include "tr_local.h"
 #include "tr_shader.h"
+#include "tr_bsp.h"
 #include "glConfig.h"
 
 static shader_t shaders[MAX_SHADERS];
@@ -535,6 +537,29 @@ static qboolean ParseShader( const char *name, char **text ) {
 			tempShader.polygonOffset = qtrue;
 		} else if ( !Q_stricmp( token, "skyparms" ) ) {
 			ParseSkyParms( &tempShader, text );
+		} else if ( !Q_stricmp( token, "sunshader" ) ) {
+			token = COM_ParseExt( text, qfalse );
+			if ( token[0] && Q_stricmp( token, name ) ) {
+				tr_world.sunShader = RE_RegisterShaderInternal( token, qfalse );
+			}
+			SkipRestOfLine( text );
+		} else if ( !Q_stricmp( token, "q3map_sun" ) || !Q_stricmp( token, "q3map_sunExt" ) ) {
+			float angle, elevation;
+			int i;
+
+			for ( i = 0; i < 4; i++ ) {
+				COM_ParseExt( text, qfalse );
+			}
+			token = COM_ParseExt( text, qfalse );
+			angle = (float)atof( token ) / 180.0f * (float)M_PI;
+			token = COM_ParseExt( text, qfalse );
+			elevation = (float)atof( token ) / 180.0f * (float)M_PI;
+
+			tr_world.sunDirection[0] = cosf( angle ) * cosf( elevation );
+			tr_world.sunDirection[1] = sinf( angle ) * cosf( elevation );
+			tr_world.sunDirection[2] = sinf( elevation );
+
+			SkipRestOfLine( text );
 		} else if ( !Q_stricmp( token, "deformVertexes" ) ) {
 			ParseDeform( &tempShader, text );
 		} else if ( !Q_stricmp( token, "portal" ) ) {

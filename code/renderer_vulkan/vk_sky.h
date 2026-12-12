@@ -5,6 +5,6 @@
 
 void vk_sky_init( void );
 void vk_sky_shutdown( void );
-void vk_sky_draw( const vec3_t camPos, const float mvp[16], const float fogPush[12], float zFar );
+void vk_sky_draw( const vec3_t camPos, const float mvp[16], const float fogPush[12], float zFar, const vec3_t forward );
 
 #endif // VK_SKY_H_

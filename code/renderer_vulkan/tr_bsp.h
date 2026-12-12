@@ -89,6 +89,8 @@ typedef struct {
 	qboolean hasSky;
 	struct image_s *skyOuterBox[6]; // rt, lf, bk, ft, up, dn
 	struct shader_s *skyShader; // same surface's shader -- its non-skyparms stages are cloud layers, see vk_sky.c
+	vec3_t sunDirection;
+	qhandle_t sunShader;
 
 	qboolean loaded;
 } bspWorld_t;

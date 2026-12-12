@@ -5,8 +5,6 @@
 #include "tr_local.h"
 #include "tr_scene.h"
 
-#define MAX_SCENE_DLIGHTS 32
-
 static refEntity_t s_entities[MAX_REFENTITIES];
 static int s_numEntities;
 static int s_firstSceneEntity;

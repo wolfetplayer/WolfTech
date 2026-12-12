@@ -435,6 +435,8 @@ void RE_LoadWorldMap( const char *name ) {
 
 	memset( &tr_world, 0, sizeof( tr_world ) );
 	Q_strncpyz( tr_world.name, name, sizeof( tr_world.name ) );
+	VectorSet( tr_world.sunDirection, 0.45f, 0.3f, 0.9f );
+	VectorNormalize( tr_world.sunDirection );
 	R_InitFog(); // clear any trigger_fog left active from the previous map
 	vk_flares_clear(); // ditto for persistent corona fade/occlusion state -- ids are entity numbers, reused across maps
 

@@ -19,11 +19,16 @@
 #define SKY_ZFAR_SCALE ( 1.0f / 1.75f ) // matches code/renderer/tr_sky.c's MakeSkyVec: keeps the box's farthest corner inside zFar
 #define SKY_CLOUD_MAX_LAYERS MAX_SHADER_STAGES // one vertex block per potential cloud-layer stage, after the outer box's own block
 #define SKY_CLOUD_REF_SIZE 1024.0f
+#define SKY_SUN_VERTS 12
+#define SKY_SUN_OFFSET ( SKY_VERTS * ( 1 + SKY_CLOUD_MAX_LAYERS ) )
 
 static VkBuffer s_vertexBuffer;
 static VkDeviceMemory s_vertexMemory;
 static vk2d_vertex_t *s_mapped;
 static vec3_t s_boxCpuPos[SKY_VERTS];
+static cvar_t *r_drawSun;
+static qhandle_t s_sunFlareShader;
+static qboolean s_sunFlareShaderLooked;
 
 extern uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties );
 
@@ -32,10 +37,12 @@ void vk_sky_init( void ) {
 	VkMemoryRequirements mem_reqs;
 	VkMemoryAllocateInfo alloc_info;
 
+	r_drawSun = ri.Cvar_Get( "r_drawSun", "1", CVAR_ARCHIVE );
+
 	buf_desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	buf_desc.pNext = NULL;
 	buf_desc.flags = 0;
-	buf_desc.size = SKY_VERTS * ( 1 + SKY_CLOUD_MAX_LAYERS ) * sizeof( vk2d_vertex_t );
+	buf_desc.size = ( SKY_VERTS * ( 1 + SKY_CLOUD_MAX_LAYERS ) + SKY_SUN_VERTS ) * sizeof( vk2d_vertex_t );
 	buf_desc.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
 	buf_desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	buf_desc.queueFamilyIndexCount = 0;
@@ -62,6 +69,9 @@ void vk_sky_shutdown( void ) {
 	}
 	qvkDestroyBuffer( vk.device, s_vertexBuffer, NULL );
 	qvkFreeMemory( vk.device, s_vertexMemory, NULL );
+
+	s_sunFlareShader = 0;
+	s_sunFlareShaderLooked = qfalse;
 }
 
 static void set_sky_vert( vk2d_vertex_t *v, vec3_t posOut, const vec3_t camPos, float ox, float oy, float oz, float u, float vcoord ) {
@@ -230,8 +240,115 @@ static void write_cloud_layer( vk2d_vertex_t *out, const vec3_t *basePos, const 
 	}
 }
 
-void vk_sky_draw( const vec3_t camPos, const float mvp[16], const float fogPush[12], float zFar ) {
+static void PushSkyConstants( const float mvp[16], const float *fogPush ) {
 	float push_data[32];
+
+	memset( push_data, 0, sizeof( push_data ) );
+	memcpy( push_data, mvp, 16 * sizeof( float ) );
+	if ( fogPush ) {
+		memcpy( push_data + 16, fogPush, 12 * sizeof( float ) );
+	}
+
+	qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+		0, sizeof( push_data ), push_data );
+}
+
+static void WriteSunQuad( vk2d_vertex_t *out, const vec3_t origin, const vec3_t left, const vec3_t up, const byte color[4] ) {
+	static const int order[6] = { 0, 1, 2, 0, 2, 3 };
+	static const float uvs[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
+	vec3_t corners[4];
+	int i;
+
+	VectorSubtract( origin, left, corners[0] ); VectorSubtract( corners[0], up, corners[0] );
+	VectorAdd( origin, left, corners[1] );      VectorSubtract( corners[1], up, corners[1] );
+	VectorAdd( origin, left, corners[2] );      VectorAdd( corners[2], up, corners[2] );
+	VectorSubtract( origin, left, corners[3] ); VectorAdd( corners[3], up, corners[3] );
+
+	for ( i = 0; i < 6; i++ ) {
+		int c = order[i];
+
+		VectorCopy( corners[c], out[i].pos );
+		out[i].color[0] = color[0];
+		out[i].color[1] = color[1];
+		out[i].color[2] = color[2];
+		out[i].color[3] = color[3];
+		out[i].uv[0] = uvs[c][0];
+		out[i].uv[1] = uvs[c][1];
+	}
+}
+
+static void DrawSunShader( const shader_t *shader, const vec3_t origin, const vec3_t left, const vec3_t up, uint32_t firstVertex ) {
+	static const byte white[4] = { 255, 255, 255, 255 };
+	int s;
+
+	if ( !shader ) {
+		return;
+	}
+
+	for ( s = 0; s < shader->numStages; s++ ) {
+		const shaderStage_t *stage = &shader->stages[s];
+		image_t *image = R_GetStageImage( stage );
+		byte color[4];
+
+		if ( !image || image->vk_descriptor == VK_NULL_HANDLE ) {
+			continue;
+		}
+
+		R_CalcStageColorAlpha( stage, NULL, white, color );
+		WriteSunQuad( s_mapped + firstVertex, origin, left, up, color );
+
+		vk_bind_pipeline_cached( vk_getPipeline3D( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+			VK_CULL_MODE_NONE, stage->alphaTestFunc, VK_FALSE, VK_FALSE, VK_FALSE, VK_FALSE ) );
+		vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, image->vk_descriptor, 0, NULL );
+		qvkCmdDraw( vk.command_buffer, 6, 1, firstVertex, 0 );
+	}
+}
+
+static void DrawSun( const vec3_t camPos, const float mvp[16], float zFar, const vec3_t forward ) {
+	vec3_t origin, left, up, temp;
+	float dist, size;
+
+	if ( !r_drawSun->integer || !tr_world.sunShader ) {
+		return;
+	}
+
+	dist = zFar * SKY_ZFAR_SCALE;
+	size = dist * 0.2f;
+
+	VectorScale( tr_world.sunDirection, dist, origin );
+	VectorAdd( origin, camPos, origin );
+	PerpendicularVector( left, tr_world.sunDirection );
+	CrossProduct( tr_world.sunDirection, left, up );
+	VectorScale( left, size, left );
+	VectorScale( up, size, up );
+
+	PushSkyConstants( mvp, NULL );
+	DrawSunShader( R_GetShaderByHandle( tr_world.sunShader ), origin, left, up, SKY_SUN_OFFSET );
+
+	if ( r_drawSun->integer <= 1 ) {
+		return;
+	}
+
+	if ( !s_sunFlareShaderLooked ) {
+		s_sunFlareShader = RE_RegisterShaderInternal( "sunflare1", qfalse );
+		s_sunFlareShaderLooked = qtrue;
+	}
+	if ( !s_sunFlareShader ) {
+		return;
+	}
+
+	VectorScale( tr_world.sunDirection, dist * 0.7f, origin );
+	VectorAdd( origin, camPos, origin );
+	VectorScale( left, 0.5f, left );
+	VectorScale( up, 0.5f, up );
+	VectorAdd( tr_world.sunDirection, forward, temp );
+	VectorNormalize( temp );
+	VectorMA( origin, 500.0f, temp, origin );
+
+	DrawSunShader( R_GetShaderByHandle( s_sunFlareShader ), origin, left, up, SKY_SUN_OFFSET + 6 );
+}
+
+void vk_sky_draw( const vec3_t camPos, const float mvp[16], const float fogPush[12], float zFar, const vec3_t forward ) {
 	VkDeviceSize vb_offset = 0;
 	int face, i, numCloudLayers;
 	shader_t *skyShader;
@@ -267,11 +384,7 @@ void vk_sky_draw( const vec3_t camPos, const float mvp[16], const float fogPush[
 		vk_profile_cpu_zone_end( VKPROF_SKY_CLOUDS );
 	}
 
-	memset( push_data, 0, sizeof( push_data ) );
-	memcpy( push_data, mvp, 16 * sizeof( float ) );
-	memcpy( push_data + 16, fogPush, 12 * sizeof( float ) );
-	qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-		0, sizeof( push_data ), push_data );
+	PushSkyConstants( mvp, fogPush );
 
 	vk_bind_pipeline_cached( vk.pipeline_sky );
 	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_vertexBuffer, &vb_offset );
@@ -301,4 +414,6 @@ void vk_sky_draw( const vec3_t camPos, const float mvp[16], const float fogPush[
 		vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, img->vk_descriptor, 0, NULL );
 		qvkCmdDraw( vk.command_buffer, SKY_VERTS, 1, (uint32_t)SKY_VERTS * ( 1 + i ), 0 );
 	}
+
+	DrawSun( camPos, mvp, zFar, forward );
 }

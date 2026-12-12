@@ -6,6 +6,7 @@
 #define MAX_SCENE_POLYS 4096
 #define MAX_SCENE_POLY_VERTS 16384
 #define MAX_SCENE_CORONAS 64
+#define MAX_SCENE_DLIGHTS 32
 #define MAX_SCENE_DECAL_PROJECTORS 32
 
 typedef struct {
@@ -27,7 +28,7 @@ typedef struct {
 	vec3_t color; // 0..1 per channel, already scaled by the caller
 	float scale;
 	int id;
-	int flags; // bit 0: caller-side visibility gate (e.g. cg_ents.c's "empty corona" fade trick); other bits unused here
+	int flags; // bit 0: caller-side visibility gate (e.g. cg_ents.c's "empty corona" fade trick); bit 1: spotlight flare (spotLight shader); other bits unused here
 } sceneCorona_t;
 
 typedef struct {

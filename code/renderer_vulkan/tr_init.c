@@ -285,14 +285,14 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 
 		if ( isSkyboxPortalScene ) {
 			vk_profile_zone_begin( VKPROF_SKY );
-			vk_sky_draw( fd->vieworg, viewProj, fogPush, R_ComputeZFar( fd ) );
+			vk_sky_draw( fd->vieworg, viewProj, fogPush, R_ComputeZFar( fd ), fd->viewaxis[0] );
 			vk_profile_zone_end( VKPROF_SKY );
 			R_NotePortalSceneRendered();
 		} else if ( R_PortalSceneRenderedThisFrame() ) {
 			vk_clear_depth_only(); // reset depth for the real scene, but leave color so the sky room's background survives
 		} else {
 			vk_profile_zone_begin( VKPROF_SKY );
-			vk_sky_draw( fd->vieworg, viewProj, fogPush, R_ComputeZFar( fd ) ); // portal hasn't rendered yet this frame (or this map has none)
+			vk_sky_draw( fd->vieworg, viewProj, fogPush, R_ComputeZFar( fd ), fd->viewaxis[0] ); // portal hasn't rendered yet this frame (or this map has none)
 			vk_profile_zone_end( VKPROF_SKY );
 		}
 		vk_profile_zone_begin( VKPROF_WORLD );
