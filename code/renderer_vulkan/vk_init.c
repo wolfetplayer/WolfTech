@@ -90,6 +90,10 @@ void vk_initialize( void ) {
 void vk_shutdown( void ) {
 	ri.Printf( PRINT_ALL, "vk_shutdown()\n" );
 
+	if ( vk.device != VK_NULL_HANDLE ) {
+		VK_CHECK( qvkDeviceWaitIdle( vk.device ) );
+	}
+
 	vk_profile_shutdown();
 	vk_world_shutdown();
 	vk_shadows_shutdown();

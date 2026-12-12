@@ -123,6 +123,9 @@ void vk_createDepthResources( uint32_t width, uint32_t height ) {
 	vk.depthResolveActive = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT && vk.depthResolveSupported &&
 		( formatProps.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT ) ) ? qtrue : qfalse;
 
+	ri.Printf( PRINT_ALL, "Vulkan: MSAA %dx, depth resolve %s\n",
+		(int)vk.msaa_samples, vk.depthResolveActive ? "active" : "inactive" );
+
 	if ( vk.depthResolveActive ) {
 		VkImageCreateInfo resolved_image_desc;
 		resolved_image_desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;

@@ -16,6 +16,11 @@
 static cvar_t *r_offsetFactor;
 static cvar_t *r_offsetUnits;
 
+static qboolean vk_softPassSupported( void ) {
+	qboolean msaaSoftOk = ( vk.msaa_samples == VK_SAMPLE_COUNT_1_BIT ) ? vk.depthTransferSampledSupported : vk.depthResolveActive;
+	return ( msaaSoftOk && vk.deviceProperties.limits.maxPushConstantsSize >= 160 ) ? qtrue : qfalse;
+}
+
 static void vk_createRenderPassWithDepthResolve( void ) {
 	VkAttachmentDescription2 attachments[4];
 	VkAttachmentReference2 color_ref, depth_ref, resolve_ref, depthResolve_ref;
@@ -23,6 +28,7 @@ static void vk_createRenderPassWithDepthResolve( void ) {
 	VkSubpassDescription2 subpass;
 	VkSubpassDependency2 dependencies[2];
 	VkRenderPassCreateInfo2 desc;
+	qboolean softFollows = vk_softPassSupported();
 
 	attachments[0].sType = VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2;
 	attachments[0].pNext = NULL;
@@ -30,7 +36,7 @@ static void vk_createRenderPassWithDepthResolve( void ) {
 	attachments[0].format = vk.surface_format.format;
 	attachments[0].samples = vk.msaa_samples;
 	attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[0].storeOp = softFollows ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -42,7 +48,7 @@ static void vk_createRenderPassWithDepthResolve( void ) {
 	attachments[1].format = vk.depth_format;
 	attachments[1].samples = vk.msaa_samples;
 	attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[1].storeOp = softFollows ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 	attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[1].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -98,7 +104,10 @@ static void vk_createRenderPassWithDepthResolve( void ) {
 
 	depthResolveDesc.sType = VK_STRUCTURE_TYPE_SUBPASS_DESCRIPTION_DEPTH_STENCIL_RESOLVE;
 	depthResolveDesc.pNext = NULL;
-	depthResolveDesc.depthResolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
+	// This renderer uses reverse-Z (near=1, far=0). Soft particles need the
+	// nearest covered sample, so resolve depth with MAX rather than an arbitrary
+	// sample. SAMPLE_ZERO produces unstable particle edges under MSAA.
+	depthResolveDesc.depthResolveMode = VK_RESOLVE_MODE_MAX_BIT;
 	depthResolveDesc.stencilResolveMode = VK_RESOLVE_MODE_NONE;
 	depthResolveDesc.pDepthStencilResolveAttachment = &depthResolve_ref;
 
@@ -158,6 +167,7 @@ static void vk_createRenderPassWithDepthResolve( void ) {
 void vk_createRenderPass( void ) {
 	VkAttachmentDescription attachments[3];
 	qboolean msaa = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT );
+	qboolean softFollows = vk_softPassSupported();
 
 	if ( vk.depthResolveActive ) {
 		vk_createRenderPassWithDepthResolve();
@@ -168,7 +178,7 @@ void vk_createRenderPass( void ) {
 	attachments[0].format = vk.surface_format.format;
 	attachments[0].samples = vk.msaa_samples;
 	attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	attachments[0].storeOp = msaa ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[0].storeOp = ( msaa && !softFollows ) ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
 	attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -178,7 +188,7 @@ void vk_createRenderPass( void ) {
 	attachments[1].format = vk.depth_format;
 	attachments[1].samples = vk.msaa_samples;
 	attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[1].storeOp = softFollows ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; // stencil shadow volumes (vk_shadows.c) need it cleared every frame
 	attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[1].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -977,10 +987,8 @@ void vk_createPipelineLayout( void ) {
 		vk.entity_envmap_pipeline_layout = VK_NULL_HANDLE;
 	}
 
-	{
-		qboolean msaaSoftOk = ( vk.msaa_samples == VK_SAMPLE_COUNT_1_BIT ) ? vk.depthTransferSampledSupported : vk.depthResolveActive;
-		vk.softParticlesSupported = ( msaaSoftOk && vk.deviceProperties.limits.maxPushConstantsSize >= 160 ) ? qtrue : qfalse;
-	}
+	vk.softParticlesSupported = vk_softPassSupported();
+	ri.Printf( PRINT_ALL, " Vulkan: soft particles %s\n", vk.softParticlesSupported ? "supported" : "unsupported" );
 
 	if ( vk.softParticlesSupported ) {
 		VkDescriptorSetLayoutBinding binding;
