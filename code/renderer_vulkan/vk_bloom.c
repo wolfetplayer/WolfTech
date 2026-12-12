@@ -3,6 +3,7 @@
 #include "vk_image.h"
 #include "vk_shaders.h"
 #include "vk_cmd.h"
+#include "vk_gamma.h"
 #include "vk_bloom.h"
 
 #define VK_BLOOM_LEVELS 4
@@ -50,7 +51,7 @@ static void create_render_pass( VkAttachmentLoadOp loadOp, VkImageLayout initial
 	VkRenderPassCreateInfo desc;
 
 	attachment.flags = 0;
-	attachment.format = vk.surface_format.format;
+	attachment.format = vk_sceneColorFormat();
 	attachment.samples = VK_SAMPLE_COUNT_1_BIT;
 	attachment.loadOp = loadOp;
 	attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -348,7 +349,7 @@ static void create_level_image( uint32_t width, uint32_t height, VkImage *outIma
 	image_desc.pNext = NULL;
 	image_desc.flags = 0;
 	image_desc.imageType = VK_IMAGE_TYPE_2D;
-	image_desc.format = vk.surface_format.format;
+	image_desc.format = vk_sceneColorFormat();
 	image_desc.extent.width = width;
 	image_desc.extent.height = height;
 	image_desc.extent.depth = 1;
@@ -377,7 +378,7 @@ static void create_level_image( uint32_t width, uint32_t height, VkImage *outIma
 	view_desc.flags = 0;
 	view_desc.image = *outImage;
 	view_desc.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	view_desc.format = vk.surface_format.format;
+	view_desc.format = vk_sceneColorFormat();
 	view_desc.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
 	view_desc.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
 	view_desc.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;

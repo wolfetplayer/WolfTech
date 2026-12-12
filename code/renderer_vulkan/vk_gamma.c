@@ -10,6 +10,20 @@
 #include "vk_gamma.h"
 
 static cvar_t *r_gamma;
+static cvar_t *r_hdr;
+static cvar_t *r_exposure;
+static cvar_t *r_tonemap;
+
+static qboolean s_sceneColorIsFloat;
+
+static PFN_vkGetPhysicalDeviceImageFormatProperties s_getImageFormatProperties;
+
+typedef struct {
+	float exposure;
+	float invGamma;
+	int32_t tonemapMode;
+	int32_t pad;
+} vkTonemapPushConstants_t;
 
 static VkRenderPass s_renderPass;
 static VkDescriptorSetLayout s_setLayout;
@@ -32,6 +46,49 @@ static VkDeviceMemory s_vignetteMemory;
 static vk2d_vertex_t *s_vignetteMapped;
 static float s_vignetteLastStrength = -1.0f;
 
+VkFormat vk_sceneColorFormat( void ) {
+	const VkFormat hdrFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
+	const VkFormatFeatureFlags required = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+		VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
+		VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
+	VkFormatProperties props;
+	VkImageFormatProperties imageProps;
+
+	if ( !r_hdr ) {
+		r_hdr = ri.Cvar_Get( "r_hdr", "0", CVAR_ARCHIVE | CVAR_LATCH );
+	}
+
+	if ( !r_hdr->integer ) {
+		return vk.surface_format.format;
+	}
+
+	qvkGetPhysicalDeviceFormatProperties( vk.physical_device, hdrFormat, &props );
+
+	if ( ( props.optimalTilingFeatures & required ) != required ) {
+		ri.Printf( PRINT_WARNING, "r_hdr: 16-bit float render targets are not supported by this device, using the swapchain format.\n" );
+		return vk.surface_format.format;
+	}
+
+	if ( !s_getImageFormatProperties ) {
+		s_getImageFormatProperties = (PFN_vkGetPhysicalDeviceImageFormatProperties)
+			qvkGetInstanceProcAddr( vk.instance, "vkGetPhysicalDeviceImageFormatProperties" );
+	}
+
+	if ( !s_getImageFormatProperties ||
+		 s_getImageFormatProperties( vk.physical_device, hdrFormat, VK_IMAGE_TYPE_2D,
+			VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+			0, &imageProps ) != VK_SUCCESS || ( imageProps.sampleCounts & (VkSampleCountFlags)vk.msaa_samples ) == 0 ) {
+		ri.Printf( PRINT_WARNING, "r_hdr: 16-bit float render targets are not usable at this MSAA level, using the swapchain format.\n" );
+		return vk.surface_format.format;
+	}
+
+	return hdrFormat;
+}
+
+qboolean vk_sceneColorIsHDR( void ) {
+	return s_sceneColorIsFloat;
+}
+
 void vk_createSceneColorImage( uint32_t width, uint32_t height ) {
 	VkImageCreateInfo image_desc;
 	VkMemoryRequirements mem_reqs;
@@ -42,7 +99,7 @@ void vk_createSceneColorImage( uint32_t width, uint32_t height ) {
 	image_desc.pNext = NULL;
 	image_desc.flags = 0;
 	image_desc.imageType = VK_IMAGE_TYPE_2D;
-	image_desc.format = vk.surface_format.format;
+	image_desc.format = vk_sceneColorFormat();
 	image_desc.extent.width = width;
 	image_desc.extent.height = height;
 	image_desc.extent.depth = 1;
@@ -55,6 +112,7 @@ void vk_createSceneColorImage( uint32_t width, uint32_t height ) {
 	image_desc.queueFamilyIndexCount = 0;
 	image_desc.pQueueFamilyIndices = NULL;
 	image_desc.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	s_sceneColorIsFloat = ( image_desc.format == VK_FORMAT_R16G16B16A16_SFLOAT ) ? qtrue : qfalse;
 	VK_CHECK( qvkCreateImage( vk.device, &image_desc, NULL, &vk.scene_color_image ) );
 
 	qvkGetImageMemoryRequirements( vk.device, vk.scene_color_image, &mem_reqs );
@@ -71,7 +129,7 @@ void vk_createSceneColorImage( uint32_t width, uint32_t height ) {
 	view_desc.flags = 0;
 	view_desc.image = vk.scene_color_image;
 	view_desc.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	view_desc.format = vk.surface_format.format;
+	view_desc.format = image_desc.format;
 	view_desc.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
 	view_desc.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
 	view_desc.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
@@ -581,6 +639,9 @@ void vk_gamma_init( void ) {
 	VkDescriptorPoolCreateInfo pool_desc;
 
 	r_gamma = ri.Cvar_Get( "r_gamma", "1.4", CVAR_ARCHIVE );
+	r_hdr = ri.Cvar_Get( "r_hdr", "1", CVAR_ARCHIVE | CVAR_LATCH );
+	r_exposure = ri.Cvar_Get( "r_exposure", "1.0", CVAR_ARCHIVE );
+	r_tonemap = ri.Cvar_Get( "r_tonemap", "3", CVAR_ARCHIVE );
 	r_vkVignette = ri.Cvar_Get( "r_vkVignette", "0.4", CVAR_ARCHIVE );
 	s_vignetteLastStrength = -1.0f;
 
@@ -603,7 +664,7 @@ void vk_gamma_init( void ) {
 
 	push_range.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 	push_range.offset = 0;
-	push_range.size = sizeof( float );
+	push_range.size = sizeof( vkTonemapPushConstants_t );
 
 	layoutDesc.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
 	layoutDesc.pNext = NULL;
@@ -732,6 +793,7 @@ void vk_gamma_destroyResources( void ) {
 void vk_gamma_apply( void ) {
 	int width, height;
 	float gamma, invGamma;
+	vkTonemapPushConstants_t params;
 	VkRenderPassBeginInfo passInfo;
 	VkViewport viewport;
 	VkRect2D scissor;
@@ -746,6 +808,15 @@ void vk_gamma_apply( void ) {
 	if ( gamma < 0.5f ) gamma = 0.5f;
 	if ( gamma > 3.0f ) gamma = 3.0f;
 	invGamma = 1.0f / gamma;
+
+	params.exposure = r_exposure->value;
+	if ( params.exposure < 0.0f ) params.exposure = 0.0f;
+	if ( params.exposure > 16.0f ) params.exposure = 16.0f;
+	params.invGamma = invGamma;
+	params.tonemapMode = s_sceneColorIsFloat ? (int32_t)r_tonemap->integer : 0;
+	if ( params.tonemapMode < 0 ) params.tonemapMode = 0;
+	if ( params.tonemapMode > 3 ) params.tonemapMode = 3;
+	params.pad = 0;
 
 	passInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	passInfo.pNext = NULL;
@@ -776,7 +847,7 @@ void vk_gamma_apply( void ) {
 	vk_bind_pipeline_cached( s_pipeline );
 	vk_bind_descriptor_set_cached( s_pipelineLayout, 0, s_descSet, 0, NULL );
 
-	qvkCmdPushConstants( vk.command_buffer, s_pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( invGamma ), &invGamma );
+	qvkCmdPushConstants( vk.command_buffer, s_pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( params ), &params );
 
 	qvkCmdDraw( vk.command_buffer, 3, 1, 0, 0 );
 

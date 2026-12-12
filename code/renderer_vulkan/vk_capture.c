@@ -6,6 +6,7 @@
 #include "vk_shaders.h"
 #include "vk_image.h"
 #include "vk_pipelines.h"
+#include "vk_gamma.h"
 #include "vk_cmd.h"
 #include "glConfig.h"
 #include "vk_capture.h"
@@ -362,7 +363,7 @@ void vk_capture_createResources( uint32_t width, uint32_t height ) {
 	image_desc.pNext = NULL;
 	image_desc.flags = 0;
 	image_desc.imageType = VK_IMAGE_TYPE_2D;
-	image_desc.format = vk.surface_format.format;
+	image_desc.format = vk_sceneColorFormat();
 	image_desc.extent.width = width;
 	image_desc.extent.height = height;
 	image_desc.extent.depth = 1;
@@ -391,7 +392,7 @@ void vk_capture_createResources( uint32_t width, uint32_t height ) {
 	view_desc.flags = 0;
 	view_desc.image = s_captureImage;
 	view_desc.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	view_desc.format = vk.surface_format.format;
+	view_desc.format = vk_sceneColorFormat();
 	view_desc.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
 	view_desc.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
 	view_desc.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;

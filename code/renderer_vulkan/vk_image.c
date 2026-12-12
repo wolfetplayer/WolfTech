@@ -7,6 +7,7 @@
 #include "vk_instance.h"
 #include "vk_image.h"
 #include "vk_pipelines.h"
+#include "vk_gamma.h"
 
 static qboolean vk_try_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties, uint32_t *outIndex ) {
 	uint32_t i;
@@ -544,6 +545,15 @@ void vk_copy_color_attachment_to_image( image_t *dest, int x, int y, int w, int 
 	VkImageBlit blit;
 
 	if ( w <= 0 || h <= 0 || dest->width <= 0 || dest->height <= 0 ) {
+		return;
+	}
+
+	if ( vk_sceneColorIsHDR() ) {
+		static qboolean warned = qfalse;
+		if ( !warned ) {
+			warned = qtrue;
+			ri.Printf( PRINT_WARNING, "r_hdr: render-to-texture copy needs an 8-bit scene target, skipping.\n" );
+		}
 		return;
 	}
 

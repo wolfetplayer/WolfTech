@@ -1,6 +1,12 @@
 #ifndef VK_GAMMA_H_
 #define VK_GAMMA_H_
 
+#include "VKimpl.h"
+#include "tr_local.h"
+
+VkFormat vk_sceneColorFormat( void );
+qboolean vk_sceneColorIsHDR( void );
+
 void vk_createSceneColorImage( uint32_t width, uint32_t height );
 void vk_destroySceneColorImage( void );
 

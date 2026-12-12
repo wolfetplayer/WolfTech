@@ -9,6 +9,7 @@
 #include "vk_shaders.h"
 #include "vk_pipelines.h"
 #include "vk_image.h"
+#include "vk_gamma.h"
 #include "tr_image.h"
 #include "tr_portal.h"
 
@@ -33,7 +34,7 @@ static void vk_createRenderPassWithDepthResolve( void ) {
 	attachments[0].sType = VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2;
 	attachments[0].pNext = NULL;
 	attachments[0].flags = 0;
-	attachments[0].format = vk.surface_format.format;
+	attachments[0].format = vk_sceneColorFormat();
 	attachments[0].samples = vk.msaa_samples;
 	attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 	attachments[0].storeOp = softFollows ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -57,7 +58,7 @@ static void vk_createRenderPassWithDepthResolve( void ) {
 	attachments[2].sType = VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2;
 	attachments[2].pNext = NULL;
 	attachments[2].flags = 0;
-	attachments[2].format = vk.surface_format.format;
+	attachments[2].format = vk_sceneColorFormat();
 	attachments[2].samples = VK_SAMPLE_COUNT_1_BIT;
 	attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -175,7 +176,7 @@ void vk_createRenderPass( void ) {
 	}
 
 	attachments[0].flags = 0;
-	attachments[0].format = vk.surface_format.format;
+	attachments[0].format = vk_sceneColorFormat();
 	attachments[0].samples = vk.msaa_samples;
 	attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 	attachments[0].storeOp = ( msaa && !softFollows ) ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
@@ -195,7 +196,7 @@ void vk_createRenderPass( void ) {
 	attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
 	attachments[2].flags = 0;
-	attachments[2].format = vk.surface_format.format;
+	attachments[2].format = vk_sceneColorFormat();
 	attachments[2].samples = VK_SAMPLE_COUNT_1_BIT;
 	attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -269,7 +270,7 @@ void vk_createSoftRenderPass( void ) {
 	uint32_t preserveAttachment = 3;
 
 	attachments[0].flags = 0;
-	attachments[0].format = vk.surface_format.format;
+	attachments[0].format = vk_sceneColorFormat();
 	attachments[0].samples = vk.msaa_samples;
 	attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 	attachments[0].storeOp = msaa ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
@@ -289,7 +290,7 @@ void vk_createSoftRenderPass( void ) {
 	attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
 	attachments[2].flags = 0;
-	attachments[2].format = vk.surface_format.format;
+	attachments[2].format = vk_sceneColorFormat();
 	attachments[2].samples = VK_SAMPLE_COUNT_1_BIT;
 	attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;

@@ -1,4 +1,4 @@
-﻿#include "ui/menudef.h"
+#include "ui/menudef.h"
 
 {
 \\ SETUP MENU \\
@@ -11,7 +11,7 @@ menuDef {
 	focusColor 1 .75 0 1
 	style 1
 	border 1
-	onOpen { setitemcolor fadebox backcolor 0 0 0 1 ; fadeout fadebox ; hide advanced ; hide rend2page ; hide rend2apply ; hide performance ; hide vulkanpage ; show graphics ; show graphicsapply ; show grpGraphicsNav ; hide tipbox ; hide grpGraphicsTip }
+	onOpen { setitemcolor fadebox backcolor 0 0 0 1 ; fadeout fadebox ; hide advanced ; hide rend2page ; hide rend2apply ; hide performance ; hide vulkanpage ; hide vulkanapply ; show graphics ; show graphicsapply ; show grpGraphicsNav ; hide tipbox ; hide grpGraphicsTip }
 	onEsc { close system_menu ; close setup_menu ; open main }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -296,7 +296,7 @@ itemDef {
 	visible 1
 	action { play "sound/misc/kcaction.wav" ;
 	hide graphics ; hide graphicsapply ; hide grpGraphicsNav ; hide tipbox ; hide grpGraphicsTip ;
-	show vulkanpage }
+	show vulkanpage ; show vulkanapply }
 	mouseEnter { setitemcolor tab_vulkan backcolor .3 0.5 0.2 .25 ; show tip_tab_vulkan ; show tipbox }
 	mouseExit { setitemcolor tab_vulkan backcolor 1 1 1 .07 ; hide tip_tab_vulkan ; hide tipbox }
 	}
@@ -891,6 +891,105 @@ itemDef {
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 	itemDef {
+		name vk_hdr_header
+		group vulkanpage
+		text "@SYSTEM_VULKAN_HDR"
+		textfont UI_FONT_BIG	// RealRTCWCoop
+		rect 0 0 280 14
+		textalign ITEM_ALIGN_CENTER
+		textalignx 140
+		textaligny 11
+		textscale .22
+		style WINDOW_STYLE_FILLED
+		backcolor .3 0.5 0.2 .25
+		forecolor 1 1 1 1
+		visible 0
+		decoration
+	}
+
+	itemDef {
+		name vk_hdr
+		group vulkanpage
+		type ITEM_TYPE_MULTI
+		text "@SYSTEM_VULKAN_HDR_LABEL"
+		textfont UI_FONT_BIG	// RealRTCWCoop
+		cvar "r_hdr"
+		cvarFloatList { "@GENERAL_NO" 0 "@GENERAL_YES" 1 }
+		rect 0 18 280 18
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 140
+		textaligny 13
+		textscale .26
+		style WINDOW_STYLE_FILLED
+		backcolor 1 1 1 .07
+		forecolor 1 1 1 1
+		visible 0
+		action { uiScript glCustom }
+		mouseEnter { setitemcolor vk_hdr backcolor .3 0.5 0.2 .25 ; show tip_vk_hdr ; show tipbox }
+		mouseExit { setitemcolor vk_hdr backcolor 1 1 1 .07 ; hide tip_vk_hdr ; hide tipbox }
+	}
+
+	itemDef {
+		name vk_tonemap
+		group vulkanpage
+		type ITEM_TYPE_MULTI
+		text "@SYSTEM_VULKAN_TONEMAP_LABEL"
+		textfont UI_FONT_BIG	// RealRTCWCoop
+		cvar "r_tonemap"
+		cvarFloatList { "@GENERAL_OFF" 0 "@SYSTEM_VULKAN_TONEMAP_SOFTKNEE" 1 "@SYSTEM_VULKAN_TONEMAP_REINHARD" 2 "@SYSTEM_VULKAN_TONEMAP_ACES" 3 }
+		rect 0 38 280 18
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 140
+		textaligny 13
+		textscale .26
+		style WINDOW_STYLE_FILLED
+		backcolor 1 1 1 .07
+		forecolor 1 1 1 1
+		visible 0
+		action { uiScript glCustom }
+		mouseEnter { setitemcolor vk_tonemap backcolor .3 0.5 0.2 .25 ; show tip_vk_tonemap ; show tipbox }
+		mouseExit { setitemcolor vk_tonemap backcolor 1 1 1 .07 ; hide tip_vk_tonemap ; hide tipbox }
+	}
+
+	itemDef {
+		name vk_exposure
+		group vulkanpage
+		type ITEM_TYPE_SLIDER
+		text "@SYSTEM_VULKAN_EXPOSURE_LABEL"
+		textfont UI_FONT_BIG	// RealRTCWCoop
+		cvarfloat "r_exposure" 1.0 0.5 3
+		rect 0 58 280 18
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 105
+		textaligny 13
+		textscale .26
+		style WINDOW_STYLE_FILLED
+		backcolor 1 1 1 .07
+		forecolor 1 1 1 1
+		visible 0
+		action { uiScript glCustom }
+		mouseEnter { setitemcolor vk_exposure backcolor .3 0.5 0.2 .25 ; show tip_vk_exposure ; show tipbox }
+		mouseExit { setitemcolor vk_exposure backcolor 1 1 1 .07 ; hide tip_vk_exposure ; hide tipbox }
+	}
+
+	itemDef {
+		name vk_effects_header
+		group vulkanpage
+		text "@SYSTEM_VULKAN_EFFECTS"
+		textfont UI_FONT_BIG	// RealRTCWCoop
+		rect 300 0 280 14
+		textalign ITEM_ALIGN_CENTER
+		textalignx 140
+		textaligny 11
+		textscale .22
+		style WINDOW_STYLE_FILLED
+		backcolor .3 0.5 0.2 .25
+		forecolor 1 1 1 1
+		visible 0
+		decoration
+	}
+
+	itemDef {
 		name vk_softparticles
 		group vulkanpage
 		type ITEM_TYPE_MULTI
@@ -898,15 +997,15 @@ itemDef {
 		textfont UI_FONT_BIG	// RealRTCWCoop
 		cvar "r_softParticles"
 		cvarFloatList { "@GENERAL_NO" 0 "@GENERAL_YES" 1 }
-		rect 0 0 600 22
-	  	textalign ITEM_ALIGN_RIGHT
-	  	textalignx 280
-	  	textaligny 16
-		textscale .32
+		rect 300 18 280 18
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 140
+		textaligny 13
+		textscale .26
 		style WINDOW_STYLE_FILLED
 		backcolor 1 1 1 .07
-	  	forecolor 1 1 1 1
-	  	visible 0
+		forecolor 1 1 1 1
+		visible 0
 		action { uiScript glCustom }
 		mouseEnter { setitemcolor vk_softparticles backcolor .3 0.5 0.2 .25 ; show tip_vk_softparticles ; show tipbox }
 		mouseExit { setitemcolor vk_softparticles backcolor 1 1 1 .07 ; hide tip_vk_softparticles ; hide tipbox }
@@ -920,15 +1019,15 @@ itemDef {
 		textfont UI_FONT_BIG	// RealRTCWCoop
 		cvar "r_bloom"
 		cvarFloatList { "@GENERAL_NO" 0 "@GENERAL_YES" 1 }
-		rect 0 24 600 22
-	  	textalign ITEM_ALIGN_RIGHT
-	  	textalignx 280
-	  	textaligny 16
-		textscale .32
+		rect 300 38 280 18
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 140
+		textaligny 13
+		textscale .26
 		style WINDOW_STYLE_FILLED
 		backcolor 1 1 1 .07
-	  	forecolor 1 1 1 1
-	  	visible 0
+		forecolor 1 1 1 1
+		visible 0
 		action { uiScript glCustom }
 		mouseEnter { setitemcolor vk_lightblooms backcolor .3 0.5 0.2 .25 ; show tip_vk_lightblooms ; show tipbox }
 		mouseExit { setitemcolor vk_lightblooms backcolor 1 1 1 .07 ; hide tip_vk_lightblooms ; hide tipbox }
@@ -941,18 +1040,41 @@ itemDef {
 		text "@SYSTEM_VIGNETTE_LABEL"
 		textfont UI_FONT_BIG	// RealRTCWCoop
 		cvarfloat "r_vkVignette" 0.4 0 1
-		rect 0 48 600 22
-	  	textalign ITEM_ALIGN_RIGHT
-	  	textalignx 280
-	  	textaligny 16
-		textscale .32
+		rect 300 58 280 18
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 105
+		textaligny 13
+		textscale .26
 		style WINDOW_STYLE_FILLED
 		backcolor 1 1 1 .07
-	  	forecolor 1 1 1 1
-	  	visible 0
+		forecolor 1 1 1 1
+		visible 0
 		action { uiScript glCustom }
 		mouseEnter { setitemcolor vk_vignette backcolor .3 0.5 0.2 .25 ; show tip_vk_vignette ; show tipbox }
 		mouseExit { setitemcolor vk_vignette backcolor 1 1 1 .07 ; hide tip_vk_vignette ; hide tipbox }
+	}
+
+	itemDef {
+		name vulkanapply
+		text "@SYSTEM_APPLY"
+		textfont UI_FONT_BIG	// RealRTCWCoop
+		type ITEM_TYPE_BUTTON
+		textscale .25
+		style WINDOW_STYLE_FILLED
+		group vulkanapply
+		rect 390 160 100 20
+		textalign 1
+		textalignx 50
+		textaligny 15
+		forecolor 1 1 1 1
+		backcolor .1 .1 .1 .1
+		visible 0
+		border 1
+		bordercolor .5 .5 .5 .5
+		action { play "sound/misc/kcaction.wav" ;
+		open vid_restart_popmenu ; hide vulkanpage ; hide vulkanapply }
+		mouseEnter { setitemcolor vulkanapply backcolor .3 .5 .2 .25 ; show tip_vk_apply ; show tipbox }
+		mouseExit { setitemcolor vulkanapply backcolor .1 .1 .1 .1 ; hide tip_vk_apply ; hide tipbox }
 	}
 
 	itemDef {
@@ -961,18 +1083,20 @@ itemDef {
 		type ITEM_TYPE_BUTTON
 		text "@MAIN_BACK"
 		textfont UI_FONT_BIG	// RealRTCWCoop
-		textscale .32
-		textalign ITEM_ALIGN_CENTER
-		textalignx 290
-		textaligny 16
-		rect 0 266 600 22
+		textscale .25
 		style WINDOW_STYLE_FILLED
-		backcolor 1 1 1 .07
+		rect 390 190 100 20
+		textalign 1
+		textalignx 50
+		textaligny 15
 		forecolor 1 1 1 1
+		backcolor .1 .1 .1 .1
 		visible 0
-		action { play "sound/misc/kcaction.wav" ; hide vulkanpage ; hide tipbox ; hide grpGraphicsTip ; show graphics ; show graphicsapply ; show grpGraphicsNav }
+		border 1
+		bordercolor .5 .5 .5 .5
+		action { play "sound/misc/kcaction.wav" ; hide vulkanpage ; hide vulkanapply ; hide tipbox ; hide grpGraphicsTip ; show graphics ; show graphicsapply ; show grpGraphicsNav }
 		mouseEnter { setitemcolor vk_back backcolor .3 0.5 0.2 .25 ; show tip_vk_back ; show tipbox }
-		mouseExit { setitemcolor vk_back backcolor 1 1 1 .07 ; hide tip_vk_back ; hide tipbox }
+		mouseExit { setitemcolor vk_back backcolor .1 .1 .1 .1 ; hide tip_vk_back ; hide tipbox }
 	}
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -2335,6 +2459,70 @@ itemDef {
 		style WINDOW_STYLE_EMPTY
 		rect 15 292 570 28
 		text "@SYSTEM_TIP_R2_BACK"
+		textfont UI_FONT_BIG
+		textscale .23
+		textalign ITEM_ALIGN_LEFT
+		textalignx 0
+		textaligny 18
+		forecolor 1 1 1 1
+		visible 0
+		decoration
+	}
+
+	itemDef {
+		name tip_vk_hdr
+		group grpGraphicsTip
+		style WINDOW_STYLE_EMPTY
+		rect 15 292 570 28
+		text "@SYSTEM_TIP_VK_HDR"
+		textfont UI_FONT_BIG
+		textscale .23
+		textalign ITEM_ALIGN_LEFT
+		textalignx 0
+		textaligny 18
+		forecolor 1 1 1 1
+		visible 0
+		decoration
+	}
+
+	itemDef {
+		name tip_vk_tonemap
+		group grpGraphicsTip
+		style WINDOW_STYLE_EMPTY
+		rect 15 292 570 28
+		text "@SYSTEM_TIP_VK_TONEMAP"
+		textfont UI_FONT_BIG
+		textscale .23
+		textalign ITEM_ALIGN_LEFT
+		textalignx 0
+		textaligny 18
+		forecolor 1 1 1 1
+		visible 0
+		decoration
+	}
+
+	itemDef {
+		name tip_vk_exposure
+		group grpGraphicsTip
+		style WINDOW_STYLE_EMPTY
+		rect 15 292 570 28
+		text "@SYSTEM_TIP_VK_EXPOSURE"
+		textfont UI_FONT_BIG
+		textscale .23
+		textalign ITEM_ALIGN_LEFT
+		textalignx 0
+		textaligny 18
+		forecolor 1 1 1 1
+		visible 0
+		decoration
+	}
+
+	itemDef {
+		name tip_vk_apply
+		group grpGraphicsTip
+		style WINDOW_STYLE_EMPTY
+		rect 15 292 570 28
+		text "@SYSTEM_TIP_VK_APPLY"
 		textfont UI_FONT_BIG
 		textscale .23
 		textalign ITEM_ALIGN_LEFT
