@@ -1099,6 +1099,28 @@ itemDef {
 	}
 
 	itemDef {
+		name vk_dlight
+		group vulkanpage
+		type ITEM_TYPE_MULTI
+		text "@SYSTEM_VULKAN_DLIGHT_LABEL"
+		textfont UI_FONT_BIG
+		cvar "r_vkDlightMode"
+		cvarFloatList { "@SYSTEM_VULKAN_DLIGHT_VERTEX" 0 "@SYSTEM_VULKAN_DLIGHT_PIXEL" 1 }
+		rect 300 118 280 18
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 140
+		textaligny 13
+		textscale .26
+		style WINDOW_STYLE_FILLED
+		backcolor 1 1 1 .07
+		forecolor 1 1 1 1
+		visible 0
+		action { uiScript glCustom }
+		mouseEnter { setitemcolor vk_dlight backcolor .3 0.5 0.2 .25 ; show tip_vk_dlight ; show tipbox }
+		mouseExit { setitemcolor vk_dlight backcolor 1 1 1 .07 ; hide tip_vk_dlight ; hide tipbox }
+	}
+
+	itemDef {
 		name vulkanapply
 		text "@SYSTEM_APPLY"
 		textfont UI_FONT_BIG	// RealRTCWCoop
@@ -2631,6 +2653,22 @@ itemDef {
 		style WINDOW_STYLE_EMPTY
 		rect 15 292 570 28
 		text "@SYSTEM_TIP_VK_SSAO"
+		textfont UI_FONT_BIG
+		textscale .23
+		textalign ITEM_ALIGN_LEFT
+		textalignx 0
+		textaligny 18
+		forecolor 1 1 1 1
+		visible 0
+		decoration
+	}
+
+	itemDef {
+		name tip_vk_dlight
+		group grpGraphicsTip
+		style WINDOW_STYLE_EMPTY
+		rect 15 292 570 28
+		text "@SYSTEM_TIP_VK_DLIGHT"
 		textfont UI_FONT_BIG
 		textscale .23
 		textalign ITEM_ALIGN_LEFT

@@ -447,6 +447,9 @@ SYSTEM_VULKAN_TONEMAP_REINHARD      "Reinhard"
 SYSTEM_VULKAN_TONEMAP_ACES          "ACES"
 SYSTEM_VULKAN_EXPOSURE_LABEL        "Exposure:"
 SYSTEM_VULKAN_SSAO_LABEL            "Ambient Occlusion:"
+SYSTEM_VULKAN_DLIGHT_LABEL          "Dynamic Lights:"
+SYSTEM_VULKAN_DLIGHT_VERTEX         "Per-vertex"
+SYSTEM_VULKAN_DLIGHT_PIXEL          "Per-pixel"
 
 //=============================================================
 // SYSTEM / REND2 (system.menu / ingame_system.menu)
@@ -580,6 +583,7 @@ SYSTEM_TIP_VK_SOFTPARTICLES        "Smooths the intersection between particles a
 SYSTEM_TIP_VK_LIGHTBLOOMS          "Toggles a glow effect around bright light sources."
 SYSTEM_TIP_VK_VIGNETTE             "Darkens the edges of the screen for a cinematic look."
 SYSTEM_TIP_VK_SSAO                 "Adds soft shadowing in corners and crevices for added depth."
+SYSTEM_TIP_VK_DLIGHT               "Switches dynamic lights such as torches, muzzle flashes and explosions between per-pixel shading and the older per-vertex look."
 SYSTEM_TIP_VK_HDR                  "Renders the scene with high dynamic range so bright effects keep their detail. Requires a renderer restart."
 SYSTEM_TIP_VK_TONEMAP              "Sets how the extra brightness is mapped back onto the screen. Soft Knee only touches the brightest parts; ACES and Reinhard compress the whole image."
 SYSTEM_TIP_VK_EXPOSURE             "Scales scene brightness before tonemapping. Only takes effect when tonemapping is not Off."
