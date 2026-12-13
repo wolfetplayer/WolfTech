@@ -518,6 +518,29 @@ static void unpack_snorm16_3( const int16_t in[4], vec3_t out ) {
 	out[2] = in[2] * ( 1.0f / 32767.0f );
 }
 
+static void WorldStageST( const shaderStage_t *stage, const vkWorldVertex_t *src, float baseS, float baseT,
+						  const float *deformed, const float *viewOrigin, const float *entityTranslate, float outST[2] ) {
+	if ( stage->tcGen == TCGEN_ENVIRONMENT ) {
+		vec3_t normal;
+
+		unpack_snorm16_3( src->normal, normal );
+		R_CalcEnvironmentTexCoord( normal, viewOrigin, deformed, outST );
+		baseS = outST[0];
+		baseT = outST[1];
+	}
+	R_CalcStageTexCoord( stage, baseS, baseT, deformed, entityTranslate, outST );
+}
+
+static void BrushStageST( const shaderStage_t *stage, const float normal[3], float baseS, float baseT,
+						  const float *deformed, const float *viewOrigin, const float *entityTranslate, float outST[2] ) {
+	if ( stage->tcGen == TCGEN_ENVIRONMENT ) {
+		R_CalcEnvironmentTexCoord( normal, viewOrigin, deformed, outST );
+		baseS = outST[0];
+		baseT = outST[1];
+	}
+	R_CalcStageTexCoord( stage, baseS, baseT, deformed, entityTranslate, outST );
+}
+
 
 static const float *GetDeformedWorldVertex( const shader_t *shader, uint32_t vertIdx ) {
 	if ( s_deformCacheStamp[vertIdx] != s_deformFrameStamp ) {
@@ -636,13 +659,15 @@ static qboolean IsLmFirstGpuEligible( const shader_t *shader ) {
 		return qfalse;
 	}
 	stage1 = &shader->stages[1];
-	return stage1->numTexMods == 0 && stage1->blendEnabled &&
+	return shader->stages[0].tcGen == TCGEN_BASE && stage1->tcGen == TCGEN_BASE &&
+		stage1->numTexMods == 0 && stage1->blendEnabled &&
 		stage1->srcBlend == VK_BLEND_FACTOR_DST_COLOR && stage1->dstBlend == VK_BLEND_FACTOR_ZERO;
 }
 
 static qboolean IsStaticWaveGpuEligible( const shader_t *shader ) {
 	if ( !vk.staticWaveSupported || !shader || shader->numStages < 1 || shader->stages[0].isLightmap ||
-		IsTransparentBatch( shader ) || shader->stages[0].numTexMods != 0 || vk_world_static_wave_vs == VK_NULL_HANDLE ) {
+		IsTransparentBatch( shader ) || shader->stages[0].numTexMods != 0 || shader->stages[0].tcGen != TCGEN_BASE ||
+		vk_world_static_wave_vs == VK_NULL_HANDLE ) {
 		return qfalse;
 	}
 	return shader->numDeforms == 1 && shader->deforms[0].deformation == DEFORM_WAVE &&
@@ -1963,7 +1988,8 @@ void vk_world_build( void ) {
 
 		batches[i].staticEligible = vk.staticWorldSupported && batchShader && batchShader->numStages >= 1 &&
 			!batchShader->stages[0].isLightmap && !IsTransparentBatch( batchShader ) &&
-			batchShader->numDeforms == 0 && batchShader->stages[0].numTexMods == 0;
+			batchShader->numDeforms == 0 && batchShader->stages[0].numTexMods == 0 &&
+			batchShader->stages[0].tcGen == TCGEN_BASE;
 		batches[i].staticWaveEligible = !batches[i].staticEligible && IsStaticWaveGpuEligible( batchShader );
 		for ( j = 0; j < batches[i].numSurfRefs; j++ ) {
 			batchIdx += surfRefs[batches[i].firstSurfRef + j].indexCount;
@@ -2004,7 +2030,8 @@ void vk_world_build( void ) {
 			   (int)nextVertSlot, (int)writeOffset, numBatches, tr_world.numLightmaps );
 }
 
-static void ExpandAndDrawStage0( const worldSurfRef_t *refs, int numRefs, const shader_t *shader, qboolean useBakedVertexColor ) {
+static void ExpandAndDrawStage0( const worldSurfRef_t *refs, int numRefs, const shader_t *shader, qboolean useBakedVertexColor,
+								 const float *viewOrigin ) {
 	shaderStage_t stage0Local;
 	const shaderStage_t *stage0 = &shader->stages[0];
 	qboolean runOpen = qfalse;
@@ -2070,7 +2097,7 @@ static void ExpandAndDrawStage0( const worldSurfRef_t *refs, int numRefs, const 
 				R_CalcStageColorAlpha( stage0, NULL, src->color, computedColor );
 				color = computedColor;
 			}
-			R_CalcStageTexCoord( stage0, src->uv[0], src->uv[1], deformed, NULL, uv );
+			WorldStageST( stage0, src, src->uv[0], src->uv[1], deformed, viewOrigin, NULL, uv );
 
 			dst->pos[0] = deformed[0]; dst->pos[1] = deformed[1]; dst->pos[2] = deformed[2];
 			dst->color[0] = color[0]; dst->color[1] = color[1]; dst->color[2] = color[2]; dst->color[3] = color[3];
@@ -2088,7 +2115,8 @@ static void ExpandAndDrawStage0( const worldSurfRef_t *refs, int numRefs, const 
 }
 
 // Same as above but for stages 1+: no lightmap UV, writes vk2d_vertex_t into s_dyn2DMapped.
-static void ExpandAndDrawExtraStage( const worldSurfRef_t *refs, int numRefs, const shader_t *shader, const shaderStage_t *stage ) {
+static void ExpandAndDrawExtraStage( const worldSurfRef_t *refs, int numRefs, const shader_t *shader, const shaderStage_t *stage,
+									 const float *viewOrigin ) {
 	qboolean runOpen = qfalse;
 	uint32_t runStart = 0;
 	int j;
@@ -2145,9 +2173,9 @@ static void ExpandAndDrawExtraStage( const worldSurfRef_t *refs, int numRefs, co
 				color = computedColor;
 			}
 			if ( stage->isLightmap ) {
-				R_CalcStageTexCoord( stage, src->lmUv[0], src->lmUv[1], deformed, NULL, uv );
+				WorldStageST( stage, src, src->lmUv[0], src->lmUv[1], deformed, viewOrigin, NULL, uv );
 			} else {
-				R_CalcStageTexCoord( stage, src->uv[0], src->uv[1], deformed, NULL, uv );
+				WorldStageST( stage, src, src->uv[0], src->uv[1], deformed, viewOrigin, NULL, uv );
 			}
 
 			dst->pos[0] = deformed[0]; dst->pos[1] = deformed[1]; dst->pos[2] = deformed[2];
@@ -2383,7 +2411,7 @@ static void FlushBrushExtraRun( brushDrawRun_t *run ) {
 // Stage 0 (diffuse+lightmap) for one brush-entity surface; no visibility check, always drawn.
 static void DrawBrushSurfaceStage0( const bspSurface_t *surf, const shader_t *shader, const brushVert_t *verts,
 									 const int *indexes, int numIndexes, const byte *entityColor, const float entityTranslate[2],
-									 brushDrawRun_t *run ) {
+									 const float *viewOrigin, brushDrawRun_t *run ) {
 	const shaderStage_t *stage0 = &shader->stages[0];
 	int lightmapIdx = ( surf->lightmapNum >= 0 && surf->lightmapNum < tr_world.numLightmaps ) ? surf->lightmapNum : s_whiteLightmapIdx;
 	VkDescriptorSet descriptor;
@@ -2412,7 +2440,7 @@ static void DrawBrushSurfaceStage0( const bspSurface_t *surf, const shader_t *sh
 
 		R_DeformPosition( shader, src->pos, src->normal, src->uv[0], NULL, NULL, deformed );
 		R_CalcStageColorAlpha( stage0, entityColor, src->color, color );
-		R_CalcStageTexCoord( stage0, src->uv[0], src->uv[1], deformed, entityTranslate, uv );
+		BrushStageST( stage0, src->normal, src->uv[0], src->uv[1], deformed, viewOrigin, entityTranslate, uv );
 
 		dst->pos[0] = deformed[0]; dst->pos[1] = deformed[1]; dst->pos[2] = deformed[2];
 		dst->color[0] = color[0]; dst->color[1] = color[1]; dst->color[2] = color[2]; dst->color[3] = color[3];
@@ -2439,7 +2467,7 @@ static void DrawBrushSurfaceStage0( const bspSurface_t *surf, const shader_t *sh
 // Stages 1+ for one brush-entity surface; no lightmap, binds the stage image directly.
 static void DrawBrushSurfaceExtraStage( const shader_t *shader, int stageIdx, const brushVert_t *verts,
 										 const int *indexes, int numIndexes, const byte *entityColor, const float entityTranslate[2],
-										 brushDrawRun_t *run ) {
+										 const float *viewOrigin, brushDrawRun_t *run ) {
 	const shaderStage_t *stage = &shader->stages[stageIdx];
 	image_t *stageImage = R_GetStageImage( stage );
 	VkPipeline pipeline;
@@ -2472,7 +2500,7 @@ static void DrawBrushSurfaceExtraStage( const shader_t *shader, int stageIdx, co
 
 		R_DeformPosition( shader, src->pos, src->normal, src->uv[0], NULL, NULL, deformed );
 		R_CalcStageColorAlpha( stage, entityColor, src->color, color );
-		R_CalcStageTexCoord( stage, src->uv[0], src->uv[1], deformed, entityTranslate, uv );
+		BrushStageST( stage, src->normal, src->uv[0], src->uv[1], deformed, viewOrigin, entityTranslate, uv );
 
 		dst->pos[0] = deformed[0]; dst->pos[1] = deformed[1]; dst->pos[2] = deformed[2];
 		dst->color[0] = color[0]; dst->color[1] = color[1]; dst->color[2] = color[2]; dst->color[3] = color[3];
@@ -2591,10 +2619,10 @@ void vk_world_draw_brushmodel( const refEntity_t *ent, int bmodelIndex, const fl
 		TransformBrushVerts( ent, rawVerts, numVerts, s_brushVertScratch );
 
 		if ( !( shader->stages[0].blendEnabled && shader->explicitlyDefined ) ) {
-			DrawBrushSurfaceStage0( surf, shader, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord, &stage0Run );
+			DrawBrushSurfaceStage0( surf, shader, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord, fogPush, &stage0Run );
 		}
 		for ( s = ( shader->stages[0].blendEnabled && shader->explicitlyDefined ) ? 0 : 1; s < shader->numStages; s++ ) {
-			DrawBrushSurfaceExtraStage( shader, s, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord, &extraRun );
+			DrawBrushSurfaceExtraStage( shader, s, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord, fogPush, &extraRun );
 		}
 
 		if ( tessVerts ) free( tessVerts );
@@ -2971,7 +2999,7 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 				vk_bind_descriptor_set_cached( vk.lightmap_pipeline_layout, 0, batch->descriptor, 0, NULL );
 
 				vk_profile_cpu_zone_begin( VKPROF_WORLD_CPU_EXPAND );
-				ExpandAndDrawStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader, batch->lightmapIdx == s_whiteLightmapIdx );
+				ExpandAndDrawStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader, batch->lightmapIdx == s_whiteLightmapIdx, fogPush );
 				vk_profile_cpu_zone_end( VKPROF_WORLD_CPU_EXPAND );
 				vk_profile_add_count( VKPROF_COUNT_WORLD_EXPAND_SURFS, batch->numSurfRefs );
 			}
@@ -3065,7 +3093,7 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 
 			vk_profile_cpu_zone_begin( VKPROF_WORLD_CPU_EXPAND );
 			ExpandAndDrawStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader,
-				batch->lightmapIdx == s_whiteLightmapIdx );
+				batch->lightmapIdx == s_whiteLightmapIdx, fogPush );
 			vk_profile_cpu_zone_end( VKPROF_WORLD_CPU_EXPAND );
 			vk_profile_add_count( VKPROF_COUNT_WORLD_EXPAND_SURFS, batch->numSurfRefs );
 			firstExtraStage = 1;
@@ -3099,7 +3127,7 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 			vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageDescriptor, 0, NULL );
 
 			vk_profile_cpu_zone_begin( VKPROF_WORLD_CPU_EXPAND );
-			ExpandAndDrawExtraStage( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader, stage );
+			ExpandAndDrawExtraStage( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader, stage, fogPush );
 			vk_profile_cpu_zone_end( VKPROF_WORLD_CPU_EXPAND );
 			vk_profile_add_count( VKPROF_COUNT_WORLD_EXPAND_SURFS, batch->numSurfRefs );
 		}
@@ -3264,7 +3292,7 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 			shader = R_GetShaderByHandle( batch->shader );
 			vk_bind_descriptor_set_cached( vk.lightmap_pipeline_layout, 0, batch->descriptor, 0, NULL );
 			ExpandAndDrawStage0( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader,
-				batch->lightmapIdx == s_whiteLightmapIdx );
+				batch->lightmapIdx == s_whiteLightmapIdx, fogPush );
 		}
 	}
 
@@ -3322,7 +3350,7 @@ void vk_world_draw_transparent( const float mvp[16], const float fogPush[12] ) {
 
 			vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageDescriptor, 0, NULL );
 
-			ExpandAndDrawExtraStage( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader, stage );
+			ExpandAndDrawExtraStage( &s_surfRefs[batch->firstSurfRef], batch->numSurfRefs, shader, stage, fogPush );
 		}
 	}
 }

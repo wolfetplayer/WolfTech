@@ -54,6 +54,12 @@ static ID_INLINE void LocalAddScaledMatrixTransformVectorTranslate( const vec3_t
 	out[2] += s * ( in[0] * mat[2][0] + in[1] * mat[2][1] + in[2] * mat[2][2] + tr[2] );
 }
 
+static ID_INLINE void LocalAddScaledMatrixTransformVector( const vec3_t in, float s, vec3_t mat[3], vec3_t out ) {
+	out[0] += s * ( in[0] * mat[0][0] + in[1] * mat[0][1] + in[2] * mat[0][2] );
+	out[1] += s * ( in[0] * mat[1][0] + in[1] * mat[1][1] + in[2] * mat[1][2] );
+	out[2] += s * ( in[0] * mat[2][0] + in[1] * mat[2][1] + in[2] * mat[2][2] );
+}
+
 static ID_INLINE void LocalAngleVector( vec3_t angles, vec3_t forward ) {
 	float a, sp, sy, cp, cy;
 	a = angles[YAW] * ( M_PI * 2 / 360 ); sy = sinf( a ); cy = cosf( a );
@@ -907,6 +913,45 @@ void R_SkinMDMSurface( const mdmSurface_t *surf, const refEntity_t *refent, int 
 			} else {
 				VectorMA( outPos[i], w->boneWeight, w->offset, outPos[i] ); // bind pose: no skeleton linked yet
 			}
+		}
+		v = (const mdmVertex_t *)&v->weights[v->numWeights];
+	}
+}
+
+void R_SkinMDSSurfaceNormals( const mdsHeader_t *mds, const mdsSurface_t *surf, const refEntity_t *refent, int numVerts, vec3_t *outNormal ) {
+	const int *boneRefs = (const int *)( (const byte *)surf + surf->ofsBoneReferences );
+	const mdsVertex_t *v = (const mdsVertex_t *)( (const byte *)surf + surf->ofsVerts );
+	int i, k;
+
+	R_CalcBones( (mdsHeader_t *)mds, refent, boneRefs, surf->numBoneReferences );
+
+	for ( i = 0; i < numVerts; i++ ) {
+		VectorClear( outNormal[i] );
+		for ( k = 0; k < v->numWeights; k++ ) {
+			const mdsWeight_t *w = &v->weights[k];
+			LocalAddScaledMatrixTransformVector( v->normal, w->boneWeight, bones[w->boneIndex].matrix, outNormal[i] );
+		}
+		VectorNormalize( outNormal[i] );
+		v = (const mdsVertex_t *)&v->weights[v->numWeights];
+	}
+}
+
+void R_SkinMDMSurfaceNormals( const mdmSurface_t *surf, const refEntity_t *refent, int numVerts, vec3_t *outNormal ) {
+	const int *boneRefs = (const int *)( (const byte *)surf + surf->ofsBoneReferences );
+	const mdmVertex_t *v = (const mdmVertex_t *)( (const byte *)surf + surf->ofsVerts );
+	qboolean skinned = R_MDM_CalcBones( refent, boneRefs, surf->numBoneReferences );
+	int i, k;
+
+	for ( i = 0; i < numVerts; i++ ) {
+		if ( !skinned ) {
+			VectorCopy( v->normal, outNormal[i] );
+		} else {
+			VectorClear( outNormal[i] );
+			for ( k = 0; k < v->numWeights; k++ ) {
+				const mdmWeight_t *w = &v->weights[k];
+				LocalAddScaledMatrixTransformVector( v->normal, w->boneWeight, bones[w->boneIndex].matrix, outNormal[i] );
+			}
+			VectorNormalize( outNormal[i] );
 		}
 		v = (const mdmVertex_t *)&v->weights[v->numWeights];
 	}

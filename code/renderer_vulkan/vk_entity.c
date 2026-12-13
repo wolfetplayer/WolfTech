@@ -39,6 +39,7 @@
 
 #define SKIN_SCRATCH_VERTS 40000
 static vec3_t s_skinScratch[SKIN_SCRATCH_VERTS];
+static vec3_t s_skinNormalScratch[SKIN_SCRATCH_VERTS];
 
 typedef struct {
 	float pos[3];
@@ -1170,6 +1171,54 @@ static void LerpMDMSurfaceVerts( const refEntity_t *ent, const mdmSurface_t *sur
 	}
 }
 
+static void LerpMDSSurfaceVertsEnv( const refEntity_t *ent, const mdsHeader_t *mds, const mdsSurface_t *surf, int numVerts, entityBaseVert_t *out ) {
+	const mdsVertex_t *v = (const mdsVertex_t *)( (const byte *)surf + surf->ofsVerts );
+	int i;
+
+	R_SkinMDSSurface( mds, surf, ent, numVerts, s_skinScratch );
+	R_SkinMDSSurfaceNormals( mds, surf, ent, numVerts, s_skinNormalScratch );
+
+	for ( i = 0; i < numVerts; i++ ) {
+		const float *local = s_skinScratch[i];
+
+		out[i].pos[0] = ent->origin[0] + local[0] * ent->axis[0][0] + local[1] * ent->axis[1][0] + local[2] * ent->axis[2][0];
+		out[i].pos[1] = ent->origin[1] + local[0] * ent->axis[0][1] + local[1] * ent->axis[1][1] + local[2] * ent->axis[2][1];
+		out[i].pos[2] = ent->origin[2] + local[0] * ent->axis[0][2] + local[1] * ent->axis[1][2] + local[2] * ent->axis[2][2];
+
+		out[i].localPos[0] = local[0]; out[i].localPos[1] = local[1]; out[i].localPos[2] = local[2];
+		VectorCopy( s_skinNormalScratch[i], out[i].normal );
+
+		out[i].uv[0] = v->texCoords[0];
+		out[i].uv[1] = v->texCoords[1];
+
+		v = (const mdsVertex_t *)&v->weights[v->numWeights];
+	}
+}
+
+static void LerpMDMSurfaceVertsEnv( const refEntity_t *ent, const mdmSurface_t *surf, int numVerts, entityBaseVert_t *out ) {
+	const mdmVertex_t *v = (const mdmVertex_t *)( (const byte *)surf + surf->ofsVerts );
+	int i;
+
+	R_SkinMDMSurface( surf, ent, numVerts, s_skinScratch );
+	R_SkinMDMSurfaceNormals( surf, ent, numVerts, s_skinNormalScratch );
+
+	for ( i = 0; i < numVerts; i++ ) {
+		const float *local = s_skinScratch[i];
+
+		out[i].pos[0] = ent->origin[0] + local[0] * ent->axis[0][0] + local[1] * ent->axis[1][0] + local[2] * ent->axis[2][0];
+		out[i].pos[1] = ent->origin[1] + local[0] * ent->axis[0][1] + local[1] * ent->axis[1][1] + local[2] * ent->axis[2][1];
+		out[i].pos[2] = ent->origin[2] + local[0] * ent->axis[0][2] + local[1] * ent->axis[1][2] + local[2] * ent->axis[2][2];
+
+		out[i].localPos[0] = local[0]; out[i].localPos[1] = local[1]; out[i].localPos[2] = local[2];
+		VectorCopy( s_skinNormalScratch[i], out[i].normal );
+
+		out[i].uv[0] = v->texCoords[0];
+		out[i].uv[1] = v->texCoords[1];
+
+		v = (const mdmVertex_t *)&v->weights[v->numWeights];
+	}
+}
+
 static void WriteMDMSurfaceUVOnly( const mdmSurface_t *surf, int numVerts, entityBaseVert_t *out ) {
 	const mdmVertex_t *v = (const mdmVertex_t *)( (const byte *)surf + surf->ofsVerts );
 	int i;
@@ -2013,7 +2062,7 @@ static qboolean WriteBoneMatricesMDM( const refEntity_t *ent, uint32_t *outDynOf
 // surfaces, written once by WriteBoneMatricesMDS/MDM before the surface loop starts).
 static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 							   int numVerts, int numTriangles, const void *trianglesPtr, const entityBaseVert_t *baseVerts,
-							   const entitySurfAnimBuffer_t *skinBuf, const float push_data[32],
+							   const entitySurfAnimBuffer_t *skinBuf, const float push_data[32], const float *localViewOrigin,
 							   uint32_t boneUboDynOffset, qboolean *curDepthHack ) {
 	VkDeviceSize staticOffset = 0;
 	qboolean depthHack = ( ent->renderfx & RF_DEPTHHACK ) != 0;
@@ -2051,7 +2100,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			return;
 		}
 
-		WriteLerpMultiTexVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, ent, numVerts, baseVerts,
+		WriteLerpMultiTexVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, ent, numVerts, baseVerts,
 			&s_lerpMtVertexMapped[s_lerpMtVertRegionBase + s_lerpMtVertWrite] );
 		WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + s_idxWrite );
 		qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + s_idxWrite ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
@@ -2086,7 +2135,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			int s;
 			uint32_t idxBase = s_idxWrite;
 
-			WriteLerpStageVerticesBindless( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, ent, numVerts, baseVerts,
+			WriteLerpStageVerticesBindless( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, ent, numVerts, baseVerts,
 				&s_lerpBindlessVertexMapped[s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite] );
 			WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + idxBase );
 			qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
@@ -2133,7 +2182,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 		uint32_t idxBase = s_idxWrite;
 		qboolean wireframeDrawn = qfalse;
 
-		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, NULL, ent, numVerts, baseVerts,
+		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, ent, numVerts, baseVerts,
 			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite], qfalse, qfalse );
 		WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + idxBase );
 		qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
@@ -2190,6 +2239,20 @@ static qboolean ShaderNeedsRealVertexPosition( const shader_t *shader, qboolean 
 			if ( stage->texMods[m].type == TMOD_TURBULENT ) {
 				return qtrue;
 			}
+		}
+	}
+	return qfalse;
+}
+
+static qboolean ShaderNeedsEnvMapping( const shader_t *shader ) {
+	int s;
+
+	if ( !shader ) {
+		return qfalse;
+	}
+	for ( s = 0; s < shader->numStages; s++ ) {
+		if ( shader->stages[s].tcGen == TCGEN_ENVIRONMENT ) {
+			return qtrue;
 		}
 	}
 	return qfalse;
@@ -2799,7 +2862,7 @@ static qboolean MDSModelInstanceEligible( const refEntity_t *ent, const mdsHeade
 		if ( !shaderPtr || shaderPtr->numStages < 1 ) {
 			return qfalse;
 		}
-		if ( ShaderNeedsRealVertexPosition( shaderPtr, qfalse ) ) {
+		if ( ShaderNeedsRealVertexPosition( shaderPtr, qtrue ) ) {
 			return qfalse;
 		}
 		shaders[s] = shaderPtr;
@@ -2833,7 +2896,7 @@ static qboolean MDMModelInstanceEligible( const refEntity_t *ent, const mdmHeade
 		if ( !shaderPtr || shaderPtr->numStages < 1 ) {
 			return qfalse;
 		}
-		if ( ShaderNeedsRealVertexPosition( shaderPtr, qfalse ) ) {
+		if ( ShaderNeedsRealVertexPosition( shaderPtr, qtrue ) ) {
 			return qfalse;
 		}
 		shaders[s] = shaderPtr;
@@ -3440,9 +3503,13 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 					}
 
 					vk_profile_cpu_zone_begin( VKPROF_ENTITY_LERP );
-					if ( castsShadow || ShaderNeedsRealVertexPosition( shaderPtr, qfalse ) ) {
+					if ( castsShadow || ShaderNeedsRealVertexPosition( shaderPtr, qtrue ) ) {
 						vk_profile_add_count( VKPROF_COUNT_ENTITY_FULLLERP_SKELETAL, 1 );
-						LerpMDSSurfaceVerts( ent, model->mds, surf, renderCount, s_baseScratch );
+						if ( ShaderNeedsEnvMapping( shaderPtr ) ) {
+							LerpMDSSurfaceVertsEnv( ent, model->mds, surf, renderCount, s_baseScratch );
+						} else {
+							LerpMDSSurfaceVerts( ent, model->mds, surf, renderCount, s_baseScratch );
+						}
 					} else {
 						WriteMDSSurfaceUVOnly( surf, renderCount, s_baseScratch );
 					}
@@ -3451,7 +3518,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 					if ( haveBones && s < animData->numSurfaces ) {
 						DrawSkinSurface( shaderPtr, ent, renderCount, renderTriangles,
 							trianglesPtr, s_baseScratch, &animData->surfaces[s],
-							push_data, boneUboDynOffset, &curDepthHack );
+							push_data, localViewOrigin, boneUboDynOffset, &curDepthHack );
 					}
 					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !shaderPtr->stages[0].blendEnabled ) {
 						vk_shadows_add_surface( s_baseScratch[0].pos, sizeof( s_baseScratch[0] ), renderCount,
@@ -3526,9 +3593,13 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 					}
 
 					vk_profile_cpu_zone_begin( VKPROF_ENTITY_LERP );
-					if ( castsShadow || ShaderNeedsRealVertexPosition( shaderPtr, qfalse ) ) {
+					if ( castsShadow || ShaderNeedsRealVertexPosition( shaderPtr, qtrue ) ) {
 						vk_profile_add_count( VKPROF_COUNT_ENTITY_FULLLERP_SKELETAL, 1 );
-						LerpMDMSurfaceVerts( ent, surf, renderCount, s_baseScratch ); // see the MDS branch's comment above
+						if ( ShaderNeedsEnvMapping( shaderPtr ) ) {
+							LerpMDMSurfaceVertsEnv( ent, surf, renderCount, s_baseScratch );
+						} else {
+							LerpMDMSurfaceVerts( ent, surf, renderCount, s_baseScratch ); // see the MDS branch's comment above
+						}
 					} else {
 						WriteMDMSurfaceUVOnly( surf, renderCount, s_baseScratch );
 					}
@@ -3537,7 +3608,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 					if ( haveBones && s < animData->numSurfaces ) {
 						DrawSkinSurface( shaderPtr, ent, renderCount, renderTriangles,
 							trianglesPtr, s_baseScratch, &animData->surfaces[s],
-							push_data, boneUboDynOffset, &curDepthHack );
+							push_data, localViewOrigin, boneUboDynOffset, &curDepthHack );
 					}
 					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !shaderPtr->stages[0].blendEnabled ) {
 						vk_shadows_add_surface( s_baseScratch[0].pos, sizeof( s_baseScratch[0] ), renderCount,

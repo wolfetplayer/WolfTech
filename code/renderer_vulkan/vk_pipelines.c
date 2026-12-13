@@ -2356,6 +2356,9 @@ qboolean vk_canCollapseMultiTex( const shader_t *shader, int *outCombineMode ) {
 	if ( s0->blendEnabled || !s1->blendEnabled || s1->rgbGen != CGEN_IDENTITY ) {
 		return qfalse;
 	}
+	if ( s0->tcGen != TCGEN_BASE || s1->tcGen != TCGEN_BASE ) {
+		return qfalse;
+	}
 	if ( s1->srcBlend == VK_BLEND_FACTOR_DST_COLOR && s1->dstBlend == VK_BLEND_FACTOR_ZERO ) {
 		*outCombineMode = 0;
 		return qtrue;
