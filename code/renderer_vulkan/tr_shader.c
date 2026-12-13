@@ -927,6 +927,75 @@ qhandle_t RE_RegisterShaderFromImage( const char *name, image_t *image ) {
 	return R_CreateSingleStageShader( name, image );
 }
 
+qhandle_t R_GetShaderWithoutLightmap( qhandle_t source ) {
+	shader_t *src;
+	shader_t *out;
+	char name[MAX_QPATH];
+	int i, s, numStages;
+
+	if ( source <= 0 || source >= numShaders ) {
+		return source;
+	}
+
+	src = &shaders[source];
+	for ( i = 0; i < src->numStages; i++ ) {
+		if ( src->stages[i].isLightmap ) {
+			break;
+		}
+	}
+	if ( i >= src->numStages ) {
+		return source;
+	}
+
+	Com_sprintf( name, sizeof( name ), "*nolm%i", (int)source );
+	out = R_FindShaderInList( name );
+	if ( out ) {
+		return out->index;
+	}
+
+	if ( numShaders >= MAX_SHADERS ) {
+		return source;
+	}
+
+	out = &shaders[numShaders];
+	memset( out, 0, sizeof( *out ) );
+	Q_strncpyz( out->name, name, sizeof( out->name ) );
+	out->index = numShaders;
+	out->noMipMaps = src->noMipMaps;
+	out->noPicMip = src->noPicMip;
+	out->explicitlyDefined = src->explicitlyDefined;
+	out->cullType = src->cullType;
+	out->polygonOffset = src->polygonOffset;
+	out->surfaceFlags = src->surfaceFlags;
+	out->contentFlags = src->contentFlags;
+	out->fogParms = src->fogParms;
+	memcpy( out->distanceCull, src->distanceCull, sizeof( out->distanceCull ) );
+
+	out->numDeforms = src->numDeforms;
+	for ( i = 0; i < src->numDeforms; i++ ) {
+		out->deforms[i] = src->deforms[i];
+	}
+
+	numStages = 0;
+	for ( s = 0; s < src->numStages && numStages < MAX_SHADER_STAGES; s++ ) {
+		if ( src->stages[s].isLightmap ) {
+			continue;
+		}
+		out->stages[numStages] = src->stages[s];
+		out->stages[numStages].isLightmap = qfalse;
+		numStages++;
+	}
+	out->numStages = numStages;
+
+	if ( out->numStages > 0 ) {
+		out->stages[0].rgbGen = CGEN_LIGHTING_DIFFUSE;
+	}
+
+	InsertShaderHash( out->index );
+	numShaders++;
+	return out->index;
+}
+
 shader_t *R_GetShaderByHandle( qhandle_t hShader ) {
 	shader_t *shader;
 	int guard;

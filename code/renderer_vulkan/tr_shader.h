@@ -189,6 +189,8 @@ shader_t *R_GetDefaultShader( void );
 // Wraps an already-built image_t in a plain alpha-blended single-stage shader.
 qhandle_t RE_RegisterShaderFromImage( const char *name, image_t *image );
 
+qhandle_t R_GetShaderWithoutLightmap( qhandle_t source );
+
 // R_GetShaderByHandle shows newShaderName's appearance for oldShaderName until remapped again; offsetTime is unused.
 void R_RemapShader( const char *oldShaderName, const char *newShaderName, const char *offsetTime );
 

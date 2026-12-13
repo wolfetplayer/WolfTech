@@ -202,8 +202,29 @@ static qhandle_t RE_RegisterShaderNoMip( const char *name ) {
 }
 
 static qhandle_t RE_GetShaderFromModel( qhandle_t modelid, int surfnum, int withlightmap ) {
-	(void)modelid; (void)surfnum; (void)withlightmap;
-	return 0;
+	model_t *mod = R_GetModelByHandle( modelid );
+	int firstSurface, numSurfaces;
+
+	(void)withlightmap;
+
+	if ( !mod || mod->type != MOD_BRUSH ) {
+		return 0;
+	}
+	if ( mod->bmodelIndex <= 0 || mod->bmodelIndex >= tr_world.numSubmodels ) {
+		return 0;
+	}
+
+	firstSurface = tr_world.submodels[mod->bmodelIndex].firstSurface;
+	numSurfaces = tr_world.submodels[mod->bmodelIndex].numSurfaces;
+
+	if ( numSurfaces <= 0 || firstSurface < 0 || firstSurface + numSurfaces > tr_world.numSurfaces ) {
+		return 0;
+	}
+	if ( surfnum < 0 || surfnum >= numSurfaces ) {
+		surfnum = 0;
+	}
+
+	return R_GetShaderWithoutLightmap( tr_world.shaders[tr_world.surfaces[firstSurface + surfnum].shaderNum].shader );
 }
 
 // Crash-hunt instrumentation -- prints the first time each still-stub entry point is hit.
