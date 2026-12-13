@@ -421,7 +421,7 @@ void vk_ssao_init( void ) {
 	create_sampler( VK_FILTER_LINEAR, &s_aoSampler );
 
 	poolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	poolSize.descriptorCount = VK_SSAO_IMAGES * 3 + 2;
+	poolSize.descriptorCount = ( VK_SSAO_IMAGES * 2 + 1 ) * 2;
 
 	pool_desc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	pool_desc.pNext = NULL;
@@ -529,7 +529,7 @@ static void create_descriptor_set( VkImageView view, VkSampler sampler, VkDescri
 static void create_blur_descriptor_set( VkImageView aoView, VkImageView depthView, VkDescriptorSet *outSet ) {
 	VkDescriptorSetAllocateInfo allocInfo;
 	VkDescriptorImageInfo imageInfo[2];
-	VkWriteDescriptorSet write;
+	VkWriteDescriptorSet writes[2];
 
 	allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
 	allocInfo.pNext = NULL;
@@ -545,18 +545,22 @@ static void create_blur_descriptor_set( VkImageView aoView, VkImageView depthVie
 	imageInfo[1].imageView = depthView;
 	imageInfo[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
-	write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	write.pNext = NULL;
-	write.dstSet = *outSet;
-	write.dstArrayElement = 0;
-	write.descriptorCount = 2;
-	write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	write.pImageInfo = imageInfo;
-	write.pBufferInfo = NULL;
-	write.pTexelBufferView = NULL;
+	writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	writes[0].pNext = NULL;
+	writes[0].dstSet = *outSet;
+	writes[0].dstBinding = 0;
+	writes[0].dstArrayElement = 0;
+	writes[0].descriptorCount = 1;
+	writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	writes[0].pImageInfo = &imageInfo[0];
+	writes[0].pBufferInfo = NULL;
+	writes[0].pTexelBufferView = NULL;
 
-	write.dstBinding = 0;
-	qvkUpdateDescriptorSets( vk.device, 1, &write, 0, NULL );
+	writes[1] = writes[0];
+	writes[1].dstBinding = 1;
+	writes[1].pImageInfo = &imageInfo[1];
+
+	qvkUpdateDescriptorSets( vk.device, 2, writes, 0, NULL );
 }
 
 static void create_framebuffer( VkImageView view, uint32_t width, uint32_t height, VkRenderPass pass, VkFramebuffer *outFb ) {
