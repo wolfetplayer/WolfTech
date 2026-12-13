@@ -9,6 +9,7 @@
 #include "vk_shaders.h"
 #include "vk_pipelines.h"
 #include "vk_image.h"
+#include "vk_depth.h"
 #include "vk_gamma.h"
 #include "tr_image.h"
 #include "tr_portal.h"
@@ -169,6 +170,7 @@ void vk_createRenderPass( void ) {
 	VkAttachmentDescription attachments[3];
 	qboolean msaa = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT );
 	qboolean softFollows = vk_softPassSupported();
+	qboolean keepDepth = ( softFollows || vk_depthSampleAvailable() ) ? qtrue : qfalse;
 
 	if ( vk.depthResolveActive ) {
 		vk_createRenderPassWithDepthResolve();
@@ -189,7 +191,7 @@ void vk_createRenderPass( void ) {
 	attachments[1].format = vk.depth_format;
 	attachments[1].samples = vk.msaa_samples;
 	attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	attachments[1].storeOp = softFollows ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[1].storeOp = keepDepth ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; // stencil shadow volumes (vk_shadows.c) need it cleared every frame
 	attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[1].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -366,6 +368,121 @@ void vk_createSoftRenderPass( void ) {
 
 void vk_destroySoftRenderPass( void ) {
 	qvkDestroyRenderPass( vk.device, vk.render_pass_soft, NULL );
+}
+
+void vk_createResumeRenderPass( void ) {
+	VkAttachmentDescription attachments[4];
+	VkAttachmentReference color_ref, depth_ref, resolve_ref;
+	VkSubpassDescription subpass;
+	VkSubpassDependency dependencies[2];
+	VkRenderPassCreateInfo desc;
+	qboolean msaa = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT );
+	VkImageLayout color_layout = msaa ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	uint32_t preserveAttachment = 3;
+	uint32_t attachmentCount;
+
+	attachments[0].flags = 0;
+	attachments[0].format = vk_sceneColorFormat();
+	attachments[0].samples = vk.msaa_samples;
+	attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+	attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[0].initialLayout = color_layout;
+	attachments[0].finalLayout = color_layout;
+
+	attachments[1].flags = 0;
+	attachments[1].format = vk.depth_format;
+	attachments[1].samples = vk.msaa_samples;
+	attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+	attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+	attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+	attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+	attachments[2].flags = 0;
+	attachments[2].format = vk_sceneColorFormat();
+	attachments[2].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[2].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[2].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[2].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	attachments[2].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+	attachments[3].flags = 0;
+	attachments[3].format = vk.depth_format;
+	attachments[3].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[3].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[3].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[3].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachments[3].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachments[3].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	attachments[3].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+	color_ref.attachment = 0;
+	color_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+	depth_ref.attachment = 1;
+	depth_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+	resolve_ref.attachment = 2;
+	resolve_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+	subpass.flags = 0;
+	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+	subpass.inputAttachmentCount = 0;
+	subpass.pInputAttachments = NULL;
+	subpass.colorAttachmentCount = 1;
+	subpass.pColorAttachments = &color_ref;
+	subpass.pResolveAttachments = msaa ? &resolve_ref : NULL;
+	subpass.pDepthStencilAttachment = &depth_ref;
+	subpass.preserveAttachmentCount = vk.depthResolveActive ? 1 : 0;
+	subpass.pPreserveAttachments = vk.depthResolveActive ? &preserveAttachment : NULL;
+
+	dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+	dependencies[0].dstSubpass = 0;
+	dependencies[0].srcStageMask = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+	dependencies[0].dstStageMask = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+	dependencies[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT |
+		VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT;
+	dependencies[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+		VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
+	dependencies[0].dependencyFlags = 0;
+
+	dependencies[1].srcSubpass = 0;
+	dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+	dependencies[1].srcStageMask = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+	dependencies[1].dstStageMask = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+	dependencies[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	dependencies[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+		VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT;
+	dependencies[1].dependencyFlags = 0;
+
+	if ( vk.depthResolveActive ) {
+		attachmentCount = 4;
+	} else if ( msaa ) {
+		attachmentCount = 3;
+	} else {
+		attachmentCount = 2;
+	}
+
+	desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+	desc.pNext = NULL;
+	desc.flags = 0;
+	desc.attachmentCount = attachmentCount;
+	desc.pAttachments = attachments;
+	desc.subpassCount = 1;
+	desc.pSubpasses = &subpass;
+	desc.dependencyCount = 2;
+	desc.pDependencies = dependencies;
+
+	VK_CHECK( qvkCreateRenderPass( vk.device, &desc, NULL, &vk.render_pass_resume ) );
+}
+
+void vk_destroyResumeRenderPass( void ) {
+	qvkDestroyRenderPass( vk.device, vk.render_pass_resume, NULL );
 }
 
 void vk_createFrameBuffers( uint32_t width, uint32_t height ) {

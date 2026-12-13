@@ -160,7 +160,7 @@ void vk_begin_render_pass_resume( void ) {
 	VkRenderPassBeginInfo begin_info;
 	begin_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	begin_info.pNext = NULL;
-	begin_info.renderPass = vk.render_pass_soft;
+	begin_info.renderPass = vk.render_pass_resume;
 	begin_info.framebuffer = vk.framebuffers[vk.idx_swapchain_image];
 	begin_info.renderArea.offset.x = 0;
 	begin_info.renderArea.offset.y = 0;

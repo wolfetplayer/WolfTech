@@ -14,6 +14,7 @@
 #include "vk_capture.h"
 #include "vk_gamma.h"
 #include "vk_bloom.h"
+#include "vk_ssao.h"
 #include "vk_draw2d.h"
 #include "vk_draw3d.h"
 #include "vk_entity.h"
@@ -50,6 +51,7 @@ void vk_initialize( void ) {
 
 	vk_createRenderPass();
 	vk_createSoftRenderPass();
+	vk_createResumeRenderPass();
 
 	vk_createFrameBuffers( (uint32_t)width, (uint32_t)height );
 
@@ -67,6 +69,9 @@ void vk_initialize( void ) {
 
 	vk_bloom_init();
 	vk_bloom_createResources( (uint32_t)width, (uint32_t)height );
+
+	vk_ssao_init();
+	vk_ssao_createResources( (uint32_t)width, (uint32_t)height );
 
 	vk_capture_init();
 	vk_capture_createResources( (uint32_t)width, (uint32_t)height );
@@ -116,6 +121,9 @@ void vk_shutdown( void ) {
 	vk_capture_destroyResources();
 	vk_capture_shutdown();
 
+	vk_ssao_destroyResources();
+	vk_ssao_shutdown();
+
 	vk_bloom_destroyResources();
 	vk_bloom_shutdown();
 
@@ -130,6 +138,7 @@ void vk_shutdown( void ) {
 
 	vk_destroyRenderPass();
 	vk_destroySoftRenderPass();
+	vk_destroyResumeRenderPass();
 
 	vk_destroySceneColorImage();
 	vk_destroyDepthResources();

@@ -115,6 +115,9 @@ void vk_destroyRenderPass( void );
 void vk_createSoftRenderPass( void );
 void vk_destroySoftRenderPass( void );
 
+void vk_createResumeRenderPass( void );
+void vk_destroyResumeRenderPass( void );
+
 void vk_createFrameBuffers( uint32_t width, uint32_t height );
 void vk_destroyFrameBuffers( void );
 

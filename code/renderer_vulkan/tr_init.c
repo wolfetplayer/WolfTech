@@ -62,6 +62,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "vk_screenshot.h"
 #include "vk_gamma.h"
 #include "vk_bloom.h"
+#include "vk_ssao.h"
 #include "tr_portal.h"
 #include "tr_marks.h"
 
@@ -351,6 +352,10 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 	vk_profile_zone_begin( VKPROF_SHADOWS );
 	vk_shadows_draw_darken( viewProj, fogPush );
 	vk_profile_zone_end( VKPROF_SHADOWS );
+
+	if ( !( fd->rdflags & RDF_NOWORLDMODEL ) && !isSkyboxPortalScene && !R_InPortalView() ) {
+		vk_ssao_apply( projMatrix );
+	}
 
 	vk_profile_zone_begin( VKPROF_POLY );
 	{

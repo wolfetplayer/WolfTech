@@ -6,4 +6,6 @@
 void vk_createDepthResources( uint32_t width, uint32_t height );
 void vk_destroyDepthResources( void );
 
+qboolean vk_depthSampleAvailable( void );
+
 #endif // VK_DEPTH_H_

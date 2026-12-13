@@ -65,4 +65,8 @@ extern VkShaderModule vk_bloom_downsample_fs;
 extern VkShaderModule vk_bloom_upsample_fs;
 extern VkShaderModule vk_bloom_composite_fs;
 
+extern VkShaderModule vk_ssao_fs;
+extern VkShaderModule vk_ssao_blur_fs;
+extern VkShaderModule vk_ssao_composite_fs;
+
 #endif // VK_SHADERS_H_

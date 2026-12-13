@@ -198,6 +198,9 @@ struct Vk_Instance {
 	VkDeviceMemory resolved_depth_memory;
 	VkImageView resolved_depth_view;
 
+	qboolean depthSampleSupported;
+	VkImageView depth_sample_view;
+
 	VkImage scene_color_image;
 	VkDeviceMemory scene_color_memory;
 	VkImageView scene_color_view;
@@ -211,6 +214,7 @@ struct Vk_Instance {
 
 	qboolean softParticlesSupported;
 	VkRenderPass render_pass_soft;
+	VkRenderPass render_pass_resume;
 	VkDescriptorSetLayout soft_depth_set_layout;
 	VkPipelineLayout poly_soft_pipeline_layout;
 

@@ -60,6 +60,10 @@ VkShaderModule vk_bloom_downsample_fs;
 VkShaderModule vk_bloom_upsample_fs;
 VkShaderModule vk_bloom_composite_fs;
 
+VkShaderModule vk_ssao_fs;
+VkShaderModule vk_ssao_blur_fs;
+VkShaderModule vk_ssao_composite_fs;
+
 static void create_shader_module( const unsigned char *bytes, int count, VkShaderModule *pModule ) {
 	VkShaderModuleCreateInfo desc;
 	desc.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -149,6 +153,12 @@ void vk_loadShaderModules( void ) {
 	extern int bloom_upsample_frag_spv_size;
 	extern unsigned char bloom_composite_frag_spv[];
 	extern int bloom_composite_frag_spv_size;
+	extern unsigned char ssao_frag_spv[];
+	extern int ssao_frag_spv_size;
+	extern unsigned char ssao_blur_frag_spv[];
+	extern int ssao_blur_frag_spv_size;
+	extern unsigned char ssao_composite_frag_spv[];
+	extern int ssao_composite_frag_spv_size;
 
 	create_shader_module( single_texture_vert_spv, single_texture_vert_spv_size, &vk_single_texture_vs );
 	create_shader_module( single_texture_frag_spv, single_texture_frag_spv_size, &vk_single_texture_fs );
@@ -202,6 +212,9 @@ void vk_loadShaderModules( void ) {
 	create_shader_module( bloom_downsample_frag_spv, bloom_downsample_frag_spv_size, &vk_bloom_downsample_fs );
 	create_shader_module( bloom_upsample_frag_spv, bloom_upsample_frag_spv_size, &vk_bloom_upsample_fs );
 	create_shader_module( bloom_composite_frag_spv, bloom_composite_frag_spv_size, &vk_bloom_composite_fs );
+	create_shader_module( ssao_frag_spv, ssao_frag_spv_size, &vk_ssao_fs );
+	create_shader_module( ssao_blur_frag_spv, ssao_blur_frag_spv_size, &vk_ssao_blur_fs );
+	create_shader_module( ssao_composite_frag_spv, ssao_composite_frag_spv_size, &vk_ssao_composite_fs );
 }
 
 void vk_destroyShaderModules( void ) {
@@ -244,4 +257,7 @@ void vk_destroyShaderModules( void ) {
 	qvkDestroyShaderModule( vk.device, vk_bloom_downsample_fs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_bloom_upsample_fs, NULL );
 	qvkDestroyShaderModule( vk.device, vk_bloom_composite_fs, NULL );
+	qvkDestroyShaderModule( vk.device, vk_ssao_fs, NULL );
+	qvkDestroyShaderModule( vk.device, vk_ssao_blur_fs, NULL );
+	qvkDestroyShaderModule( vk.device, vk_ssao_composite_fs, NULL );
 }
