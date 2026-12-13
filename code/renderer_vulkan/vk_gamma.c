@@ -13,6 +13,7 @@ static cvar_t *r_gamma;
 static cvar_t *r_hdr;
 static cvar_t *r_exposure;
 static cvar_t *r_tonemap;
+static cvar_t *r_greyscale;
 
 static qboolean s_sceneColorIsFloat;
 
@@ -22,7 +23,7 @@ typedef struct {
 	float exposure;
 	float invGamma;
 	int32_t tonemapMode;
-	int32_t pad;
+	float greyscale;
 } vkTonemapPushConstants_t;
 
 static VkRenderPass s_renderPass;
@@ -642,6 +643,8 @@ void vk_gamma_init( void ) {
 	r_hdr = ri.Cvar_Get( "r_hdr", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	r_exposure = ri.Cvar_Get( "r_exposure", "1.0", CVAR_ARCHIVE );
 	r_tonemap = ri.Cvar_Get( "r_tonemap", "3", CVAR_ARCHIVE );
+	r_greyscale = ri.Cvar_Get( "r_greyscale", "0", CVAR_ARCHIVE );
+	ri.Cvar_CheckRange( r_greyscale, 0, 2, qfalse );
 	r_vkVignette = ri.Cvar_Get( "r_vkVignette", "0.4", CVAR_ARCHIVE );
 	s_vignetteLastStrength = -1.0f;
 
@@ -816,7 +819,9 @@ void vk_gamma_apply( void ) {
 	params.tonemapMode = s_sceneColorIsFloat ? (int32_t)r_tonemap->integer : 0;
 	if ( params.tonemapMode < 0 ) params.tonemapMode = 0;
 	if ( params.tonemapMode > 3 ) params.tonemapMode = 3;
-	params.pad = 0;
+	params.greyscale = r_greyscale->value;
+	if ( params.greyscale < 0.0f ) params.greyscale = 0.0f;
+	if ( params.greyscale > 2.0f ) params.greyscale = 2.0f;
 
 	passInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	passInfo.pNext = NULL;

@@ -773,6 +773,28 @@ itemDef {
 	}
 
 	itemDef {
+		name ivk_greyscale
+		group vulkanpage
+		type ITEM_TYPE_MULTI
+		text "@SYSTEM_REND2_GREYSCALE_LABEL"
+		textfont UI_FONT_BIG
+		cvar "r_greyscale"
+		cvarFloatList { "@GENERAL_OFF" 0 "@GENERAL_ON" 1 "@SYSTEM_REND2_GREYSCALE_GOTHICSTEIN" 2 }
+		rect 0 156 443 16
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 224
+		textaligny 12
+		textscale .22
+		style WINDOW_STYLE_FILLED
+		backcolor 1 1 1 .07
+		forecolor 1 1 1 1
+		visible 0
+		action { uiScript glCustom }
+		mouseEnter { setitemcolor ivk_greyscale backcolor .3 0.5 0.2 .25 ; show tip_ir2_greyscale ; show tipbox }
+		mouseExit { setitemcolor ivk_greyscale backcolor 1 1 1 .07 ; hide tip_ir2_greyscale ; hide tipbox }
+	}
+
+	itemDef {
 		name vulkanapply
 		text "@SYSTEM_APPLY"
 		textfont UI_FONT_BIG
@@ -780,7 +802,7 @@ itemDef {
 		style WINDOW_STYLE_FILLED
 		group vulkanapply
 		textscale .25
-		rect 112 170 100 22
+		rect 112 190 100 22
 		textalign 1
 		textalignx 50
 		textaligny 16
@@ -803,7 +825,7 @@ itemDef {
 		textfont UI_FONT_BIG
 		textscale .24
 		style WINDOW_STYLE_FILLED
-		rect 232 170 100 22
+		rect 232 190 100 22
 		textalign 1
 		textalignx 50
 		textaligny 16

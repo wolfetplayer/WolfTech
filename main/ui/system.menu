@@ -1077,6 +1077,28 @@ itemDef {
 	}
 
 	itemDef {
+		name vk_greyscale
+		group vulkanpage
+		type ITEM_TYPE_MULTI
+		text "@SYSTEM_REND2_GREYSCALE_LABEL"
+		textfont UI_FONT_BIG	// RealRTCWCoop
+		cvar "r_greyscale"
+		cvarFloatList { "@GENERAL_OFF" 0 "@GENERAL_ON" 1 "@SYSTEM_REND2_GREYSCALE_GOTHICSTEIN" 2 }
+		rect 300 98 280 18
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 140
+		textaligny 13
+		textscale .26
+		style WINDOW_STYLE_FILLED
+		backcolor 1 1 1 .07
+		forecolor 1 1 1 1
+		visible 0
+		action { uiScript glCustom }
+		mouseEnter { setitemcolor vk_greyscale backcolor .3 0.5 0.2 .25 ; show tip_r2_greyscale ; show tipbox }
+		mouseExit { setitemcolor vk_greyscale backcolor 1 1 1 .07 ; hide tip_r2_greyscale ; hide tipbox }
+	}
+
+	itemDef {
 		name vulkanapply
 		text "@SYSTEM_APPLY"
 		textfont UI_FONT_BIG	// RealRTCWCoop
