@@ -17,6 +17,7 @@
 // Decal shaders set shader_t.polygonOffset to avoid z-fighting; defaults match code/renderer's.
 static cvar_t *r_offsetFactor;
 static cvar_t *r_offsetUnits;
+static cvar_t *r_vkDlightMode;
 
 static qboolean vk_softPassSupported( void ) {
 	qboolean msaaSoftOk = ( vk.msaa_samples == VK_SAMPLE_COUNT_1_BIT ) ? vk.depthTransferSampledSupported : vk.depthResolveActive;
@@ -878,6 +879,8 @@ void vk_bindlessWriteSlot( int slot, VkImageView view ) {
 }
 
 void vk_createPipelineLayout( void ) {
+	r_vkDlightMode = ri.Cvar_Get( "r_vkDlightMode", "1", CVAR_ARCHIVE );
+
 	{
 		VkDescriptorPoolSize pool_size;
 		pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -1009,7 +1012,7 @@ void vk_createPipelineLayout( void ) {
 			dlightBinding.binding = 0;
 			dlightBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
 			dlightBinding.descriptorCount = 1;
-			dlightBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+			dlightBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 			dlightBinding.pImmutableSamplers = NULL;
 
 			dlightLayoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -2328,12 +2331,20 @@ VkPipeline vk_getWorldStaticLightmapMultiplyPipeline( cullType_t cullType, int32
 	return s_cachedWorldLmMultiplyPipelines[s_numCachedWorldLmMultiplyPipelines++];
 }
 
+static int32_t vk_dlightMode( void ) {
+	if ( !r_vkDlightMode ) {
+		r_vkDlightMode = ri.Cvar_Get( "r_vkDlightMode", "1", CVAR_ARCHIVE );
+	}
+	return ( r_vkDlightMode->integer > 0 ) ? 1 : 0;
+}
+
 typedef struct {
 	cullType_t cullType;
 	int32_t alphaTestFunc;
+	int32_t mode;
 } cachedWorldDlightKey_t;
 
-#define MAX_CACHED_WORLD_DLIGHT_PIPELINES 12
+#define MAX_CACHED_WORLD_DLIGHT_PIPELINES 24
 static cachedWorldDlightKey_t s_cachedWorldDlightKeys[MAX_CACHED_WORLD_DLIGHT_PIPELINES];
 static VkPipeline s_cachedWorldDlightPipelines[MAX_CACHED_WORLD_DLIGHT_PIPELINES];
 static int s_numCachedWorldDlightPipelines;
@@ -2352,19 +2363,26 @@ static void vk_destroyWorldDlightPipelineCache( void ) {
 
 VkPipeline vk_getWorldDlightPipeline( cullType_t cullType, int32_t alphaTestFunc ) {
 	VkVertexInputBindingDescription worldBinding;
-	VkVertexInputAttributeDescription dlightAttribs[2];
+	VkVertexInputAttributeDescription dlightAttribs[3];
 	vk2d_spec_data_t spec_data;
 	VkSpecializationMapEntry spec_entries[4];
 	VkSpecializationInfo specInfo;
+	VkShaderModule vs, fs;
+	uint32_t numAttribs;
+	int32_t mode = vk_dlightMode();
 	int i;
 
 	if ( vk.world_dlight_pipeline_layout == VK_NULL_HANDLE || R_InPortalView() || R_InMirrorView() ) {
 		return VK_NULL_HANDLE;
 	}
 
+	if ( mode && ( vk_world_dlight_pixel_vs == VK_NULL_HANDLE || vk_world_dlight_pixel_fs == VK_NULL_HANDLE ) ) {
+		mode = 0;
+	}
+
 	for ( i = 0; i < s_numCachedWorldDlightPipelines; i++ ) {
 		const cachedWorldDlightKey_t *key = &s_cachedWorldDlightKeys[i];
-		if ( key->cullType == cullType && key->alphaTestFunc == alphaTestFunc ) {
+		if ( key->cullType == cullType && key->alphaTestFunc == alphaTestFunc && key->mode == mode ) {
 			return s_cachedWorldDlightPipelines[i];
 		}
 	}
@@ -2381,12 +2399,24 @@ VkPipeline vk_getWorldDlightPipeline( cullType_t cullType, int32_t alphaTestFunc
 	dlightAttribs[0].location = 0; dlightAttribs[0].binding = 0; dlightAttribs[0].format = VK_FORMAT_R32G32B32_SFLOAT; dlightAttribs[0].offset = offsetof( vkWorldVertex_t, pos );
 	dlightAttribs[1].location = 2; dlightAttribs[1].binding = 0; dlightAttribs[1].format = VK_FORMAT_R32G32_SFLOAT; dlightAttribs[1].offset = offsetof( vkWorldVertex_t, uv );
 
+	if ( mode ) {
+		dlightAttribs[2].location = 4; dlightAttribs[2].binding = 0; dlightAttribs[2].format = VK_FORMAT_R16G16B16A16_SNORM; dlightAttribs[2].offset = offsetof( vkWorldVertex_t, normal );
+		numAttribs = 3;
+		vs = vk_world_dlight_pixel_vs;
+		fs = vk_world_dlight_pixel_fs;
+	} else {
+		numAttribs = 2;
+		vs = vk_world_dlight_vs;
+		fs = vk_single_texture_fs;
+	}
+
 	GetSpecInfo( &spec_data, spec_entries, &specInfo, qtrue, alphaTestFunc, qfalse );
 
 	s_cachedWorldDlightKeys[s_numCachedWorldDlightPipelines].cullType = cullType;
 	s_cachedWorldDlightKeys[s_numCachedWorldDlightPipelines].alphaTestFunc = alphaTestFunc;
-	s_cachedWorldDlightPipelines[s_numCachedWorldDlightPipelines] = create_pipeline_ex( vk_world_dlight_vs, vk_single_texture_fs,
-		vk.world_dlight_pipeline_layout, &specInfo, &worldBinding, 1, dlightAttribs, 2,
+	s_cachedWorldDlightKeys[s_numCachedWorldDlightPipelines].mode = mode;
+	s_cachedWorldDlightPipelines[s_numCachedWorldDlightPipelines] = create_pipeline_ex( vs, fs,
+		vk.world_dlight_pipeline_layout, &specInfo, &worldBinding, 1, dlightAttribs, numAttribs,
 		VK_TRUE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_TRUE, vk_cullModeForShader( cullType ),
 		VK_POLYGON_MODE_FILL, VK_FALSE, VK_FALSE,
 		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
@@ -2398,9 +2428,10 @@ VkPipeline vk_getWorldDlightPipeline( cullType_t cullType, int32_t alphaTestFunc
 typedef struct {
 	cullType_t cullType;
 	int32_t alphaTestFunc;
+	int32_t mode;
 } cachedWorldDlightWaveKey_t;
 
-#define MAX_CACHED_WORLD_DLIGHT_WAVE_PIPELINES 12
+#define MAX_CACHED_WORLD_DLIGHT_WAVE_PIPELINES 24
 static cachedWorldDlightWaveKey_t s_cachedWorldDlightWaveKeys[MAX_CACHED_WORLD_DLIGHT_WAVE_PIPELINES];
 static VkPipeline s_cachedWorldDlightWavePipelines[MAX_CACHED_WORLD_DLIGHT_WAVE_PIPELINES];
 static int s_numCachedWorldDlightWavePipelines;
@@ -2423,6 +2454,8 @@ VkPipeline vk_getWorldDlightWavePipeline( cullType_t cullType, int32_t alphaTest
 	vk2d_spec_data_t spec_data;
 	VkSpecializationMapEntry spec_entries[4];
 	VkSpecializationInfo specInfo;
+	VkShaderModule vs, fs;
+	int32_t mode = vk_dlightMode();
 	int i;
 
 	if ( vk.world_dlight_wave_pipeline_layout == VK_NULL_HANDLE || vk_world_dlight_wave_vs == VK_NULL_HANDLE ||
@@ -2430,9 +2463,13 @@ VkPipeline vk_getWorldDlightWavePipeline( cullType_t cullType, int32_t alphaTest
 		return VK_NULL_HANDLE;
 	}
 
+	if ( mode && ( vk_world_dlight_pixel_wave_vs == VK_NULL_HANDLE || vk_world_dlight_pixel_fs == VK_NULL_HANDLE ) ) {
+		mode = 0;
+	}
+
 	for ( i = 0; i < s_numCachedWorldDlightWavePipelines; i++ ) {
 		const cachedWorldDlightWaveKey_t *key = &s_cachedWorldDlightWaveKeys[i];
-		if ( key->cullType == cullType && key->alphaTestFunc == alphaTestFunc ) {
+		if ( key->cullType == cullType && key->alphaTestFunc == alphaTestFunc && key->mode == mode ) {
 			return s_cachedWorldDlightWavePipelines[i];
 		}
 	}
@@ -2450,11 +2487,20 @@ VkPipeline vk_getWorldDlightWavePipeline( cullType_t cullType, int32_t alphaTest
 	dlightAttribs[1].location = 2; dlightAttribs[1].binding = 0; dlightAttribs[1].format = VK_FORMAT_R32G32_SFLOAT; dlightAttribs[1].offset = offsetof( vkWorldVertex_t, uv );
 	dlightAttribs[2].location = 4; dlightAttribs[2].binding = 0; dlightAttribs[2].format = VK_FORMAT_R16G16B16A16_SNORM; dlightAttribs[2].offset = offsetof( vkWorldVertex_t, normal );
 
+	if ( mode ) {
+		vs = vk_world_dlight_pixel_wave_vs;
+		fs = vk_world_dlight_pixel_fs;
+	} else {
+		vs = vk_world_dlight_wave_vs;
+		fs = vk_single_texture_fs;
+	}
+
 	GetSpecInfo( &spec_data, spec_entries, &specInfo, qtrue, alphaTestFunc, qfalse );
 
 	s_cachedWorldDlightWaveKeys[s_numCachedWorldDlightWavePipelines].cullType = cullType;
 	s_cachedWorldDlightWaveKeys[s_numCachedWorldDlightWavePipelines].alphaTestFunc = alphaTestFunc;
-	s_cachedWorldDlightWavePipelines[s_numCachedWorldDlightWavePipelines] = create_pipeline_ex( vk_world_dlight_wave_vs, vk_single_texture_fs,
+	s_cachedWorldDlightWaveKeys[s_numCachedWorldDlightWavePipelines].mode = mode;
+	s_cachedWorldDlightWavePipelines[s_numCachedWorldDlightWavePipelines] = create_pipeline_ex( vs, fs,
 		vk.world_dlight_wave_pipeline_layout, &specInfo, &worldBinding, 1, dlightAttribs, 3,
 		VK_TRUE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_TRUE, vk_cullModeForShader( cullType ),
 		VK_POLYGON_MODE_FILL, VK_FALSE, VK_FALSE,
