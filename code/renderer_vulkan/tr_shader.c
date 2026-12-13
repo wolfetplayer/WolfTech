@@ -169,6 +169,7 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 	byte constantColor[4];
 	qboolean isLightmapStage = qfalse;
 	qboolean isWhiteImageStage = qfalse;
+	qboolean clampToEdge = qfalse;
 	glconfig_t config;
 	qboolean compressionAvailable;
 
@@ -228,6 +229,8 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 		}
 
 		if ( !Q_stricmp( token, "map" ) || !Q_stricmp( token, "clampmap" ) ) {
+			qboolean isClampMap = !Q_stricmp( token, "clampmap" );
+
 			token = COM_ParseExt( text, qfalse );
 			if ( !Q_stricmp( token, "$lightmap" ) ) {
 				isLightmapStage = qtrue;
@@ -235,6 +238,7 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 				isWhiteImageStage = qtrue;
 			} else {
 				Q_strncpyz( imageName, token, sizeof( imageName ) );
+				clampToEdge = isClampMap;
 			}
 			SkipRestOfLine( text );
 		} else if ( !Q_stricmp( token, "animmap" ) ) {
@@ -391,7 +395,7 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 	if ( isWhiteImageStage ) {
 		stage->image = R_GetWhiteImage();
 	} else {
-		stage->image = imageName[0] ? R_FindImageFile( imageName, IMGFLAG_NONE ) : NULL;
+		stage->image = imageName[0] ? R_FindImageFile( imageName, clampToEdge ? IMGFLAG_CLAMPTOEDGE : IMGFLAG_NONE ) : NULL;
 		if ( !stage->image ) {
 			stage->image = R_GetDefaultImage();
 		}
