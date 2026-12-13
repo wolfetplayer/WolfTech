@@ -1,4 +1,4 @@
-// tr_image.c -- image_t registry and TGA/JPG/PNG file loading.
+// tr_image.c -- image_t registry and TGA/JPG/PNG/PCX/BMP file loading.
 
 #include <string.h>
 
@@ -9,6 +9,8 @@
 void R_LoadTGA( const char *name, byte **pic, int *width, int *height );
 void R_LoadJPG( const char *name, byte **pic, int *width, int *height );
 void R_LoadPNG( const char *name, byte **pic, int *width, int *height );
+void R_LoadPCX( const char *name, byte **pic, int *width, int *height );
+void R_LoadBMP( const char *name, byte **pic, int *width, int *height );
 
 static image_t r_images[MAX_DRAWIMAGES];
 static int r_numImages;
@@ -27,6 +29,8 @@ static const imageLoader_t imageLoaders[] = {
 	{ "jpg", R_LoadJPG },
 	{ "jpeg", R_LoadJPG },
 	{ "png", R_LoadPNG },
+	{ "pcx", R_LoadPCX },
+	{ "bmp", R_LoadBMP },
 };
 static const int numImageLoaders = sizeof( imageLoaders ) / sizeof( imageLoaders[0] );
 
@@ -66,8 +70,8 @@ void R_LoadImage( const char *name, byte **pic, int *width, int *height ) {
 		}
 	}
 
-	// missing asset, or shipped as an unsupported format (PCX/BMP)
-	ri.Printf( PRINT_WARNING, "R_LoadImage: no .tga/.jpg/.png found for '%s'\n", name );
+	// missing asset, or an unsupported image format
+	ri.Printf( PRINT_WARNING, "R_LoadImage: no .tga/.jpg/.png/.pcx/.bmp found for '%s'\n", name );
 }
 
 static image_t *R_AllocImage( const char *name ) {

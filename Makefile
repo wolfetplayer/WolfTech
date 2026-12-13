@@ -1975,6 +1975,8 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/tr_image_tga.o \
   $(B)/renderer_vulkan/tr_image_jpg.o \
   $(B)/renderer_vulkan/tr_image_png.o \
+  $(B)/renderer_vulkan/tr_image_pcx.o \
+  $(B)/renderer_vulkan/tr_image_bmp.o \
   $(B)/renderer_vulkan/tr_font.o \
   $(B)/renderer_vulkan/tr_image.o \
   $(B)/renderer_vulkan/vk_image.o \
