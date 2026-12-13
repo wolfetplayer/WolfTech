@@ -59,6 +59,7 @@ extern VkShaderModule vk_world_dlight_pixel_fs;
 extern VkShaderModule vk_world_cull_cs;
 
 extern VkShaderModule vk_luminance_fs;
+extern VkShaderModule vk_capture_copy_fs;
 
 extern VkShaderModule vk_fullscreen_vs;
 extern VkShaderModule vk_gamma_fs;

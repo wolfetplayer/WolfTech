@@ -18,6 +18,7 @@ typedef struct {
 
 static VkRenderPass s_renderPass;
 static VkPipeline s_pipeline;
+static VkPipeline s_copyPipeline;
 
 static VkSampler s_sampler;
 static VkDescriptorPool s_pool;
@@ -87,7 +88,7 @@ static void create_render_pass( void ) {
 	VK_CHECK( qvkCreateRenderPass( vk.device, &desc, NULL, &s_renderPass ) );
 }
 
-static void create_pipeline( void ) {
+static void create_pipeline( VkShaderModule fs, VkPipeline *outPipeline ) {
 	VkVertexInputBindingDescription binding;
 	VkVertexInputAttributeDescription attribs[3];
 	capture_spec_data_t spec_data;
@@ -148,7 +149,7 @@ static void create_pipeline( void ) {
 	stages[1].pNext = NULL;
 	stages[1].flags = 0;
 	stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-	stages[1].module = vk_luminance_fs;
+	stages[1].module = fs;
 	stages[1].pName = "main";
 	stages[1].pSpecializationInfo = NULL;
 
@@ -267,7 +268,7 @@ static void create_pipeline( void ) {
 	desc.basePipelineHandle = VK_NULL_HANDLE;
 	desc.basePipelineIndex = -1;
 
-	VK_CHECK( qvkCreateGraphicsPipelines( vk.device, vk.pipeline_cache, 1, &desc, NULL, &s_pipeline ) );
+	VK_CHECK( qvkCreateGraphicsPipelines( vk.device, vk.pipeline_cache, 1, &desc, NULL, outPipeline ) );
 }
 
 static void create_vertex_buffer( void ) {
@@ -302,7 +303,8 @@ void vk_capture_init( void ) {
 	s_fbHeight = 0;
 
 	create_render_pass();
-	create_pipeline();
+	create_pipeline( vk_luminance_fs, &s_pipeline );
+	create_pipeline( vk_capture_copy_fs, &s_copyPipeline );
 	create_vertex_buffer();
 
 	sampler_desc.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -346,6 +348,7 @@ void vk_capture_shutdown( void ) {
 	qvkDestroySampler( vk.device, s_sampler, NULL );
 	qvkDestroyBuffer( vk.device, s_vertexBuffer, NULL );
 	qvkFreeMemory( vk.device, s_vertexMemory, NULL );
+	qvkDestroyPipeline( vk.device, s_copyPipeline, NULL );
 	qvkDestroyPipeline( vk.device, s_pipeline, NULL );
 	qvkDestroyRenderPass( vk.device, s_renderPass, NULL );
 }
@@ -477,7 +480,7 @@ static void ensure_framebuffer( image_t *dest ) {
 	s_fbHeight = (uint32_t)dest->height;
 }
 
-void vk_capture_render_luminance( image_t *dest, int x, int y, int w, int h ) {
+static void render_into_dest( image_t *dest, int x, int y, int w, int h, VkPipeline pipeline ) {
 	VkImageBlit blit;
 	VkViewport viewport;
 	VkRect2D scissor;
@@ -548,7 +551,7 @@ void vk_capture_render_luminance( image_t *dest, int x, int y, int w, int h ) {
 	scissor.extent.height = (uint32_t)dest->height;
 	qvkCmdSetScissor( vk.command_buffer, 0, 1, &scissor );
 
-	vk_bind_pipeline_cached( s_pipeline );
+	vk_bind_pipeline_cached( pipeline );
 	vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, s_descSet, 0, NULL );
 
 	memset( identity, 0, sizeof( identity ) );
@@ -561,4 +564,12 @@ void vk_capture_render_luminance( image_t *dest, int x, int y, int w, int h ) {
 	qvkCmdDraw( vk.command_buffer, 6, 1, 0, 0 );
 
 	qvkCmdEndRenderPass( vk.command_buffer );
+}
+
+void vk_capture_render_luminance( image_t *dest, int x, int y, int w, int h ) {
+	render_into_dest( dest, x, y, w, h, s_pipeline );
+}
+
+void vk_capture_render_copy( image_t *dest, int x, int y, int w, int h ) {
+	render_into_dest( dest, x, y, w, h, s_copyPipeline );
 }

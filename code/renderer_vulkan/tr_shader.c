@@ -172,6 +172,7 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 	qboolean isLightmapStage = qfalse;
 	qboolean isWhiteImageStage = qfalse;
 	qboolean clampToEdge = qfalse;
+	qboolean isFogged = qtrue;
 	glconfig_t config;
 	qboolean compressionAvailable;
 
@@ -385,6 +386,10 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 		} else if ( !Q_stricmp( token, "nodepthtest" ) ) {
 			depthFunc = DFUNC_ALWAYS;
 			noDepthTest = qtrue;
+		} else if ( !Q_stricmp( token, "fog" ) ) {
+			token = COM_ParseExt( text, qfalse );
+			isFogged = Q_stricmp( token, "off" ) ? qtrue : qfalse;
+			SkipRestOfLine( text );
 		} else {
 			// other unhandled keywords -- parsed-and-discarded.
 			SkipRestOfLine( text );
@@ -404,6 +409,7 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 	stage->alphaTestFunc = alphaTestFunc;
 	stage->depthFunc = depthFunc;
 	stage->isLightmap = isLightmapStage;
+	stage->isFogged = isFogged;
 
 	stage->depthWrite = depthWriteExplicit || ( !hasBlend && !noDepthTest );
 
@@ -735,6 +741,9 @@ static qboolean ParseShader( const char *name, char **text ) {
 			token = COM_ParseExt( text, qfalse );
 			tempShader.fogParms.depthForOpaque = (float)atof( token );
 			SkipRestOfLine( text ); // old gradient-direction parm, unused since RTCW
+		} else if ( !Q_stricmp( token, "nofog" ) ) {
+			tempShader.noFog = qtrue;
+			SkipRestOfLine( text );
 		} else {
 			// other unhandled keywords -- parsed-and-discarded.
 			SkipRestOfLine( text );

@@ -166,6 +166,7 @@ typedef struct shaderStage_s {
 	texCoordGen_t tcGen; // TCGEN_BASE (0) by default -- see ParseStage's memset
 
 	qboolean isLightmap;
+	qboolean isFogged;
 } shaderStage_t;
 
 
@@ -181,6 +182,7 @@ typedef struct shader_s {
 	qboolean noMipMaps;
 	qboolean noPicMip;
 	qboolean explicitlyDefined;
+	qboolean noFog;
 	cullType_t cullType;
 	qboolean polygonOffset; // decal shaders set this to avoid z-fighting with coplanar world geometry; see vk_getPipeline3D
 

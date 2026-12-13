@@ -18,6 +18,7 @@
 #include "tr_world.h"
 #include "tr_patch.h"
 #include "tr_light.h"
+#include "tr_fog.h"
 #include "tr_scene.h"
 #include "tr_portal.h"
 #include "tr_main.h"
@@ -27,6 +28,9 @@
 #define DLIGHT_AT_RADIUS 16.0f
 #define DLIGHT_MINIMUM_RADIUS 16.0f
 #define DLIGHT_CULL_RADIUS_FACTOR 8.0f
+
+// Shader whose fog state the push helpers below are currently encoding; set once per batch, consumed synchronously.
+static const shader_t *s_fogShader;
 
 // One entry per drawable surface; consecutive entries in a batch are contiguous in s_cachedIndices.
 typedef struct {
@@ -556,6 +560,8 @@ static const float *GetDeformedWorldVertex( const shader_t *shader, uint32_t ver
 
 // Raw BSP vertex color (already overbright-shifted by R_LoadDrawVerts) -- not stage-baked.
 static void CopyVertex( vkWorldVertex_t *out, const drawVert_t *in ) {
+	vec3_t ambient, directed, lightDir;
+
 	out->pos[0] = in->xyz[0];
 	out->pos[1] = in->xyz[1];
 	out->pos[2] = in->xyz[2];
@@ -569,7 +575,12 @@ static void CopyVertex( vkWorldVertex_t *out, const drawVert_t *in ) {
 	out->lmUv[1] = in->lightmap[1];
 	pack_snorm16_3( in->normal, out->normal );
 	out->tangent[0] = out->tangent[1] = out->tangent[2] = out->tangent[3] = 0;
-	out->lightdir[0] = out->lightdir[1] = out->lightdir[2] = out->lightdir[3] = 0;
+
+	R_LightForPoint( out->pos, ambient, directed, lightDir );
+	if ( VectorLengthSquared( in->normal ) <= 0.0f || DotProduct( lightDir, in->normal ) <= 0.2f ) {
+		VectorCopy( in->normal, lightDir );
+	}
+	pack_snorm16_3( lightDir, out->lightdir );
 }
 
 // Appends one surface's triangles into verts/indexes, tessellating patches on the fly; returns its index range.
@@ -2453,6 +2464,8 @@ static void DrawBrushSurfaceStage0( const bspSurface_t *surf, const shader_t *sh
 		float deformed[3];
 		byte color[4];
 		float uv[2];
+		vec3_t lightPos;
+		vec3_t ambient, directed, lightDir;
 
 		R_DeformPosition( shader, src->pos, src->normal, src->uv[0], NULL, NULL, deformed );
 		R_CalcStageColorAlpha( stage0, entityColor, src->color, color );
@@ -2464,7 +2477,13 @@ static void DrawBrushSurfaceStage0( const bspSurface_t *surf, const shader_t *sh
 		dst->lmUv[0] = src->lmUv[0]; dst->lmUv[1] = src->lmUv[1];
 		pack_snorm16_3( src->normal, dst->normal );
 		dst->tangent[0] = dst->tangent[1] = dst->tangent[2] = dst->tangent[3] = 0;
-		dst->lightdir[0] = dst->lightdir[1] = dst->lightdir[2] = dst->lightdir[3] = 0;
+
+		VectorCopy( src->pos, lightPos );
+		R_LightForPoint( lightPos, ambient, directed, lightDir );
+		if ( DotProduct( lightDir, src->normal ) <= 0.2f ) {
+			VectorCopy( src->normal, lightDir );
+		}
+		pack_snorm16_3( lightDir, dst->lightdir );
 	}
 
 	if ( run->open && run->pipeline == pipeline && run->descriptor == descriptor ) {
@@ -2685,7 +2704,7 @@ static void PushWorldTransform( const float mvp[16], const float fogPush[12] ) {
 
 	memset( push_data, 0, sizeof( push_data ) );
 	memcpy( push_data, mvp, 16 * sizeof( float ) );
-	memcpy( push_data + 16, fogPush, 12 * sizeof( float ) );
+	R_CopyFogPush( push_data + 16, fogPush, s_fogShader, NULL );
 	if ( R_InPortalView() ) {
 		// push_data[28..31] is the Transform struct's clipPlane vec4 (world_lightmap.vert).
 		vec3_t normal;
@@ -2702,7 +2721,7 @@ static void PushStaticWorldTransform( const float mvp[16], const float fogPush[1
 
 	memset( push_data, 0, sizeof( push_data ) );
 	memcpy( push_data, mvp, 16 * sizeof( float ) );
-	memcpy( push_data + 16, fogPush, 12 * sizeof( float ) );
+	R_CopyFogPush( push_data + 16, fogPush, s_fogShader, NULL );
 	if ( R_InPortalView() ) {
 		vec3_t normal;
 		float dist;
@@ -2721,7 +2740,7 @@ static void PushStaticWaveWorldTransform( const float mvp[16], const float fogPu
 
 	memset( push_data, 0, sizeof( push_data ) );
 	memcpy( push_data, mvp, 16 * sizeof( float ) );
-	memcpy( push_data + 16, fogPush, 12 * sizeof( float ) );
+	R_CopyFogPush( push_data + 16, fogPush, s_fogShader, NULL );
 	if ( R_InPortalView() ) {
 		vec3_t normal;
 		float dist;
@@ -2744,7 +2763,7 @@ static void PushWorldDlightTransform( const float mvp[16], const float fogPush[1
 
 	memset( push_data, 0, sizeof( push_data ) );
 	memcpy( push_data, mvp, 16 * sizeof( float ) );
-	memcpy( push_data + 16, fogPush, 12 * sizeof( float ) );
+	R_CopyFogPush( push_data + 16, fogPush, s_fogShader, NULL );
 	lightCountVec[0] = numLights; lightCountVec[1] = 0; lightCountVec[2] = 0; lightCountVec[3] = 0;
 	memcpy( push_data + 32, lightCountVec, sizeof( lightCountVec ) );
 	qvkCmdPushConstants( vk.command_buffer, vk.world_dlight_pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
@@ -2757,7 +2776,7 @@ static void PushWorldDlightWaveTransform( const float mvp[16], const float fogPu
 
 	memset( push_data, 0, sizeof( push_data ) );
 	memcpy( push_data, mvp, 16 * sizeof( float ) );
-	memcpy( push_data + 16, fogPush, 12 * sizeof( float ) );
+	R_CopyFogPush( push_data + 16, fogPush, s_fogShader, NULL );
 	lightCountVec[0] = numLights; lightCountVec[1] = 0; lightCountVec[2] = 0; lightCountVec[3] = 0;
 	memcpy( push_data + 32, lightCountVec, sizeof( lightCountVec ) );
 	push_data[36] = deform->deformationSpread;
@@ -2921,6 +2940,8 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 		return;
 	}
 
+	s_fogShader = NULL;
+
 	if ( firstDraw ) {
 		ri.Printf( PRINT_ALL, "...vk_world_draw checkpoint: first draw starting, %d batches\n", s_numBatches );
 	}
@@ -2942,6 +2963,7 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 		if ( batch->descriptor == VK_NULL_HANDLE ) {
 			continue;
 		}
+		s_fogShader = shader;
 		if ( IsTransparentBatch( shader ) ) {
 			continue; // drawn later by vk_world_draw_transparent, after opaque entities
 		}
@@ -3193,6 +3215,7 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 				if ( shader->surfaceFlags & SURF_NODLIGHT ) {
 					continue;
 				}
+				s_fogShader = shader;
 
 				useGpuCullDlight = gpuDlightReady && batch->staticEligible &&
 					s_batchCullGroup && s_batchCullGroup[i] >= 0 && s_cullLastDispatchedView >= 0;
@@ -3328,6 +3351,7 @@ void vk_world_draw_transparent( const float mvp[16], const float fogPush[12] ) {
 		return;
 	}
 
+	s_fogShader = NULL;
 	PushWorldTransform( mvp, fogPush );
 
 	for ( i = 0; i < s_numBatches; i++ ) {
@@ -3338,6 +3362,7 @@ void vk_world_draw_transparent( const float mvp[16], const float fogPush[12] ) {
 		if ( batch->descriptor == VK_NULL_HANDLE || !IsTransparentBatch( shader ) ) {
 			continue;
 		}
+		s_fogShader = shader;
 
 		for ( s = 0; s < shader->numStages; s++ ) {
 			const shaderStage_t *stage = &shader->stages[s];

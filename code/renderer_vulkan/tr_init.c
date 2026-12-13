@@ -606,6 +606,8 @@ static void RE_RenderToTexture( int textureid, int x, int y, int w, int h ) {
 	vk_end_render_pass();
 	if ( r_fancyfx->integer ) {
 		vk_capture_render_luminance( dest, x, y, w, h );
+	} else if ( vk_sceneColorIsHDR() ) {
+		vk_capture_render_copy( dest, x, y, w, h );
 	} else {
 		vk_copy_color_attachment_to_image( dest, x, y, w, h );
 	}

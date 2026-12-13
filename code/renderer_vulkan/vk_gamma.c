@@ -47,6 +47,20 @@ static VkDeviceMemory s_vignetteMemory;
 static vk2d_vertex_t *s_vignetteMapped;
 static float s_vignetteLastStrength = -1.0f;
 
+static void register_cvars( void ) {
+	if ( r_hdr ) {
+		return;
+	}
+
+	r_gamma = ri.Cvar_Get( "r_gamma", "1.4", CVAR_ARCHIVE );
+	r_hdr = ri.Cvar_Get( "r_hdr", "1", CVAR_ARCHIVE | CVAR_LATCH );
+	r_exposure = ri.Cvar_Get( "r_exposure", "1.0", CVAR_ARCHIVE );
+	r_tonemap = ri.Cvar_Get( "r_tonemap", "3", CVAR_ARCHIVE );
+	r_greyscale = ri.Cvar_Get( "r_greyscale", "0", CVAR_ARCHIVE );
+	ri.Cvar_CheckRange( r_greyscale, 0, 2, qfalse );
+	r_vkVignette = ri.Cvar_Get( "r_vkVignette", "0.4", CVAR_ARCHIVE );
+}
+
 VkFormat vk_sceneColorFormat( void ) {
 	const VkFormat hdrFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 	const VkFormatFeatureFlags required = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
@@ -56,7 +70,7 @@ VkFormat vk_sceneColorFormat( void ) {
 	VkImageFormatProperties imageProps;
 
 	if ( !r_hdr ) {
-		r_hdr = ri.Cvar_Get( "r_hdr", "0", CVAR_ARCHIVE | CVAR_LATCH );
+		register_cvars();
 	}
 
 	if ( !r_hdr->integer ) {
@@ -639,13 +653,7 @@ void vk_gamma_init( void ) {
 	VkDescriptorPoolSize poolSize;
 	VkDescriptorPoolCreateInfo pool_desc;
 
-	r_gamma = ri.Cvar_Get( "r_gamma", "1.4", CVAR_ARCHIVE );
-	r_hdr = ri.Cvar_Get( "r_hdr", "1", CVAR_ARCHIVE | CVAR_LATCH );
-	r_exposure = ri.Cvar_Get( "r_exposure", "1.0", CVAR_ARCHIVE );
-	r_tonemap = ri.Cvar_Get( "r_tonemap", "3", CVAR_ARCHIVE );
-	r_greyscale = ri.Cvar_Get( "r_greyscale", "0", CVAR_ARCHIVE );
-	ri.Cvar_CheckRange( r_greyscale, 0, 2, qfalse );
-	r_vkVignette = ri.Cvar_Get( "r_vkVignette", "0.4", CVAR_ARCHIVE );
+	register_cvars();
 	s_vignetteLastStrength = -1.0f;
 
 	s_resourcesReady = qfalse;

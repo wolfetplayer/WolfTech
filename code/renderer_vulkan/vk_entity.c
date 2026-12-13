@@ -1,4 +1,4 @@
-﻿// vk_entity.c -- CPU-skinned entity mesh rendering (MD3/MDC frame-morph, MDS/MDM bone-weighted), see vk_entity.h.
+// vk_entity.c -- CPU-skinned entity mesh rendering (MD3/MDC frame-morph, MDS/MDM bone-weighted), see vk_entity.h.
 
 #include <string.h>
 #include <stdlib.h>
@@ -19,7 +19,9 @@
 #include "tr_skin.h"
 #include "tr_bones.h"
 #include "tr_light.h"
+#include "tr_fog.h"
 #include "tr_main.h"
+#include "tr_portal.h"
 #include "tr_scene.h"
 #include "vk_world.h"
 #include "vk_shadows.h"
@@ -1736,6 +1738,8 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 	VkDeviceSize staticOffsets[2];
 	qboolean depthHack = ( ent->renderfx & RF_DEPTHHACK ) != 0;
 	int combineMode;
+	float fogFixed[32];
+	const float *pc = push_data;
 
 	if ( !shaderPtr || shaderPtr->numStages < 1 ) {
 		return;
@@ -1749,7 +1753,13 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 	staticBufs[0] = animBuf->buffer; staticOffsets[0] = frameOffset;
 	staticBufs[1] = animBuf->buffer; staticOffsets[1] = oldframeOffset;
 	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 2, staticBufs, staticOffsets );
-	qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), push_data );
+
+	if ( shaderPtr->noFog || !shaderPtr->stages[0].isFogged ) {
+		memcpy( fogFixed, push_data, sizeof( fogFixed ) );
+		fogFixed[27] = 0.0f;
+		pc = fogFixed;
+	}
+	qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), pc );
 
 	if ( !gpuEnvmapActive && vk_canCollapseMultiTex( shaderPtr, &combineMode ) ) {
 		image_t *image0 = R_GetStageImage( &shaderPtr->stages[0] );
@@ -1889,7 +1899,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 
 				GetStageAffine( stage, ent->shaderTexCoord, affine );
 				R_CalcStageColorAlpha( stage, ent->shaderRGBA, baseColor, stageColorOut );
-				memcpy( envPushData, push_data, 32 * sizeof( float ) );
+				memcpy( envPushData, pc, 32 * sizeof( float ) );
 				envPushData[32] = affine[0]; envPushData[33] = affine[1]; envPushData[34] = affine[2]; envPushData[35] = affine[3];
 				envPushData[36] = affine[4]; envPushData[37] = affine[5]; envPushData[38] = 0.0f; envPushData[39] = 0.0f;
 				envPushData[40] = (float)stageColorOut[0] * ( 1.0f / 255.0f ); envPushData[41] = (float)stageColorOut[1] * ( 1.0f / 255.0f );
@@ -1910,7 +1920,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				float affine[6];
 
 				GetStageAffine( stage, ent->shaderTexCoord, affine );
-				memcpy( envPushData, push_data, 32 * sizeof( float ) );
+				memcpy( envPushData, pc, 32 * sizeof( float ) );
 				envPushData[32] = affine[0]; envPushData[33] = affine[1]; envPushData[34] = affine[2]; envPushData[35] = affine[3];
 				envPushData[36] = affine[4]; envPushData[37] = affine[5]; envPushData[38] = 0.0f; envPushData[39] = 0.0f;
 
@@ -1926,7 +1936,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				usingEnvmapLayout = qtrue;
 			} else {
 				if ( usingEnvmapLayout ) {
-					qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), push_data );
+					qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), pc );
 					usingEnvmapLayout = qfalse;
 				}
 
@@ -2081,6 +2091,8 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 	VkDeviceSize staticOffset = 0;
 	qboolean depthHack = ( ent->renderfx & RF_DEPTHHACK ) != 0;
 	int combineMode;
+	float fogFixed[32];
+	const float *pc = push_data;
 
 	if ( !shaderPtr || shaderPtr->numStages < 1 ) {
 		return;
@@ -2093,7 +2105,12 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 
 	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &skinBuf->buffer, &staticOffset );
 	// vk.skin_pipeline_layout/skin_lightmap_pipeline_layout declare the same push-constant range, so one push here covers draws through either (same compatibility DrawLerpSurface already relies on for vk.pipeline_layout/lightmap_pipeline_layout).
-	qvkCmdPushConstants( vk.command_buffer, vk.skin_pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), push_data );
+	if ( shaderPtr->noFog || !shaderPtr->stages[0].isFogged ) {
+		memcpy( fogFixed, push_data, sizeof( fogFixed ) );
+		fogFixed[27] = 0.0f;
+		pc = fogFixed;
+	}
+	qvkCmdPushConstants( vk.command_buffer, vk.skin_pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), pc );
 
 	if ( vk_canCollapseMultiTex( shaderPtr, &combineMode ) ) {
 		image_t *image0 = R_GetStageImage( &shaderPtr->stages[0] );
@@ -2705,6 +2722,19 @@ static void DrawInstancedMDCGroup( const refEntity_t *ent, const mdcHeader_t *md
 	}
 }
 
+// RF_THIRD_PERSON entities exist only for portal/mirror views; RF_FIRST_PERSON ones must not appear in them.
+static qboolean EntityHiddenInView( const refEntity_t *ent ) {
+	qboolean portal = ( R_InPortalView() || R_InMirrorView() ) ? qtrue : qfalse;
+
+	if ( ( ent->renderfx & RF_THIRD_PERSON ) && !portal ) {
+		return qtrue;
+	}
+	if ( ( ent->renderfx & RF_FIRST_PERSON ) && portal ) {
+		return qtrue;
+	}
+	return qfalse;
+}
+
 static void DrawInstancedMD3Groups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled ) {
 	float push_data[32];
 	int groupMembers[MAX_INSTANCED_ENTITIES];
@@ -2719,6 +2749,10 @@ static void DrawInstancedMD3Groups( const refEntity_t *entities, int numEntities
 		int numMembers, i;
 
 		if ( handled[e] ) {
+			continue;
+		}
+		if ( EntityHiddenInView( ent ) ) {
+			handled[e] = qtrue;
 			continue;
 		}
 		model = R_GetModelByHandle( ent->hModel );
@@ -2793,6 +2827,10 @@ static void DrawInstancedMDCGroups( const refEntity_t *entities, int numEntities
 		int numMembers, i;
 
 		if ( handled[e] ) {
+			continue;
+		}
+		if ( EntityHiddenInView( ent ) ) {
+			handled[e] = qtrue;
 			continue;
 		}
 		model = R_GetModelByHandle( ent->hModel );
@@ -3122,6 +3160,10 @@ static void DrawInstancedMDSGroups( const refEntity_t *entities, int numEntities
 		if ( handled[e] ) {
 			continue;
 		}
+		if ( EntityHiddenInView( ent ) ) {
+			handled[e] = qtrue;
+			continue;
+		}
 		model = R_GetModelByHandle( ent->hModel );
 		if ( !model || model->type != MOD_MDS || !model->mds ) {
 			continue;
@@ -3195,6 +3237,10 @@ static void DrawInstancedMDMGroups( const refEntity_t *entities, int numEntities
 		int numMembers, i, written;
 
 		if ( handled[e] ) {
+			continue;
+		}
+		if ( EntityHiddenInView( ent ) ) {
+			handled[e] = qtrue;
 			continue;
 		}
 		model = R_GetModelByHandle( ent->hModel );
@@ -3296,6 +3342,9 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 		qboolean gpuEnvmapActive;
 
 		if ( handled[e] ) {
+			continue;
+		}
+		if ( EntityHiddenInView( ent ) ) {
 			continue;
 		}
 		if ( !model ) {

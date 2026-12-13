@@ -2049,6 +2049,7 @@ Q3RVOBJ = \
   $(B)/renderer_vulkan/shaders/Compiled/world_dlight_pixel_frag.o \
   $(B)/renderer_vulkan/shaders/Compiled/world_cull_comp.o \
   $(B)/renderer_vulkan/shaders/Compiled/luminance_frag.o \
+  $(B)/renderer_vulkan/shaders/Compiled/capture_copy_frag.o \
   $(B)/renderer_vulkan/shaders/Compiled/fullscreen_vert.o \
   $(B)/renderer_vulkan/shaders/Compiled/gamma_frag.o \
   $(B)/renderer_vulkan/shaders/Compiled/bloom_extract_frag.o \

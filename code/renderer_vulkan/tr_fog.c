@@ -4,6 +4,7 @@
 
 #include "tr_local.h"
 #include "tr_bsp.h"
+#include "tr_shader.h"
 #include "tr_fog.h"
 
 #define FOG_MODE_LINEAR 0
@@ -146,4 +147,12 @@ void R_GetFogPushConstants( const vec3_t camPos, float out[12] ) {
 		out[8] = current.start; out[9] = current.end; out[10] = 0.0f; // linear mode
 	}
 	out[11] = 1.0f; // enabled
+}
+
+void R_CopyFogPush( float dest[12], const float src[12], const shader_t *shader, const shaderStage_t *stage ) {
+	memcpy( dest, src, 12 * sizeof( float ) );
+
+	if ( shader && ( shader->noFog || ( stage && !stage->isFogged ) ) ) {
+		dest[11] = 0.0f;
+	}
 }

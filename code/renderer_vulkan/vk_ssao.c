@@ -37,6 +37,7 @@ static VkDeviceMemory s_aoMemory[VK_SSAO_IMAGES];
 static VkImageView s_aoView[VK_SSAO_IMAGES];
 static VkFramebuffer s_aoFramebuffer[VK_SSAO_IMAGES];
 static VkDescriptorSet s_aoSet[VK_SSAO_IMAGES];
+static VkDescriptorSet s_blurSet[VK_SSAO_IMAGES];
 static VkFormat s_aoFormat;
 
 static VkDescriptorSet s_depthSet;
@@ -361,7 +362,7 @@ static void create_sampler( VkFilter filter, VkSampler *outSampler ) {
 }
 
 void vk_ssao_init( void ) {
-	VkDescriptorSetLayoutBinding binding;
+	VkDescriptorSetLayoutBinding bindings[2];
 	VkDescriptorSetLayoutCreateInfo setLayoutDesc;
 	VkPushConstantRange push_range;
 	VkPipelineLayoutCreateInfo layoutDesc;
@@ -383,17 +384,20 @@ void vk_ssao_init( void ) {
 	create_write_pass();
 	create_composite_pass();
 
-	binding.binding = 0;
-	binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	binding.descriptorCount = 1;
-	binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-	binding.pImmutableSamplers = NULL;
+	bindings[0].binding = 0;
+	bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	bindings[0].descriptorCount = 1;
+	bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+	bindings[0].pImmutableSamplers = NULL;
+
+	bindings[1] = bindings[0];
+	bindings[1].binding = 1;
 
 	setLayoutDesc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
 	setLayoutDesc.pNext = NULL;
 	setLayoutDesc.flags = 0;
-	setLayoutDesc.bindingCount = 1;
-	setLayoutDesc.pBindings = &binding;
+	setLayoutDesc.bindingCount = 2;
+	setLayoutDesc.pBindings = bindings;
 	VK_CHECK( qvkCreateDescriptorSetLayout( vk.device, &setLayoutDesc, NULL, &s_setLayout ) );
 
 	push_range.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -417,12 +421,12 @@ void vk_ssao_init( void ) {
 	create_sampler( VK_FILTER_LINEAR, &s_aoSampler );
 
 	poolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	poolSize.descriptorCount = VK_SSAO_IMAGES + 1;
+	poolSize.descriptorCount = VK_SSAO_IMAGES * 3 + 2;
 
 	pool_desc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	pool_desc.pNext = NULL;
 	pool_desc.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-	pool_desc.maxSets = VK_SSAO_IMAGES + 1;
+	pool_desc.maxSets = VK_SSAO_IMAGES * 2 + 1;
 	pool_desc.poolSizeCount = 1;
 	pool_desc.pPoolSizes = &poolSize;
 	VK_CHECK( qvkCreateDescriptorPool( vk.device, &pool_desc, NULL, &s_pool ) );
@@ -522,6 +526,39 @@ static void create_descriptor_set( VkImageView view, VkSampler sampler, VkDescri
 	qvkUpdateDescriptorSets( vk.device, 1, &write, 0, NULL );
 }
 
+static void create_blur_descriptor_set( VkImageView aoView, VkImageView depthView, VkDescriptorSet *outSet ) {
+	VkDescriptorSetAllocateInfo allocInfo;
+	VkDescriptorImageInfo imageInfo[2];
+	VkWriteDescriptorSet write;
+
+	allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	allocInfo.pNext = NULL;
+	allocInfo.descriptorPool = s_pool;
+	allocInfo.descriptorSetCount = 1;
+	allocInfo.pSetLayouts = &s_setLayout;
+	VK_CHECK( qvkAllocateDescriptorSets( vk.device, &allocInfo, outSet ) );
+
+	imageInfo[0].sampler = s_aoSampler;
+	imageInfo[0].imageView = aoView;
+	imageInfo[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	imageInfo[1].sampler = s_depthSampler;
+	imageInfo[1].imageView = depthView;
+	imageInfo[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+	write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	write.pNext = NULL;
+	write.dstSet = *outSet;
+	write.dstArrayElement = 0;
+	write.descriptorCount = 2;
+	write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	write.pImageInfo = imageInfo;
+	write.pBufferInfo = NULL;
+	write.pTexelBufferView = NULL;
+
+	write.dstBinding = 0;
+	qvkUpdateDescriptorSets( vk.device, 1, &write, 0, NULL );
+}
+
 static void create_framebuffer( VkImageView view, uint32_t width, uint32_t height, VkRenderPass pass, VkFramebuffer *outFb ) {
 	VkFramebufferCreateInfo fb_desc;
 
@@ -561,6 +598,7 @@ void vk_ssao_createResources( uint32_t width, uint32_t height ) {
 		create_ao_image( &s_aoImage[i], &s_aoMemory[i], &s_aoView[i] );
 		create_framebuffer( s_aoView[i], s_width, s_height, s_writePass, &s_aoFramebuffer[i] );
 		create_descriptor_set( s_aoView[i], s_aoSampler, &s_aoSet[i] );
+		create_blur_descriptor_set( s_aoView[i], depth_sample_view(), &s_blurSet[i] );
 	}
 
 	create_descriptor_set( depth_sample_view(), s_depthSampler, &s_depthSet );
@@ -581,6 +619,7 @@ void vk_ssao_destroyResources( void ) {
 	qvkFreeDescriptorSets( vk.device, s_pool, 1, &s_depthSet );
 
 	for ( i = 0; i < VK_SSAO_IMAGES; i++ ) {
+		qvkFreeDescriptorSets( vk.device, s_pool, 1, &s_blurSet[i] );
 		qvkFreeDescriptorSets( vk.device, s_pool, 1, &s_aoSet[i] );
 		qvkDestroyFramebuffer( vk.device, s_aoFramebuffer[i], NULL );
 		qvkDestroyImageView( vk.device, s_aoView[i], NULL );
@@ -679,11 +718,11 @@ void vk_ssao_apply( const float projMatrix[16] ) {
 
 	push.invWidth = 1.0f / (float)s_width;
 	push.invHeight = 0.0f;
-	run_pass( s_writePass, s_aoFramebuffer[1], s_width, s_height, s_blurPipeline, s_aoSet[0], &push );
+	run_pass( s_writePass, s_aoFramebuffer[1], s_width, s_height, s_blurPipeline, s_blurSet[0], &push );
 
 	push.invWidth = 0.0f;
 	push.invHeight = 1.0f / (float)s_height;
-	run_pass( s_writePass, s_aoFramebuffer[0], s_width, s_height, s_blurPipeline, s_aoSet[1], &push );
+	run_pass( s_writePass, s_aoFramebuffer[0], s_width, s_height, s_blurPipeline, s_blurSet[1], &push );
 
 	push.invWidth = 0.0f;
 	push.invHeight = 0.0f;

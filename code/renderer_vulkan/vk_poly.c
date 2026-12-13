@@ -10,6 +10,7 @@
 #include "vk_soft.h"
 #include "tr_shader.h"
 #include "tr_shade_calc.h"
+#include "tr_fog.h"
 #include "tr_scene.h"
 #include "tr_portal.h"
 #include "vk_poly.h"
@@ -138,6 +139,7 @@ void vk_poly_draw( const float mvp[16], const float fogPush[12], qboolean softEn
 	uint32_t writeOffset = s_writeOffset;
 	uint32_t mtWriteOffset = s_mtWriteOffset;
 	VkBuffer boundVertexBuffer = s_vertexBuffer;
+	qboolean fogOff = qfalse;
 
 	if ( numPolys <= 0 || !s_mapped ) {
 		return;
@@ -162,6 +164,16 @@ void vk_poly_draw( const float mvp[16], const float fogPush[12], qboolean softEn
 
 		if ( poly->numVerts < 3 || poly->numVerts > MAX_POLY_SOURCE_VERTS ) {
 			continue;
+		}
+
+		if ( ( shader->noFog ? qtrue : qfalse ) != fogOff ) {
+			fogOff = ( shader->noFog ? qtrue : qfalse );
+			memcpy( push_data + 16, fogPush, 12 * sizeof( float ) );
+			if ( fogOff ) {
+				push_data[27] = 0.0f;
+			}
+			qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+				0, sizeof( push_data ), push_data );
 		}
 
 		for ( di = 0; di < shader->numDeforms; di++ ) {
@@ -286,7 +298,7 @@ void vk_poly_draw( const float mvp[16], const float fogPush[12], qboolean softEn
 				if ( softMode >= 0 ) {
 					memset( softPushData, 0, sizeof( softPushData ) );
 					memcpy( softPushData, mvp, 16 * sizeof( float ) );
-					memcpy( softPushData + 16, fogPush, 12 * sizeof( float ) );
+					R_CopyFogPush( softPushData + 16, fogPush, shader, stage );
 					softPushData[32] = softLinA;
 					softPushData[33] = softLinB;
 					softPushData[34] = 1.0f / VK_POLY_SOFT_FADE_DEPTH;

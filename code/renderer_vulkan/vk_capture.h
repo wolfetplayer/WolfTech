@@ -10,5 +10,6 @@ void vk_capture_createResources( uint32_t width, uint32_t height );
 void vk_capture_destroyResources( void );
 
 void vk_capture_render_luminance( image_t *dest, int x, int y, int w, int h );
+void vk_capture_render_copy( image_t *dest, int x, int y, int w, int h );
 
 #endif // VK_CAPTURE_H_
