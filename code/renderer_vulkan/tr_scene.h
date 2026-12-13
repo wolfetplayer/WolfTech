@@ -41,7 +41,7 @@ typedef struct {
 
 void R_ClearScene( void );
 void R_AddRefEntityToScene( const refEntity_t *ent );
-void R_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b );
+void R_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b, int overdraw );
 void RE_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts );
 void RE_AddPolysToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts, int numPolys );
 void R_AddCoronaToScene( const vec3_t org, float r, float g, float b, float scale, int id, int flags );

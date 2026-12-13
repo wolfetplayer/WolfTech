@@ -13,6 +13,9 @@ static dlight_t s_dlights[MAX_SCENE_DLIGHTS];
 static int s_numDlights;
 static int s_firstSceneDlight;
 
+static cvar_t *r_dynamiclight;
+static cvar_t *r_dlightScale;
+
 static scenePoly_t s_polys[MAX_SCENE_POLYS];
 static int s_numPolys;
 static int s_firstScenePoly;
@@ -60,19 +63,43 @@ void R_AddRefEntityToScene( const refEntity_t *ent ) {
 	s_entities[s_numEntities++] = *ent;
 }
 
-void R_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b ) {
+void R_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b, int overdraw ) {
 	dlight_t *dl;
+	float scale, mul;
+
+	if ( !r_dynamiclight ) {
+		r_dynamiclight = ri.Cvar_Get( "r_dynamiclight", "1", CVAR_ARCHIVE );
+		r_dlightScale = ri.Cvar_Get( "r_dlightScale", "1.0", CVAR_ARCHIVE );
+	}
 
 	if ( intensity <= 0.0f || s_numDlights >= MAX_SCENE_DLIGHTS ) {
 		return;
 	}
 
+	if ( !( overdraw & REF_FORCE_DLIGHT ) && r_dynamiclight->integer != 1 ) {
+		return;
+	}
+
+	scale = r_dlightScale->value;
+	if ( scale <= 0.0f ) {
+		return;
+	}
+
+	overdraw &= ~REF_FORCE_DLIGHT;
+	overdraw &= ~REF_JUNIOR_DLIGHT;
+	overdraw &= ~REF_MUZZLEFLASH_DLIGHT;
+	if ( overdraw == 10 || overdraw == 11 ) {
+		overdraw = 0;
+	}
+
 	dl = &s_dlights[s_numDlights++];
 	VectorCopy( org, dl->origin );
-	dl->radius = intensity;
-	dl->color[0] = r;
-	dl->color[1] = g;
-	dl->color[2] = b;
+	dl->radius = intensity * scale;
+
+	mul = (float)( overdraw + 1 );
+	dl->color[0] = r * mul;
+	dl->color[1] = g * mul;
+	dl->color[2] = b * mul;
 }
 
 // numVerts copies of the same poly, same contract as RE_AddPolyToScene's loop in the reference renderer.

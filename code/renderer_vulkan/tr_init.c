@@ -257,8 +257,7 @@ static void RE_AddRefEntityToScene( const refEntity_t *re ) {
 // Real poly-scene storage (RE_AddPolyToScene/RE_AddPolysToScene) lives in tr_scene.c; drawing lives in vk_poly.c.
 
 static void RE_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b, int overdraw ) {
-	(void)overdraw; // REF_FORCE_DLIGHT/REF_JUNIOR_DLIGHT/REF_MUZZLEFLASH_DLIGHT tiers aren't implemented -- every light always applies
-	R_AddLightToScene( org, intensity, r, g, b );
+	R_AddLightToScene( org, intensity, r, g, b, overdraw );
 }
 
 static void RE_AddCoronaToScene( const vec3_t org, float r, float g, float b, float scale, int id, int flags ) {
