@@ -3145,6 +3145,9 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 					continue;
 				}
 				shader = R_GetShaderByHandle( batch->shader );
+				if ( shader->surfaceFlags & SURF_NODLIGHT ) {
+					continue;
+				}
 
 				useGpuCullDlight = gpuDlightReady && batch->staticEligible &&
 					s_batchCullGroup && s_batchCullGroup[i] >= 0 && s_cullLastDispatchedView >= 0;

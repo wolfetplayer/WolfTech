@@ -491,6 +491,80 @@ static void ParseDeform( shader_t *shader, char **text ) {
 	SkipRestOfLine( text );
 }
 
+typedef struct {
+	const char *name;
+	int surfaceFlags;
+	int contents;
+} infoParm_t;
+
+static const infoParm_t infoParms[] = {
+	{ "clipmissile", 0, CONTENTS_MISSILECLIP },
+	{ "ai_nosight", 0, CONTENTS_AI_NOSIGHT },
+	{ "clipshot", 0, CONTENTS_CLIPSHOT },
+	{ "water", 0, CONTENTS_WATER },
+	{ "slag", 0, CONTENTS_SLIME },
+	{ "lava", 0, CONTENTS_LAVA },
+	{ "playerclip", 0, CONTENTS_PLAYERCLIP },
+	{ "monsterclip", 0, CONTENTS_MONSTERCLIP },
+	{ "nodrop", 0, CONTENTS_NODROP },
+	{ "nonsolid", SURF_NONSOLID, 0 },
+	{ "origin", 0, CONTENTS_ORIGIN },
+	{ "trans", 0, CONTENTS_TRANSLUCENT },
+	{ "detail", 0, CONTENTS_DETAIL },
+	{ "structural", 0, CONTENTS_STRUCTURAL },
+	{ "areaportal", 0, CONTENTS_AREAPORTAL },
+	{ "clusterportal", 0, CONTENTS_CLUSTERPORTAL },
+	{ "donotenter", 0, CONTENTS_DONOTENTER },
+	{ "donotenterlarge", 0, CONTENTS_DONOTENTER_LARGE },
+	{ "fog", 0, CONTENTS_FOG },
+	{ "playerclip2", 0, CONTENTS_PLAYERCLIP2 },
+	{ "friendlyclip", 0, CONTENTS_FRIENDLYCLIP },
+	{ "sky", SURF_SKY, 0 },
+	{ "lightfilter", SURF_LIGHTFILTER, 0 },
+	{ "alphashadow", SURF_ALPHASHADOW, 0 },
+	{ "hint", SURF_HINT, 0 },
+	{ "slick", SURF_SLICK, 0 },
+	{ "noimpact", SURF_NOIMPACT, 0 },
+	{ "nomarks", SURF_NOMARKS, 0 },
+	{ "ladder", SURF_LADDER, 0 },
+	{ "nodamage", SURF_NODAMAGE, 0 },
+	{ "monsterslick", SURF_MONSTERSLICK, 0 },
+	{ "glass", SURF_GLASS, 0 },
+	{ "ceramic", SURF_CERAMIC, 0 },
+	{ "metal", SURF_METAL, 0 },
+	{ "metalsteps", SURF_METAL, 0 },
+	{ "nosteps", SURF_NOSTEPS, 0 },
+	{ "woodsteps", SURF_WOOD, 0 },
+	{ "grasssteps", SURF_GRASS, 0 },
+	{ "gravelsteps", SURF_GRAVEL, 0 },
+	{ "carpetsteps", SURF_CARPET, 0 },
+	{ "snowsteps", SURF_SNOW, 0 },
+	{ "roofsteps", SURF_ROOF, 0 },
+	{ "rubble", SURF_RUBBLE, 0 },
+	{ "nodraw", SURF_NODRAW, 0 },
+	{ "pointlight", SURF_POINTLIGHT, 0 },
+	{ "nolightmap", SURF_NOLIGHTMAP, 0 },
+	{ "nodlight", SURF_NODLIGHT, 0 },
+	{ "monsterslicknorth", SURF_MONSLICK_N, 0 },
+	{ "monsterslickeast", SURF_MONSLICK_E, 0 },
+	{ "monsterslicksouth", SURF_MONSLICK_S, 0 },
+	{ "monsterslickwest", SURF_MONSLICK_W, 0 }
+};
+
+static void ParseSurfaceParm( shader_t *shader, char **text ) {
+	const char *token = COM_ParseExt( text, qfalse );
+	int numInfoParms = ARRAY_LEN( infoParms );
+	int i;
+
+	for ( i = 0; i < numInfoParms; i++ ) {
+		if ( !Q_stricmp( token, infoParms[i].name ) ) {
+			shader->surfaceFlags |= infoParms[i].surfaceFlags;
+			shader->contentFlags |= infoParms[i].contents;
+			break;
+		}
+	}
+}
+
 // qfalse if the shader had no usable stage (e.g. sky/portal-only).
 static qboolean ParseShader( const char *name, char **text ) {
 	char *token;
@@ -535,6 +609,8 @@ static qboolean ParseShader( const char *name, char **text ) {
 			}
 		} else if ( !Q_stricmp( token, "polygonOffset" ) ) {
 			tempShader.polygonOffset = qtrue;
+		} else if ( !Q_stricmp( token, "surfaceparm" ) ) {
+			ParseSurfaceParm( &tempShader, text );
 		} else if ( !Q_stricmp( token, "skyparms" ) ) {
 			ParseSkyParms( &tempShader, text );
 		} else if ( !Q_stricmp( token, "sunshader" ) ) {
@@ -610,10 +686,10 @@ static qboolean ParseShader( const char *name, char **text ) {
 		}
 	}
 
-	if ( rawStageCount == 0 && !tempShader.isSky ) {
+	if ( rawStageCount == 0 && !tempShader.isSky && !( tempShader.contentFlags & CONTENTS_FOG ) ) {
 		return qfalse;
 	}
-	if ( rawStageCount == 0 ) {
+	if ( rawStageCount == 0 && tempShader.isSky ) {
 		tempShader.stages[0].image = R_GetDefaultImage(); // sky-only shader -- stages[0] is unused but kept non-null
 		tempShader.numStages = 1;
 	} else {

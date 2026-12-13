@@ -156,6 +156,9 @@ typedef struct shader_s {
 	cullType_t cullType;
 	qboolean polygonOffset; // decal shaders set this to avoid z-fighting with coplanar world geometry; see vk_getPipeline3D
 
+	int surfaceFlags;
+	int contentFlags;
+
 	qboolean isSky;
 	image_t *skyOuterBox[6]; // rt, lf, bk, ft, up, dn -- see ParseSkyParms
 	float skyCloudHeight; // skyparms' cloudheight param ("-" leaves this 0); gates cloud-layer stage rendering, see vk_sky.c
