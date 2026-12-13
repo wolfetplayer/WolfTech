@@ -610,9 +610,19 @@ static void EmitSurfaceGeometry( const bspSurface_t *surf, vkWorldVertex_t *vert
 	*outIndexCount = *writeOffset - firstIndex;
 }
 
-static int CompareSurfByShaderThenLightmap( const void *a, const void *b ) {
+static float *s_shaderSortByNum;
+
+static int CompareSurfBySortThenShader( const void *a, const void *b ) {
 	int ia = *(const int *)a, ib = *(const int *)b;
 	const bspSurface_t *sa = &tr_world.surfaces[ia], *sb = &tr_world.surfaces[ib];
+	float fa = s_shaderSortByNum[sa->shaderNum], fb = s_shaderSortByNum[sb->shaderNum];
+
+	if ( fa < fb ) {
+		return -1;
+	}
+	if ( fa > fb ) {
+		return 1;
+	}
 	if ( sa->shaderNum != sb->shaderNum ) return sa->shaderNum - sb->shaderNum;
 	return sa->lightmapNum - sb->lightmapNum;
 }
@@ -1684,7 +1694,13 @@ void vk_world_build( void ) {
 		return;
 	}
 
-	qsort( sortedSurfs, numDrawable, sizeof( int ), CompareSurfByShaderThenLightmap );
+	s_shaderSortByNum = malloc( tr_world.numShaders * sizeof( float ) );
+	for ( i = 0; i < tr_world.numShaders; i++ ) {
+		s_shaderSortByNum[i] = R_GetShaderByHandle( tr_world.shaders[i].shader )->sort;
+	}
+	qsort( sortedSurfs, numDrawable, sizeof( int ), CompareSurfBySortThenShader );
+	free( s_shaderSortByNum );
+	s_shaderSortByNum = NULL;
 
 	verts = malloc( ( (uint32_t)tr_world.numDrawVerts + totalPatchVertCount ) * sizeof( vkWorldVertex_t ) );
 	indexes = malloc( totalIndexCount * sizeof( uint32_t ) );
@@ -2486,8 +2502,9 @@ static void DrawBrushSurfaceExtraStage( const shader_t *shader, int stageIdx, co
 		return;
 	}
 
-	pipeline = vk_getPipeline3D( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
-		vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc, R_InPortalView(), R_InMirrorView(), shader->polygonOffset, stage->depthWrite );
+	pipeline = vk_getPipeline3DDepth( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+		vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc, R_InPortalView(), R_InMirrorView(), shader->polygonOffset, stage->depthWrite,
+		stage->depthFunc );
 	descriptor = stageImage->vk_descriptor;
 
 	base = s_dynBrushExtraWriteOffset;
@@ -3116,8 +3133,8 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 				stageDescriptor = stageImage->vk_descriptor;
 			}
 
-			pipeline = vk_getPipeline3D( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
-				vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc, R_InPortalView(), R_InMirrorView(), shader->polygonOffset, stage->depthWrite );
+			pipeline = vk_getPipeline3DDepth( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc, R_InPortalView(), R_InMirrorView(), shader->polygonOffset, stage->depthWrite, stage->depthFunc );
 			vk_bind_pipeline_cached( pipeline );
 			if ( !bound2DBuffer ) {
 				qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_dyn2DBuffer, &vb2dOffset );
@@ -3340,8 +3357,8 @@ void vk_world_draw_transparent( const float mvp[16], const float fogPush[12] ) {
 				stageDescriptor = stageImage->vk_descriptor;
 			}
 
-			pipeline = vk_getPipeline3D( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
-				vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc, R_InPortalView(), R_InMirrorView(), shader->polygonOffset, stage->depthWrite );
+			pipeline = vk_getPipeline3DDepth( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc, R_InPortalView(), R_InMirrorView(), shader->polygonOffset, stage->depthWrite, stage->depthFunc );
 			vk_bind_pipeline_cached( pipeline );
 			if ( !bound2DBuffer ) {
 				qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_dyn2DBuffer, &vb2dOffset );
@@ -3491,9 +3508,9 @@ void vk_world_draw_foliage( const refdef_t *fd, const float mvp[16], const float
 				stageDescriptor = stageImage->vk_descriptor;
 			}
 
-			pipeline = vk_getPipeline3D( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+			pipeline = vk_getPipeline3DDepth( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
 				vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc, R_InPortalView(), R_InMirrorView(),
-				shader->polygonOffset, stage->depthWrite );
+				shader->polygonOffset, stage->depthWrite, stage->depthFunc );
 			vk_bind_pipeline_cached( pipeline );
 			vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageDescriptor, 0, NULL );
 

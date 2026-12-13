@@ -1096,7 +1096,7 @@ typedef struct {
 	int32_t fog_enabled;
 } vk2d_spec_data_t;
 
-static VkPipeline create_pipeline_ex( VkShaderModule vs, VkShaderModule fs, VkPipelineLayout layout,
+static VkPipeline create_pipeline_ex_depth( VkShaderModule vs, VkShaderModule fs, VkPipelineLayout layout,
 									const VkSpecializationInfo *specInfo,
 									const VkVertexInputBindingDescription *binding, uint32_t numBindings,
 									const VkVertexInputAttributeDescription *attribs, uint32_t numAttribs,
@@ -1104,7 +1104,7 @@ static VkPipeline create_pipeline_ex( VkShaderModule vs, VkShaderModule fs, VkPi
 									VkBool32 depthTestEnable, VkCullModeFlags cullMode, VkPolygonMode polygonMode,
 									VkBool32 polygonOffset, VkBool32 depthWriteEnable, VkColorComponentFlags colorWriteMask,
 									VkBool32 stencilTestEnable, VkCompareOp stencilCompareOp, VkStencilOp stencilPassOp,
-									VkStencilOp stencilDepthFailOp ) {
+									VkStencilOp stencilDepthFailOp, VkCompareOp depthCompareOp ) {
 	VkPipeline pipeline;
 
 	VkPipelineShaderStageCreateInfo stages[2];
@@ -1182,7 +1182,7 @@ static VkPipeline create_pipeline_ex( VkShaderModule vs, VkShaderModule fs, VkPi
 	depth_stencil.flags = 0;
 	depth_stencil.depthTestEnable = depthTestEnable;
 	depth_stencil.depthWriteEnable = depthWriteEnable;
-	depth_stencil.depthCompareOp = depthTestEnable ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_ALWAYS; // reverse-Z: near=1, far=0; needed so a later stage redrawing the same depth still passes
+	depth_stencil.depthCompareOp = depthTestEnable ? depthCompareOp : VK_COMPARE_OP_ALWAYS; // reverse-Z: near=1, far=0; needed so a later stage redrawing the same depth still passes
 	depth_stencil.depthBoundsTestEnable = VK_FALSE;
 	depth_stencil.stencilTestEnable = stencilTestEnable;
 	depth_stencil.front.failOp = VK_STENCIL_OP_KEEP;
@@ -1250,6 +1250,20 @@ static VkPipeline create_pipeline_ex( VkShaderModule vs, VkShaderModule fs, VkPi
 
 	VK_CHECK( qvkCreateGraphicsPipelines( vk.device, vk.pipeline_cache, 1, &desc, NULL, &pipeline ) );
 	return pipeline;
+}
+
+static VkPipeline create_pipeline_ex( VkShaderModule vs, VkShaderModule fs, VkPipelineLayout layout,
+									const VkSpecializationInfo *specInfo,
+									const VkVertexInputBindingDescription *binding, uint32_t numBindings,
+									const VkVertexInputAttributeDescription *attribs, uint32_t numAttribs,
+									VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+									VkBool32 depthTestEnable, VkCullModeFlags cullMode, VkPolygonMode polygonMode,
+									VkBool32 polygonOffset, VkBool32 depthWriteEnable, VkColorComponentFlags colorWriteMask,
+									VkBool32 stencilTestEnable, VkCompareOp stencilCompareOp, VkStencilOp stencilPassOp,
+									VkStencilOp stencilDepthFailOp ) {
+	return create_pipeline_ex_depth( vs, fs, layout, specInfo, binding, numBindings, attribs, numAttribs,
+		blendEnable, srcBlend, dstBlend, depthTestEnable, cullMode, polygonMode, polygonOffset, depthWriteEnable,
+		colorWriteMask, stencilTestEnable, stencilCompareOp, stencilPassOp, stencilDepthFailOp, VK_COMPARE_OP_GREATER_OR_EQUAL );
 }
 
 static VkPipeline create_pipeline( VkShaderModule vs, VkShaderModule fs, VkPipelineLayout layout,
@@ -1527,6 +1541,7 @@ typedef struct {
 	VkBool32 clipPlane;
 	VkBool32 mirror;
 	VkBool32 polygonOffset;
+	depthFunc_t depthFunc;
 	VkBool32 depthWrite;
 } cachedPipelineKey_t;
 
@@ -1546,9 +1561,22 @@ static void vk_destroyPipelineCache3D( void ) {
 	s_numCachedPipelines = 0;
 }
 
-VkPipeline vk_getPipeline3D( VkDeviceSize vertexStride, VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+static VkCompareOp DepthFuncToCompareOp( depthFunc_t depthFunc ) {
+	switch ( depthFunc ) {
+	case DFUNC_EQUAL:
+		return VK_COMPARE_OP_EQUAL;
+	case DFUNC_GREATER:
+		return VK_COMPARE_OP_LESS;
+	case DFUNC_ALWAYS:
+		return VK_COMPARE_OP_ALWAYS;
+	default:
+		return VK_COMPARE_OP_GREATER_OR_EQUAL;
+	}
+}
+
+VkPipeline vk_getPipeline3DDepth( VkDeviceSize vertexStride, VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 							  VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 clipPlane, VkBool32 mirror,
-							  VkBool32 polygonOffset, VkBool32 depthWrite ) {
+							  VkBool32 polygonOffset, VkBool32 depthWrite, depthFunc_t depthFunc ) {
 	VkVertexInputBindingDescription binding2d;
 	VkVertexInputAttributeDescription attribs2d[3];
 	vk2d_spec_data_t spec_data;
@@ -1562,7 +1590,7 @@ VkPipeline vk_getPipeline3D( VkDeviceSize vertexStride, VkBool32 blendEnable, Vk
 		if ( key->vertexStride == vertexStride && key->blendEnable == blendEnable && key->srcBlend == srcBlend &&
 			 key->dstBlend == dstBlend && key->cullMode == cullMode && key->alphaTestFunc == alphaTestFunc &&
 			 key->clipPlane == clipPlane && key->mirror == mirror && key->polygonOffset == polygonOffset &&
-			 key->depthWrite == depthWrite ) {
+			 key->depthFunc == depthFunc && key->depthWrite == depthWrite ) {
 			return s_cachedPipelines[i];
 		}
 	}
@@ -1588,14 +1616,22 @@ VkPipeline vk_getPipeline3D( VkDeviceSize vertexStride, VkBool32 blendEnable, Vk
 	s_cachedPipelineKeys[s_numCachedPipelines].clipPlane = clipPlane;
 	s_cachedPipelineKeys[s_numCachedPipelines].mirror = mirror;
 	s_cachedPipelineKeys[s_numCachedPipelines].polygonOffset = polygonOffset;
+	s_cachedPipelineKeys[s_numCachedPipelines].depthFunc = depthFunc;
 	s_cachedPipelineKeys[s_numCachedPipelines].depthWrite = depthWrite;
-	s_cachedPipelines[s_numCachedPipelines] = create_pipeline_ex( vs, vk_single_texture_fs, vk.pipeline_layout, &specInfo,
+	s_cachedPipelines[s_numCachedPipelines] = create_pipeline_ex_depth( vs, vk_single_texture_fs, vk.pipeline_layout, &specInfo,
 		&binding2d, 1, attribs2d, 3, blendEnable, srcBlend, dstBlend, VK_TRUE, mirror ? vk_flipCullMode( cullMode ) : cullMode,
 		VK_POLYGON_MODE_FILL, polygonOffset, depthWrite,
 		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
-		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, DepthFuncToCompareOp( depthFunc ) );
 
 	return s_cachedPipelines[s_numCachedPipelines++];
+}
+
+VkPipeline vk_getPipeline3D( VkDeviceSize vertexStride, VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+							  VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 clipPlane, VkBool32 mirror,
+							  VkBool32 polygonOffset, VkBool32 depthWrite ) {
+	return vk_getPipeline3DDepth( vertexStride, blendEnable, srcBlend, dstBlend, cullMode, alphaTestFunc, clipPlane, mirror,
+		polygonOffset, depthWrite, DFUNC_DEFAULT );
 }
 
 static void vk_warmPipelineCache3D( void ) {
@@ -2356,6 +2392,9 @@ qboolean vk_canCollapseMultiTex( const shader_t *shader, int *outCombineMode ) {
 	if ( s0->blendEnabled || !s1->blendEnabled || s1->rgbGen != CGEN_IDENTITY ) {
 		return qfalse;
 	}
+	if ( s0->depthFunc != DFUNC_DEFAULT || s1->depthFunc != DFUNC_DEFAULT ) {
+		return qfalse;
+	}
 	if ( s0->tcGen != TCGEN_BASE || s1->tcGen != TCGEN_BASE ) {
 		return qfalse;
 	}
@@ -2451,6 +2490,7 @@ typedef struct {
 	int32_t alphaTestFunc;
 	VkBool32 polygonOffset;
 	VkBool32 lightingDiffuse;
+	depthFunc_t depthFunc;
 } cachedEntityLerpKey_t;
 
 #define MAX_CACHED_ENTITY_LERP_PIPELINES 32
@@ -2529,7 +2569,7 @@ static void GetEntityLerpAttribs( VkVertexInputBindingDescription bindings[3], V
 
 VkPipeline vk_getPipelineEntityLerp( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 									   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
-									   VkBool32 lightingDiffuse ) {
+									   VkBool32 lightingDiffuse, depthFunc_t depthFunc ) {
 	VkVertexInputBindingDescription bindings[3];
 	VkVertexInputAttributeDescription attribs[5];
 	entityLitSpecData_t spec_data;
@@ -2541,7 +2581,7 @@ VkPipeline vk_getPipelineEntityLerp( VkBool32 blendEnable, VkBlendFactor srcBlen
 		const cachedEntityLerpKey_t *key = &s_cachedEntityLerpKeys[i];
 		if ( key->blendEnable == blendEnable && key->srcBlend == srcBlend && key->dstBlend == dstBlend &&
 			 key->cullMode == cullMode && key->alphaTestFunc == alphaTestFunc && key->polygonOffset == polygonOffset &&
-			 key->lightingDiffuse == lightingDiffuse ) {
+			 key->lightingDiffuse == lightingDiffuse && key->depthFunc == depthFunc ) {
 			return s_cachedEntityLerpPipelines[i];
 		}
 	}
@@ -2561,11 +2601,12 @@ VkPipeline vk_getPipelineEntityLerp( VkBool32 blendEnable, VkBlendFactor srcBlen
 	s_cachedEntityLerpKeys[s_numCachedEntityLerpPipelines].lightingDiffuse = lightingDiffuse;
 	s_cachedEntityLerpKeys[s_numCachedEntityLerpPipelines].alphaTestFunc = alphaTestFunc;
 	s_cachedEntityLerpKeys[s_numCachedEntityLerpPipelines].polygonOffset = polygonOffset;
-	s_cachedEntityLerpPipelines[s_numCachedEntityLerpPipelines] = create_pipeline_ex( vk_entity_lerp_vs, vk_single_texture_fs, vk.pipeline_layout, &specInfo,
+	s_cachedEntityLerpKeys[s_numCachedEntityLerpPipelines].depthFunc = depthFunc;
+	s_cachedEntityLerpPipelines[s_numCachedEntityLerpPipelines] = create_pipeline_ex_depth( vk_entity_lerp_vs, vk_single_texture_fs, vk.pipeline_layout, &specInfo,
 		bindings, 3, attribs, 5, blendEnable, srcBlend, dstBlend, VK_TRUE, cullMode,
 		VK_POLYGON_MODE_FILL, polygonOffset, VK_TRUE,
 		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
-		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, DepthFuncToCompareOp( depthFunc ) );
 
 	return s_cachedEntityLerpPipelines[s_numCachedEntityLerpPipelines++];
 }
@@ -3032,7 +3073,7 @@ static void GetEntityLerpBindlessAttribs( VkVertexInputBindingDescription bindin
 
 VkPipeline vk_getPipelineEntityLerpBindless( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
-										   VkBool32 lightingDiffuse ) {
+										   VkBool32 lightingDiffuse, depthFunc_t depthFunc ) {
 	VkVertexInputBindingDescription bindings[3];
 	VkVertexInputAttributeDescription attribs[6];
 	entityLitSpecData_t spec_data;
@@ -3044,7 +3085,7 @@ VkPipeline vk_getPipelineEntityLerpBindless( VkBool32 blendEnable, VkBlendFactor
 		const cachedEntityLerpBindlessKey_t *key = &s_cachedEntityLerpBindlessKeys[i];
 		if ( key->blendEnable == blendEnable && key->srcBlend == srcBlend && key->dstBlend == dstBlend &&
 			 key->cullMode == cullMode && key->alphaTestFunc == alphaTestFunc && key->polygonOffset == polygonOffset &&
-			 key->lightingDiffuse == lightingDiffuse ) {
+			 key->lightingDiffuse == lightingDiffuse && key->depthFunc == depthFunc ) {
 			return s_cachedEntityLerpBindlessPipelines[i];
 		}
 	}
@@ -3064,12 +3105,13 @@ VkPipeline vk_getPipelineEntityLerpBindless( VkBool32 blendEnable, VkBlendFactor
 	s_cachedEntityLerpBindlessKeys[s_numCachedEntityLerpBindlessPipelines].lightingDiffuse = lightingDiffuse;
 	s_cachedEntityLerpBindlessKeys[s_numCachedEntityLerpBindlessPipelines].alphaTestFunc = alphaTestFunc;
 	s_cachedEntityLerpBindlessKeys[s_numCachedEntityLerpBindlessPipelines].polygonOffset = polygonOffset;
-	s_cachedEntityLerpBindlessPipelines[s_numCachedEntityLerpBindlessPipelines] = create_pipeline_ex( vk_entity_lerp_bindless_vs, vk_entity_bindless_fs,
+	s_cachedEntityLerpBindlessKeys[s_numCachedEntityLerpBindlessPipelines].depthFunc = depthFunc;
+	s_cachedEntityLerpBindlessPipelines[s_numCachedEntityLerpBindlessPipelines] = create_pipeline_ex_depth( vk_entity_lerp_bindless_vs, vk_entity_bindless_fs,
 		vk.entity_bindless_pipeline_layout, &specInfo,
 		bindings, 3, attribs, 6, blendEnable, srcBlend, dstBlend, VK_TRUE, cullMode,
 		VK_POLYGON_MODE_FILL, polygonOffset, VK_TRUE,
 		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
-		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, DepthFuncToCompareOp( depthFunc ) );
 
 	return s_cachedEntityLerpBindlessPipelines[s_numCachedEntityLerpBindlessPipelines++];
 }
@@ -3186,6 +3228,7 @@ typedef struct {
 	int32_t alphaTestFunc;
 	VkBool32 polygonOffset;
 	VkBool32 lightingDiffuse;
+	depthFunc_t depthFunc;
 } cachedEntitySkinKey_t;
 
 #define MAX_CACHED_ENTITY_SKIN_PIPELINES 32
@@ -3225,7 +3268,7 @@ static void GetEntitySkinAttribs( VkVertexInputBindingDescription bindings[2], V
 
 VkPipeline vk_getPipelineEntitySkin( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 									   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
-									   VkBool32 lightingDiffuse ) {
+									   VkBool32 lightingDiffuse, depthFunc_t depthFunc ) {
 	VkVertexInputBindingDescription bindings[2];
 	VkVertexInputAttributeDescription skinAttribs[7];
 	VkVertexInputAttributeDescription attribs[9];
@@ -3238,7 +3281,7 @@ VkPipeline vk_getPipelineEntitySkin( VkBool32 blendEnable, VkBlendFactor srcBlen
 		const cachedEntitySkinKey_t *key = &s_cachedEntitySkinKeys[i];
 		if ( key->blendEnable == blendEnable && key->srcBlend == srcBlend && key->dstBlend == dstBlend &&
 			 key->cullMode == cullMode && key->alphaTestFunc == alphaTestFunc && key->polygonOffset == polygonOffset &&
-			 key->lightingDiffuse == lightingDiffuse ) {
+			 key->lightingDiffuse == lightingDiffuse && key->depthFunc == depthFunc ) {
 			return s_cachedEntitySkinPipelines[i];
 		}
 	}
@@ -3262,11 +3305,12 @@ VkPipeline vk_getPipelineEntitySkin( VkBool32 blendEnable, VkBlendFactor srcBlen
 	s_cachedEntitySkinKeys[s_numCachedEntitySkinPipelines].alphaTestFunc = alphaTestFunc;
 	s_cachedEntitySkinKeys[s_numCachedEntitySkinPipelines].polygonOffset = polygonOffset;
 	s_cachedEntitySkinKeys[s_numCachedEntitySkinPipelines].lightingDiffuse = lightingDiffuse;
-	s_cachedEntitySkinPipelines[s_numCachedEntitySkinPipelines] = create_pipeline_ex( vk_entity_skin_vs, vk_single_texture_fs, vk.skin_pipeline_layout, &specInfo,
+	s_cachedEntitySkinKeys[s_numCachedEntitySkinPipelines].depthFunc = depthFunc;
+	s_cachedEntitySkinPipelines[s_numCachedEntitySkinPipelines] = create_pipeline_ex_depth( vk_entity_skin_vs, vk_single_texture_fs, vk.skin_pipeline_layout, &specInfo,
 		bindings, 2, attribs, 9, blendEnable, srcBlend, dstBlend, VK_TRUE, cullMode,
 		VK_POLYGON_MODE_FILL, polygonOffset, VK_TRUE,
 		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
-		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, DepthFuncToCompareOp( depthFunc ) );
 
 	return s_cachedEntitySkinPipelines[s_numCachedEntitySkinPipelines++];
 }
@@ -3292,7 +3336,7 @@ static void vk_destroyEntitySkinBindlessPipelineCache( void ) {
 
 VkPipeline vk_getPipelineEntitySkinBindless( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
-										   VkBool32 lightingDiffuse ) {
+										   VkBool32 lightingDiffuse, depthFunc_t depthFunc ) {
 	VkVertexInputBindingDescription bindings[2];
 	VkVertexInputAttributeDescription skinAttribs[7];
 	VkVertexInputAttributeDescription attribs[10];
@@ -3305,7 +3349,7 @@ VkPipeline vk_getPipelineEntitySkinBindless( VkBool32 blendEnable, VkBlendFactor
 		const cachedEntitySkinBindlessKey_t *key = &s_cachedEntitySkinBindlessKeys[i];
 		if ( key->blendEnable == blendEnable && key->srcBlend == srcBlend && key->dstBlend == dstBlend &&
 			 key->cullMode == cullMode && key->alphaTestFunc == alphaTestFunc && key->polygonOffset == polygonOffset &&
-			 key->lightingDiffuse == lightingDiffuse ) {
+			 key->lightingDiffuse == lightingDiffuse && key->depthFunc == depthFunc ) {
 			return s_cachedEntitySkinBindlessPipelines[i];
 		}
 	}
@@ -3331,12 +3375,13 @@ VkPipeline vk_getPipelineEntitySkinBindless( VkBool32 blendEnable, VkBlendFactor
 	s_cachedEntitySkinBindlessKeys[s_numCachedEntitySkinBindlessPipelines].alphaTestFunc = alphaTestFunc;
 	s_cachedEntitySkinBindlessKeys[s_numCachedEntitySkinBindlessPipelines].polygonOffset = polygonOffset;
 	s_cachedEntitySkinBindlessKeys[s_numCachedEntitySkinBindlessPipelines].lightingDiffuse = lightingDiffuse;
-	s_cachedEntitySkinBindlessPipelines[s_numCachedEntitySkinBindlessPipelines] = create_pipeline_ex( vk_entity_skin_bindless_vs, vk_entity_bindless_fs,
+	s_cachedEntitySkinBindlessKeys[s_numCachedEntitySkinBindlessPipelines].depthFunc = depthFunc;
+	s_cachedEntitySkinBindlessPipelines[s_numCachedEntitySkinBindlessPipelines] = create_pipeline_ex_depth( vk_entity_skin_bindless_vs, vk_entity_bindless_fs,
 		vk.entity_skin_bindless_pipeline_layout, &specInfo,
 		bindings, 2, attribs, 10, blendEnable, srcBlend, dstBlend, VK_TRUE, cullMode,
 		VK_POLYGON_MODE_FILL, polygonOffset, VK_TRUE,
 		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
-		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP );
+		VK_FALSE, VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, DepthFuncToCompareOp( depthFunc ) );
 
 	return s_cachedEntitySkinBindlessPipelines[s_numCachedEntitySkinBindlessPipelines++];
 }

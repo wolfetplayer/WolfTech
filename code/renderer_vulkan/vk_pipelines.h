@@ -142,6 +142,9 @@ VkCullModeFlags vk_cullModeForShader( cullType_t cullType );
 VkPipeline vk_getPipeline3D( VkDeviceSize vertexStride, VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 							  VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 clipPlane, VkBool32 mirror,
 							  VkBool32 polygonOffset, VkBool32 depthWrite );
+VkPipeline vk_getPipeline3DDepth( VkDeviceSize vertexStride, VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
+							  VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 clipPlane, VkBool32 mirror,
+							  VkBool32 polygonOffset, VkBool32 depthWrite, depthFunc_t depthFunc );
 
 VkPipeline vk_getPipelineSoftPoly( VkBlendFactor srcBlend, VkBlendFactor dstBlend, VkCullModeFlags cullMode, int32_t alphaTestFunc );
 
@@ -166,7 +169,7 @@ VkPipeline vk_getPipelineMultiTexture( int combineMode, VkCullModeFlags cullMode
 // Lazily creates/caches the GPU vertex-lerp pipeline for MD3/MDC entities (vk_entity.c): 3 vertex bindings -- the model's static per-surface buffer bound twice (current/old frame) plus this frame's dynamic color/uv. No clipPlane/mirror axis -- entities never use either. lightingDiffuse should be (stage->rgbGen == CGEN_LIGHTING_DIFFUSE): enables the real per-vertex ambient+dot(normal,lightDir)*directed computation in entity_lerp.vert, fed via BuildLerpPushConstants (see vk_entity.c's ComputeEntityLighting).
 VkPipeline vk_getPipelineEntityLerp( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 									   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
-									   VkBool32 lightingDiffuse );
+									   VkBool32 lightingDiffuse, depthFunc_t depthFunc );
 
 VkPipeline vk_getPipelineEntityLerpEnvmap( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 											 VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
@@ -181,7 +184,7 @@ VkPipeline vk_getPipelineEntityLerpMultiTex( int combineMode, VkCullModeFlags cu
 
 VkPipeline vk_getPipelineEntityLerpBindless( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
-										   VkBool32 lightingDiffuse );
+										   VkBool32 lightingDiffuse, depthFunc_t depthFunc );
 
 VkPipeline vk_getPipelineEntityInstanced( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset );
@@ -194,14 +197,14 @@ VkPipeline vk_getPipelineFoliageWave( VkBool32 blendEnable, VkBlendFactor srcBle
 // Lazily creates/caches the GPU bone-skinning pipeline for MDS/MDM entities (vk_entity.c): 2 vertex bindings -- the model's static bind-pose buffer plus this frame's dynamic color/uv. Uses vk.skin_pipeline_layout (set 1 = the bone-matrix UBO vk_entity.c owns). lightingDiffuse: see vk_getPipelineEntityLerp.
 VkPipeline vk_getPipelineEntitySkin( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 									   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
-									   VkBool32 lightingDiffuse );
+									   VkBool32 lightingDiffuse, depthFunc_t depthFunc );
 
 // Multitex twin of the above, mirroring vk_getPipelineMultiTexture's (combine, cull, alphaTest) key plus lightingDiffuse.
 VkPipeline vk_getPipelineEntitySkinMultiTex( int combineMode, VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 lightingDiffuse );
 
 VkPipeline vk_getPipelineEntitySkinBindless( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,
-										   VkBool32 lightingDiffuse );
+										   VkBool32 lightingDiffuse, depthFunc_t depthFunc );
 
 VkPipeline vk_getPipelineEntitySkinBindlessInstanced( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend,
 										   VkCullModeFlags cullMode, int32_t alphaTestFunc, VkBool32 polygonOffset,

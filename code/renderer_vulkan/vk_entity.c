@@ -910,17 +910,17 @@ static void PrewarmEntityShaderPipelines( const shader_t *shaderPtr, qboolean is
 
 		if ( isSkin ) {
 			vk_getPipelineEntitySkin( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
-				stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse );
+				stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse, stage->depthFunc );
 			if ( vk.bindless ) {
 				vk_getPipelineEntitySkinBindless( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
-					stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse );
+					stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse, stage->depthFunc );
 			}
 		} else {
 			vk_getPipelineEntityLerp( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
-				stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse );
+				stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse, stage->depthFunc );
 			if ( vk.bindless ) {
 				vk_getPipelineEntityLerpBindless( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
-					stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse );
+					stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse, stage->depthFunc );
 			}
 		}
 	}
@@ -1321,10 +1321,24 @@ static void RotateLocalNormalToWorld( const float normal[3], const refEntity_t *
 	outNormal[2] = normal[0] * ent->axis[0][2] + normal[1] * ent->axis[1][2] + normal[2] * ent->axis[2][2];
 }
 
+static qboolean ShaderHasCustomDepthFunc( const shader_t *shader ) {
+	int s;
+
+	if ( !shader ) {
+		return qfalse;
+	}
+	for ( s = 0; s < shader->numStages; s++ ) {
+		if ( shader->stages[s].depthFunc != DFUNC_DEFAULT ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
 static qboolean ShaderGpuEnvmapEligible( const shader_t *shader ) {
 	int s, m;
 
-	if ( !shader || shader->numDeforms > 0 ) {
+	if ( !shader || shader->numDeforms > 0 || ShaderHasCustomDepthFunc( shader ) ) {
 		return qfalse;
 	}
 
@@ -1815,7 +1829,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				dynOffset = (VkDeviceSize)( s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite + (uint32_t)s * (uint32_t)numVerts ) * sizeof( vkEntityDynamicBindlessVert_t );
 				pipeline = vk_getPipelineEntityLerpBindless( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
 					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
-					stage->rgbGen == CGEN_LIGHTING_DIFFUSE );
+					stage->rgbGen == CGEN_LIGHTING_DIFFUSE, stage->depthFunc );
 
 				vk_bind_pipeline_cached( pipeline );
 				qvkCmdBindVertexBuffers( vk.command_buffer, 2, 1, &s_lerpBindlessVertexBuffer, &dynOffset );
@@ -1918,7 +1932,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 
 				pipeline = vk_getPipelineEntityLerp( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
 					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
-					stage->rgbGen == CGEN_LIGHTING_DIFFUSE );
+					stage->rgbGen == CGEN_LIGHTING_DIFFUSE, stage->depthFunc );
 
 				vk_bind_pipeline_cached( pipeline );
 				qvkCmdBindVertexBuffers( vk.command_buffer, 2, 1, &s_lerpVertexBuffer, &dynOffset ); // offset always differs per stage, nothing to dedup
@@ -2155,7 +2169,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				dynOffset = (VkDeviceSize)( s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite + (uint32_t)s * (uint32_t)numVerts ) * sizeof( vkEntityDynamicBindlessVert_t );
 				pipeline = vk_getPipelineEntitySkinBindless( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
 					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
-					stage->rgbGen == CGEN_LIGHTING_DIFFUSE );
+					stage->rgbGen == CGEN_LIGHTING_DIFFUSE, stage->depthFunc );
 
 				vk_bind_pipeline_cached( pipeline );
 				qvkCmdBindVertexBuffers( vk.command_buffer, 1, 1, &s_lerpBindlessVertexBuffer, &dynOffset );
@@ -2201,7 +2215,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			dynOffset = (VkDeviceSize)( s_lerpVertRegionBase + s_lerpVertWrite + (uint32_t)s * (uint32_t)numVerts ) * sizeof( vkEntityDynamicVert_t );
 			pipeline = vk_getPipelineEntitySkin( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
 				vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
-				stage->rgbGen == CGEN_LIGHTING_DIFFUSE );
+				stage->rgbGen == CGEN_LIGHTING_DIFFUSE, stage->depthFunc );
 
 			vk_bind_pipeline_cached( pipeline );
 			qvkCmdBindVertexBuffers( vk.command_buffer, 1, 1, &s_lerpVertexBuffer, &dynOffset ); // offset always differs per stage, nothing to dedup
@@ -2461,7 +2475,8 @@ static qboolean MD3ModelInstanceEligible( const refEntity_t *ent, const md3Heade
 			return qfalse;
 		}
 		for ( st = 0; st < shaderPtr->numStages; st++ ) {
-			if ( shaderPtr->stages[st].rgbGen == CGEN_LIGHTING_DIFFUSE || shaderPtr->stages[st].tcGen != TCGEN_BASE ) {
+			if ( shaderPtr->stages[st].rgbGen == CGEN_LIGHTING_DIFFUSE || shaderPtr->stages[st].tcGen != TCGEN_BASE ||
+				 shaderPtr->stages[st].depthFunc != DFUNC_DEFAULT ) {
 				return qfalse;
 			}
 		}
@@ -2498,7 +2513,8 @@ static qboolean MDCModelInstanceEligible( const refEntity_t *ent, const mdcHeade
 			return qfalse;
 		}
 		for ( st = 0; st < shaderPtr->numStages; st++ ) {
-			if ( shaderPtr->stages[st].rgbGen == CGEN_LIGHTING_DIFFUSE || shaderPtr->stages[st].tcGen != TCGEN_BASE ) {
+			if ( shaderPtr->stages[st].rgbGen == CGEN_LIGHTING_DIFFUSE || shaderPtr->stages[st].tcGen != TCGEN_BASE ||
+				 shaderPtr->stages[st].depthFunc != DFUNC_DEFAULT ) {
 				return qfalse;
 			}
 		}
@@ -2862,7 +2878,7 @@ static qboolean MDSModelInstanceEligible( const refEntity_t *ent, const mdsHeade
 		if ( !shaderPtr || shaderPtr->numStages < 1 ) {
 			return qfalse;
 		}
-		if ( ShaderNeedsRealVertexPosition( shaderPtr, qtrue ) ) {
+		if ( ShaderNeedsRealVertexPosition( shaderPtr, qtrue ) || ShaderHasCustomDepthFunc( shaderPtr ) ) {
 			return qfalse;
 		}
 		shaders[s] = shaderPtr;
@@ -2896,7 +2912,7 @@ static qboolean MDMModelInstanceEligible( const refEntity_t *ent, const mdmHeade
 		if ( !shaderPtr || shaderPtr->numStages < 1 ) {
 			return qfalse;
 		}
-		if ( ShaderNeedsRealVertexPosition( shaderPtr, qtrue ) ) {
+		if ( ShaderNeedsRealVertexPosition( shaderPtr, qtrue ) || ShaderHasCustomDepthFunc( shaderPtr ) ) {
 			return qfalse;
 		}
 		shaders[s] = shaderPtr;

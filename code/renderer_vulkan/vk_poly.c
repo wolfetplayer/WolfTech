@@ -277,8 +277,9 @@ void vk_poly_draw( const float mvp[16], const float fogPush[12], qboolean softEn
 				}
 				if ( softMode < 0 || pipeline == VK_NULL_HANDLE ) {
 					softMode = -1;
-					pipeline = vk_getPipeline3D( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
-						vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc, VK_FALSE, VK_FALSE, shader->polygonOffset, stage->depthWrite );
+					pipeline = vk_getPipeline3DDepth( sizeof( vk2d_vertex_t ), stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+						vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc, VK_FALSE, VK_FALSE, shader->polygonOffset, stage->depthWrite,
+						stage->depthFunc );
 				}
 				vk_bind_pipeline_cached( pipeline );
 

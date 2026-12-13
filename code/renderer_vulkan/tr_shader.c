@@ -161,6 +161,8 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 	VkBlendFactor dstBlend = VK_BLEND_FACTOR_ZERO;
 	int alphaTestFunc = 0;
 	qboolean depthWriteExplicit = qfalse;
+	depthFunc_t depthFunc = DFUNC_DEFAULT;
+	qboolean noDepthTest = qfalse;
 	colorGen_t rgbGen = CGEN_IDENTITY_LIGHTING;
 	qboolean rgbGenExplicit = qfalse;
 	waveForm_t rgbWave;
@@ -364,19 +366,46 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 			SkipRestOfLine( text );
 		} else if ( !Q_stricmp( token, "depthwrite" ) ) {
 			depthWriteExplicit = qtrue;
+		} else if ( !Q_stricmp( token, "depthfunc" ) ) {
+			token = COM_ParseExt( text, qfalse );
+			if ( !token[0] ) {
+				ri.Printf( PRINT_WARNING, "WARNING: missing parameter for 'depthfunc' keyword\n" );
+			} else if ( !Q_stricmp( token, "lequal" ) ) {
+				depthFunc = DFUNC_DEFAULT;
+			} else if ( !Q_stricmp( token, "equal" ) ) {
+				depthFunc = DFUNC_EQUAL;
+			} else if ( !Q_stricmp( token, "greater" ) ) {
+				depthFunc = DFUNC_GREATER;
+			} else if ( !Q_stricmp( token, "always" ) ) {
+				depthFunc = DFUNC_ALWAYS;
+			} else {
+				ri.Printf( PRINT_WARNING, "WARNING: unknown depthfunc '%s'\n", token );
+			}
+			SkipRestOfLine( text );
+		} else if ( !Q_stricmp( token, "nodepthtest" ) ) {
+			depthFunc = DFUNC_ALWAYS;
+			noDepthTest = qtrue;
 		} else {
-			// depthFunc, detail, etc. -- parsed-and-discarded.
+			// other unhandled keywords -- parsed-and-discarded.
 			SkipRestOfLine( text );
 		}
+	}
+
+	if ( srcBlend == VK_BLEND_FACTOR_ONE && dstBlend == VK_BLEND_FACTOR_ZERO ) {
+		hasBlend = qfalse;
+	}
+	if ( noDepthTest ) {
+		depthFunc = DFUNC_ALWAYS;
 	}
 
 	stage->blendEnabled = hasBlend;
 	stage->srcBlend = srcBlend;
 	stage->dstBlend = dstBlend;
 	stage->alphaTestFunc = alphaTestFunc;
+	stage->depthFunc = depthFunc;
 	stage->isLightmap = isLightmapStage;
 
-	stage->depthWrite = depthWriteExplicit || !hasBlend;
+	stage->depthWrite = depthWriteExplicit || ( !hasBlend && !noDepthTest );
 
 	// If rgbGen wasn't given explicitly, default depends on blend (matches code/renderer's ParseStage).
 	if ( !rgbGenExplicit ) {
@@ -579,6 +608,7 @@ static qboolean ParseShader( const char *name, char **text ) {
 	memset( &tempShader, 0, sizeof( tempShader ) );
 	Q_strncpyz( tempShader.name, name, sizeof( tempShader.name ) );
 	tempShader.explicitlyDefined = qtrue;
+	tempShader.sort = SS_OPAQUE;
 
 	while ( 1 ) {
 		token = COM_ParseExt( text, qtrue );
@@ -650,11 +680,32 @@ static qboolean ParseShader( const char *name, char **text ) {
 			}
 		} else if ( !Q_stricmp( token, "sort" ) ) {
 			token = COM_ParseExt( text, qfalse );
-			if ( !Q_stricmp( token, "portal" ) ) {
+			if ( !token[0] ) {
+				ri.Printf( PRINT_WARNING, "WARNING: missing sort parameter\n" );
+			} else if ( !Q_stricmp( token, "portal" ) ) {
 				tempShader.isPortal = qtrue;
+				tempShader.sort = SS_PORTAL;
 				if ( tempShader.portalRange <= 0.0f ) {
 					tempShader.portalRange = 256.0f;
 				}
+			} else if ( !Q_stricmp( token, "sky" ) ) {
+				tempShader.sort = SS_ENVIRONMENT;
+			} else if ( !Q_stricmp( token, "opaque" ) ) {
+				tempShader.sort = SS_OPAQUE;
+			} else if ( !Q_stricmp( token, "decal" ) ) {
+				tempShader.sort = SS_DECAL;
+			} else if ( !Q_stricmp( token, "seethrough" ) ) {
+				tempShader.sort = SS_SEE_THROUGH;
+			} else if ( !Q_stricmp( token, "banner" ) ) {
+				tempShader.sort = SS_BANNER;
+			} else if ( !Q_stricmp( token, "additive" ) ) {
+				tempShader.sort = SS_BLEND1;
+			} else if ( !Q_stricmp( token, "nearest" ) ) {
+				tempShader.sort = SS_NEAREST;
+			} else if ( !Q_stricmp( token, "underwater" ) ) {
+				tempShader.sort = SS_UNDERWATER;
+			} else {
+				tempShader.sort = (float)atof( token );
 			}
 			SkipRestOfLine( text );
 		} else if ( !Q_stricmp( token, "distanceCull" ) ) {
@@ -813,6 +864,7 @@ void R_InitShaders( void ) {
 	def = &shaders[numShaders++];
 	Q_strncpyz( def->name, "*default", sizeof( def->name ) );
 	def->index = 0;
+	def->sort = SS_OPAQUE;
 	def->numStages = 1;
 	def->stages[0].image = R_GetDefaultImage();
 	// alpha-blended, not opaque -- stands in for the engine's "*white" too
@@ -915,6 +967,7 @@ static qhandle_t R_CreateSingleStageShader( const char *name, image_t *image ) {
 	memset( s, 0, sizeof( *s ) );
 	Q_strncpyz( s->name, name, sizeof( s->name ) );
 	s->index = numShaders;
+	s->sort = SS_OPAQUE;
 	s->numStages = 1;
 	s->stages[0].image = image;
 	s->stages[0].blendEnabled = qtrue;
@@ -972,6 +1025,7 @@ qhandle_t R_GetShaderWithoutLightmap( qhandle_t source ) {
 	out->polygonOffset = src->polygonOffset;
 	out->surfaceFlags = src->surfaceFlags;
 	out->contentFlags = src->contentFlags;
+	out->sort = src->sort;
 	out->fogParms = src->fogParms;
 	memcpy( out->distanceCull, src->distanceCull, sizeof( out->distanceCull ) );
 

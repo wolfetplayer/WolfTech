@@ -89,6 +89,33 @@ typedef struct {
 	float rotateSpeed;	// TMOD_ROTATE
 } texModInfo_t;
 
+typedef enum {
+	DFUNC_DEFAULT,
+	DFUNC_EQUAL,
+	DFUNC_GREATER,
+	DFUNC_ALWAYS
+} depthFunc_t;
+
+typedef enum {
+	SS_BAD,
+	SS_PORTAL,
+	SS_ENVIRONMENT,
+	SS_OPAQUE,
+	SS_DECAL,
+	SS_SEE_THROUGH,
+	SS_BANNER,
+	SS_FOG,
+	SS_UNDERWATER,
+	SS_BLEND0,
+	SS_BLEND1,
+	SS_BLEND2,
+	SS_BLEND3,
+	SS_BLEND6,
+	SS_STENCIL_SHADOW,
+	SS_ALMOST_NEAREST,
+	SS_NEAREST
+} shaderSort_t;
+
 // Matches vkQuake3's deform_t; MOVE/WAVE/BULGE are evaluated (WAVE/BULGE only where a per-vertex normal is available -- see R_DeformPosition), the rest pass through. TEXT0-7 collapse to one value.
 typedef enum {
 	DEFORM_NONE,
@@ -122,6 +149,7 @@ typedef struct shaderStage_s {
 	VkBlendFactor dstBlend;
 	qboolean blendEnabled;
 	int alphaTestFunc; // 0=none, 1=GT0, 2=LT128, 3=GE128
+	depthFunc_t depthFunc;
 	qboolean depthWrite;
 
 	colorGen_t rgbGen;
@@ -158,6 +186,7 @@ typedef struct shader_s {
 
 	int surfaceFlags;
 	int contentFlags;
+	float sort;
 
 	qboolean isSky;
 	image_t *skyOuterBox[6]; // rt, lf, bk, ft, up, dn -- see ParseSkyParms
