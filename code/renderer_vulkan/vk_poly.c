@@ -270,7 +270,7 @@ void vk_poly_draw( const float mvp[16], const float fogPush[12], qboolean softEn
 			}
 
 			{
-				int softMode = softEnabled ? vk_poly_softMode( stage ) : -1;
+				int softMode = ( softEnabled && !shader->polygonOffset ) ? vk_poly_softMode( stage ) : -1;
 
 				if ( softMode >= 0 ) {
 					pipeline = vk_getPipelineSoftPoly( stage->srcBlend, stage->dstBlend, vk_cullModeForShader( shader->cullType ), stage->alphaTestFunc );
