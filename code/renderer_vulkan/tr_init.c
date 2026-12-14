@@ -132,6 +132,9 @@ static void RE_Shutdown( qboolean destroyWindow ) {
 	if ( wasInitialized ) {
 		vk_screenshot_shutdown();
 		vk_flush_pending_uploads(); // don't leave a batch dangling if shutdown lands mid-registration
+		if ( vk.device != VK_NULL_HANDLE ) {
+			vk_check_device_lost( qvkDeviceWaitIdle( vk.device ), "vkDeviceWaitIdle (RE_Shutdown)" );
+		}
 
 		// must tear down before vk_shutdown() frees the descriptor pool
 		R_DoneFreeType();

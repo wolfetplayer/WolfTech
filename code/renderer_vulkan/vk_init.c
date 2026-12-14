@@ -96,7 +96,7 @@ void vk_shutdown( void ) {
 	ri.Printf( PRINT_ALL, "vk_shutdown()\n" );
 
 	if ( vk.device != VK_NULL_HANDLE ) {
-		VK_CHECK( qvkDeviceWaitIdle( vk.device ) );
+		vk_check_device_lost( qvkDeviceWaitIdle( vk.device ), "vkDeviceWaitIdle" );
 	}
 
 	vk_profile_shutdown();
