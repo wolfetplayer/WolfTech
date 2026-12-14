@@ -22,6 +22,7 @@
 #include "vk_swapchain.h"
 
 extern cvar_t *r_fullscreen;
+extern cvar_t *r_swapInterval;
 
 static qboolean vk_tryCreateSwapChain( VkDevice device, VkSurfaceKHR surface, VkSurfaceFormatKHR surface_format );
 
@@ -97,21 +98,32 @@ static qboolean vk_tryCreateSwapChain( VkDevice device, VkSurfaceKHR surface, Vk
 
 		VkBool32 mailbox_supported = VK_FALSE;
 		VkBool32 immediate_supported = VK_FALSE;
+		VkBool32 fifo_relaxed_supported = VK_FALSE;
 
 		for ( i = 0; i < nPM; i++ ) {
 			if ( pPresentModes[i] == VK_PRESENT_MODE_MAILBOX_KHR ) {
 				mailbox_supported = VK_TRUE;
 			} else if ( pPresentModes[i] == VK_PRESENT_MODE_IMMEDIATE_KHR ) {
 				immediate_supported = VK_TRUE;
+			} else if ( pPresentModes[i] == VK_PRESENT_MODE_FIFO_RELAXED_KHR ) {
+				fifo_relaxed_supported = VK_TRUE;
 			}
 		}
 		free( pPresentModes );
 
-		if ( mailbox_supported ) {
-			present_mode = VK_PRESENT_MODE_MAILBOX_KHR;
-			image_count = MAX( 3u, vk.surface_caps.minImageCount );
-		} else if ( immediate_supported ) {
-			present_mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+		if ( r_swapInterval->integer == 0 ) {
+			if ( mailbox_supported ) {
+				present_mode = VK_PRESENT_MODE_MAILBOX_KHR;
+				image_count = MAX( 3u, vk.surface_caps.minImageCount );
+			} else if ( immediate_supported ) {
+				present_mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+				image_count = MAX( 2u, vk.surface_caps.minImageCount );
+			} else {
+				present_mode = VK_PRESENT_MODE_FIFO_KHR;
+				image_count = MAX( 2u, vk.surface_caps.minImageCount );
+			}
+		} else if ( r_swapInterval->integer < 0 && fifo_relaxed_supported ) {
+			present_mode = VK_PRESENT_MODE_FIFO_RELAXED_KHR;
 			image_count = MAX( 2u, vk.surface_caps.minImageCount );
 		} else {
 			// VK_PRESENT_MODE_FIFO_KHR is guaranteed to be available.

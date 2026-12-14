@@ -39,6 +39,7 @@ cvar_t *r_fullscreen;
 cvar_t *r_allowResize;
 cvar_t *r_centerWindow;
 cvar_t *r_displayIndex;
+cvar_t *r_swapInterval;
 
 static SDL_Window *window_sdl = NULL;
 
@@ -105,6 +106,7 @@ void vk_createWindow( void ) {
 	r_fullscreen = ri.Cvar_Get( "r_fullscreen", "0", CVAR_ARCHIVE );
 	r_allowResize = ri.Cvar_Get( "r_allowResize", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_centerWindow = ri.Cvar_Get( "r_centerWindow", "1", CVAR_ARCHIVE );
+	r_swapInterval = ri.Cvar_Get( "r_swapInterval", "0", CVAR_ARCHIVE | CVAR_LATCH );
 
 	R_InitDisplayResolution();
 
