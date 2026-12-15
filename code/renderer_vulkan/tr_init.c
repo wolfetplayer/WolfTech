@@ -510,6 +510,7 @@ static void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 		lastFrameMs = vk_profile_last_frame_ms();
 		vk_bloom_apply();
 		vk_gamma_apply();
+		vk_draw2d_flush();
 		vk_profile_cpu_zone_begin( VKPROF_PRESENT );
 		vk_end_frame();
 		vk_profile_cpu_zone_end( VKPROF_PRESENT );

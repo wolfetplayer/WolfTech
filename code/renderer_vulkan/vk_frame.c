@@ -216,6 +216,45 @@ void vk_clear_stencil_only( void ) {
 	qvkCmdClearAttachments( vk.command_buffer, 1, &clearAttachment, 1, &clearRect );
 }
 
+void vk_begin_ui_pass( void ) {
+	int width, height;
+	VkRenderPassBeginInfo begin_info;
+	VkViewport viewport;
+	VkRect2D scissor;
+
+	R_GetWinResolution( &width, &height );
+
+	begin_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+	begin_info.pNext = NULL;
+	begin_info.renderPass = vk.render_pass_2d;
+	begin_info.framebuffer = vk.framebuffers_2d[vk.idx_swapchain_image];
+	begin_info.renderArea.offset.x = 0;
+	begin_info.renderArea.offset.y = 0;
+	begin_info.renderArea.extent.width = (uint32_t)width;
+	begin_info.renderArea.extent.height = (uint32_t)height;
+	begin_info.clearValueCount = 0;
+	begin_info.pClearValues = NULL;
+	qvkCmdBeginRenderPass( vk.command_buffer, &begin_info, VK_SUBPASS_CONTENTS_INLINE );
+
+	viewport.x = 0.0f;
+	viewport.y = 0.0f;
+	viewport.width = (float)width;
+	viewport.height = (float)height;
+	viewport.minDepth = 0.0f;
+	viewport.maxDepth = 1.0f;
+	qvkCmdSetViewport( vk.command_buffer, 0, 1, &viewport );
+
+	scissor.offset.x = 0;
+	scissor.offset.y = 0;
+	scissor.extent.width = (uint32_t)width;
+	scissor.extent.height = (uint32_t)height;
+	qvkCmdSetScissor( vk.command_buffer, 0, 1, &scissor );
+}
+
+void vk_end_ui_pass( void ) {
+	qvkCmdEndRenderPass( vk.command_buffer );
+}
+
 void vk_end_frame( void ) {
 	VK_CHECK( qvkEndCommandBuffer( vk.command_buffer ) );
 

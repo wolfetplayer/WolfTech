@@ -112,6 +112,9 @@ typedef struct {
 void vk_createRenderPass( void );
 void vk_destroyRenderPass( void );
 
+void vk_create2DRenderPass( void );
+void vk_destroy2DRenderPass( void );
+
 void vk_createSoftRenderPass( void );
 void vk_destroySoftRenderPass( void );
 
@@ -130,6 +133,7 @@ void vk_destroyPipelineCache( void );
 void vk_createBindlessResources( void );
 void vk_destroyBindlessResources( void );
 VkPipeline vk_getPipeline2DBindless( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend );
+VkPipeline vk_getPipeline2DBindlessUI( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend );
 uint32_t vk_bindlessSamplerIndex( qboolean mipmap, qboolean clampToEdge );
 void vk_bindlessWriteSlot( int slot, VkImageView view );
 
@@ -153,6 +157,7 @@ VkPipeline vk_getPipelineSoftPoly( VkBlendFactor srcBlend, VkBlendFactor dstBlen
 
 
 VkPipeline vk_getPipeline2D( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend );
+VkPipeline vk_getPipeline2DUI( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend );
 
 // vk.pipeline_3d_lightmap[cullType][alphaTestFunc], auto-swapped for the clip-plane/mirror variant while tr_portal.c is recursing.
 VkPipeline vk_getWorldLightmapPipeline( cullType_t cullType, int32_t alphaTestFunc );

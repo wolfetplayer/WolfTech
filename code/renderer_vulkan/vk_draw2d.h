@@ -11,6 +11,9 @@ void vk_draw2d_shutdown( void );
 // Call once per frame, after vk_begin_render_pass() and before any quads.
 void vk_draw2d_begin_frame( void );
 
+// Records every quad queued this frame into the swapchain's UI pass; call once after vk_gamma_apply().
+void vk_draw2d_flush( void );
+
 void vk_draw2d_set_color( const float *rgba );
 
 void vk_draw2d_quad( float x, float y, float w, float h,

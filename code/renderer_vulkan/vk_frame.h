@@ -14,6 +14,8 @@ qboolean vk_begin_frame( void );
 void vk_begin_render_pass( float r, float g, float b, float a );
 void vk_end_render_pass( void );
 void vk_begin_render_pass_resume( void );
+void vk_begin_ui_pass( void );
+void vk_end_ui_pass( void );
 void vk_end_frame( void );
 
 // Mid-render-pass depth-only clear (the render pass itself only clears at load); see tr_scene.h's sky-portal tracking.

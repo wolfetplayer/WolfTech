@@ -100,6 +100,42 @@ VkFormat vk_sceneColorFormat( void ) {
 	return hdrFormat;
 }
 
+float vk_gamma_invGamma( void ) {
+	float gamma;
+
+	if ( !r_gamma ) {
+		register_cvars();
+	}
+
+	gamma = r_gamma->value;
+	if ( gamma < 0.5f ) {
+		gamma = 0.5f;
+	}
+	if ( gamma > 3.0f ) {
+		gamma = 3.0f;
+	}
+
+	return 1.0f / gamma;
+}
+
+float vk_gamma_greyscale( void ) {
+	float amount;
+
+	if ( !r_greyscale ) {
+		register_cvars();
+	}
+
+	amount = r_greyscale->value;
+	if ( amount < 0.0f ) {
+		amount = 0.0f;
+	}
+	if ( amount > 2.0f ) {
+		amount = 2.0f;
+	}
+
+	return amount;
+}
+
 qboolean vk_sceneColorIsHDR( void ) {
 	return s_sceneColorIsFloat;
 }

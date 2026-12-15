@@ -3,6 +3,8 @@
 layout(push_constant) uniform PushConstants {
 	vec2 scale;
 	vec2 offset;
+	float invGamma;
+	float greyscale;
 } pc;
 
 layout(location = 0) in vec3 in_position;

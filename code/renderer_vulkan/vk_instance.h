@@ -211,6 +211,8 @@ struct Vk_Instance {
 
 	VkRenderPass render_pass;
 	VkFramebuffer framebuffers[MAX_SWAPCHAIN_IMAGES];
+	VkRenderPass render_pass_2d;
+	VkFramebuffer framebuffers_2d[MAX_SWAPCHAIN_IMAGES];
 
 	qboolean softParticlesSupported;
 	VkRenderPass render_pass_soft;
@@ -269,6 +271,10 @@ struct Vk_Instance {
 	VkPipeline pipeline_2d_bindless_opaque;
 	VkPipeline pipeline_2d_bindless_blend;
 	VkPipeline pipeline_2d_blend;
+	VkPipeline pipeline_2d_ui_opaque;
+	VkPipeline pipeline_2d_ui_blend;
+	VkPipeline pipeline_2d_bindless_ui_opaque;
+	VkPipeline pipeline_2d_bindless_ui_blend;
 	VkPipeline pipeline_3d_opaque; // fallback only; see vk_getPipeline3D
 	VkPipeline pipeline_3d_blend;  // ditto, blended twin
 	VkPipeline pipeline_3d_lightmap[3][4]; // indexed by [cullType_t][alphaTestFunc] (0=none/GT0/LT128/GE128, see tr_shade_calc.c's NameToAlphaTestFunc)

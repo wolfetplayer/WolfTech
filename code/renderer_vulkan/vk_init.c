@@ -50,6 +50,7 @@ void vk_initialize( void ) {
 	vk_createSceneColorImage( (uint32_t)width, (uint32_t)height );
 
 	vk_createRenderPass();
+	vk_create2DRenderPass();
 	vk_createSoftRenderPass();
 	vk_createResumeRenderPass();
 
@@ -137,6 +138,7 @@ void vk_shutdown( void ) {
 	vk_destroyFrameBuffers();
 
 	vk_destroyRenderPass();
+	vk_destroy2DRenderPass();
 	vk_destroySoftRenderPass();
 	vk_destroyResumeRenderPass();
 

@@ -8,6 +8,7 @@
 #include "vk_pipelines.h"
 #include "vk_frame.h"
 #include "vk_cmd.h"
+#include "vk_gamma.h"
 #include "glConfig.h"
 #include "tr_shade_calc.h"
 #include "vk_profile.h"
@@ -31,9 +32,44 @@ static uint32_t s_bindlessRegionBase;
 
 static float s_color[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
+#define VK2D_MAX_DEFERRED_DRAWS 8192
+
+typedef struct {
+	VkPipeline pipeline;
+	VkPipelineLayout layout;
+	VkDescriptorSet set;
+	VkBuffer vertexBuffer;
+	VkDeviceSize vertexOffset;
+	uint32_t vertexCount;
+	uint32_t pushSize;
+	float push[32];
+} vk2dDeferredDraw_t;
+
+static vk2dDeferredDraw_t s_deferredDraws[VK2D_MAX_DEFERRED_DRAWS];
+static uint32_t s_deferredDrawCount;
+
 extern uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties );
 extern void vk_allocate_memory_preferred( const VkMemoryRequirements *mem_reqs, VkMemoryPropertyFlags preferred,
 	VkMemoryPropertyFlags fallback, VkDeviceMemory *outMem );
+
+static vk2dDeferredDraw_t *vk_draw2d_defer( VkPipeline pipeline, VkPipelineLayout layout, VkDescriptorSet set,
+	VkBuffer vertexBuffer, VkDeviceSize vertexOffset, uint32_t vertexCount ) {
+	vk2dDeferredDraw_t *draw;
+
+	if ( s_deferredDrawCount >= VK2D_MAX_DEFERRED_DRAWS ) {
+		return NULL;
+	}
+
+	draw = &s_deferredDraws[s_deferredDrawCount++];
+	draw->pipeline = pipeline;
+	draw->layout = layout;
+	draw->set = set;
+	draw->vertexBuffer = vertexBuffer;
+	draw->vertexOffset = vertexOffset;
+	draw->vertexCount = vertexCount;
+	draw->pushSize = 0;
+	return draw;
+}
 
 void vk_draw2d_init( void ) {
 	VkBufferCreateInfo buf_desc;
@@ -114,6 +150,7 @@ void vk_draw2d_begin_frame( void ) {
 
 	s_writeIndex = 0;
 	s_regionBase = vk_current_frame_slot() * (uint32_t)VK2D_MAX_VERTS;
+	s_deferredDrawCount = 0;
 
 	if ( vk.bindless ) {
 		s_bindlessWriteIndex = 0;
@@ -159,21 +196,21 @@ static byte float_to_byte( float f ) {
 #define RPIC_NUM_BOUNDARY  ( 4 * ( RPIC_CORNER_SEGS + 1 ) )
 #define RPIC_FEATHER       1.0f
 
-static void PushBindlessScaleOffset( void ) {
+static void vk_draw2d_bindless_scale_offset( float out[6] ) {
 	int width, height;
-	float scaleOffset[4];
 
 	R_GetWinResolution( &width, &height );
-	scaleOffset[0] = 2.0f / (float)width;
-	scaleOffset[1] = 2.0f / (float)height;
-	scaleOffset[2] = -1.0f;
-	scaleOffset[3] = -1.0f;
-	qvkCmdPushConstants( vk.command_buffer, vk.ui_bindless_pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-		0, sizeof( scaleOffset ), scaleOffset );
+	out[0] = 2.0f / (float)width;
+	out[1] = 2.0f / (float)height;
+	out[2] = -1.0f;
+	out[3] = -1.0f;
+	out[4] = vk_gamma_invGamma();
+	out[5] = vk_gamma_greyscale();
 }
 
 static qboolean vk_draw2d_record_tris_bindless( const vk2d_vertex_t *verts, int count, shader_t *shader, qboolean forceBlend, image_t *stageImage ) {
 	vk2dBindless_vertex_t bverts[RPIC_NUM_BOUNDARY * 9];
+	vk2dDeferredDraw_t *draw;
 	VkPipeline pipeline;
 	VkDeviceSize vb_offset;
 	int i;
@@ -199,17 +236,15 @@ static qboolean vk_draw2d_record_tris_bindless( const vk2d_vertex_t *verts, int 
 	memcpy( &s_bindlessMapped[s_bindlessRegionBase + s_bindlessWriteIndex], bverts, (size_t)count * sizeof( vk2dBindless_vertex_t ) );
 	s_bindlessWriteIndex += (uint32_t)count;
 
-	PushBindlessScaleOffset();
+	pipeline = forceBlend ? vk.pipeline_2d_bindless_ui_blend
+		: vk_getPipeline2DBindlessUI( shader->stages[0].blendEnabled, shader->stages[0].srcBlend, shader->stages[0].dstBlend );
 
-	pipeline = forceBlend ? vk.pipeline_2d_bindless_blend
-		: vk_getPipeline2DBindless( shader->stages[0].blendEnabled, shader->stages[0].srcBlend, shader->stages[0].dstBlend );
-	vk_bind_pipeline_cached( pipeline );
-
-	vk_bind_descriptor_set_cached( vk.ui_bindless_pipeline_layout, 0, vk.bindless_set, 0, NULL );
-
-	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_bindlessVertexBuffer, &vb_offset );
-
-	qvkCmdDraw( vk.command_buffer, (uint32_t)count, 1, 0, 0 );
+	draw = vk_draw2d_defer( pipeline, vk.ui_bindless_pipeline_layout, vk.bindless_set,
+		s_bindlessVertexBuffer, vb_offset, (uint32_t)count );
+	if ( draw ) {
+		draw->pushSize = sizeof( float ) * 6;
+		vk_draw2d_bindless_scale_offset( draw->push );
+	}
 	return qtrue;
 }
 
@@ -217,6 +252,7 @@ static qboolean vk_draw2d_record_tris_bindless( const vk2d_vertex_t *verts, int 
 static void vk_draw2d_record_tris( const vk2d_vertex_t *verts, int count, shader_t *shader, qboolean forceBlend ) {
 	int width, height;
 	float clip_space_xform[32];
+	vk2dDeferredDraw_t *draw;
 	VkPipeline pipeline;
 	VkDeviceSize vb_offset;
 	image_t *stageImage;
@@ -257,19 +293,18 @@ static void vk_draw2d_record_tris( const vk2d_vertex_t *verts, int count, shader
 	clip_space_xform[12] = -1.0f;                // col3.x
 	clip_space_xform[13] = -1.0f;                // col3.y
 	clip_space_xform[15] = 1.0f;                 // col3.w
+	clip_space_xform[24] = vk_gamma_invGamma();  // fogParams.x doubles as the UI gamma exponent
+	clip_space_xform[25] = vk_gamma_greyscale();
 
-	qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-		0, sizeof( clip_space_xform ), clip_space_xform );
+	pipeline = forceBlend ? vk.pipeline_2d_ui_blend
+		: vk_getPipeline2DUI( shader->stages[0].blendEnabled, shader->stages[0].srcBlend, shader->stages[0].dstBlend );
 
-	pipeline = forceBlend ? vk.pipeline_2d_blend
-		: vk_getPipeline2D( shader->stages[0].blendEnabled, shader->stages[0].srcBlend, shader->stages[0].dstBlend );
-	vk_bind_pipeline_cached( pipeline );
-
-	vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, stageImage->vk_descriptor, 0, NULL );
-
-	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_vertexBuffer, &vb_offset );
-
-	qvkCmdDraw( vk.command_buffer, (uint32_t)count, 1, 0, 0 );
+	draw = vk_draw2d_defer( pipeline, vk.pipeline_layout, stageImage->vk_descriptor,
+		s_vertexBuffer, vb_offset, (uint32_t)count );
+	if ( draw ) {
+		draw->pushSize = sizeof( clip_space_xform );
+		memcpy( draw->push, clip_space_xform, sizeof( clip_space_xform ) );
+	}
 
 	vk_profile_cpu_zone_end( VKPROF_HUD2D );
 }
@@ -496,6 +531,7 @@ void vk_draw2d_raw_image( float x, float y, float w, float h, image_t *image ) {
 	float corners[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } };
 	vk2d_vertex_t verts[6];
 	float clip_space_xform[32];
+	vk2dDeferredDraw_t *draw;
 	int width, height, i;
 	VkDeviceSize vb_offset;
 
@@ -525,11 +561,39 @@ void vk_draw2d_raw_image( float x, float y, float w, float h, image_t *image ) {
 	clip_space_xform[12] = -1.0f;
 	clip_space_xform[13] = -1.0f;
 	clip_space_xform[15] = 1.0f;
-	qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-		0, sizeof( clip_space_xform ), clip_space_xform );
+	clip_space_xform[24] = vk_gamma_invGamma();
+	clip_space_xform[25] = vk_gamma_greyscale();
 
-	vk_bind_pipeline_cached( vk.pipeline_2d_opaque );
-	vk_bind_descriptor_set_cached( vk.pipeline_layout, 0, image->vk_descriptor, 0, NULL );
-	qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &s_vertexBuffer, &vb_offset );
-	qvkCmdDraw( vk.command_buffer, 6, 1, 0, 0 );
+	draw = vk_draw2d_defer( vk.pipeline_2d_ui_opaque, vk.pipeline_layout, image->vk_descriptor,
+		s_vertexBuffer, vb_offset, 6 );
+	if ( draw ) {
+		draw->pushSize = sizeof( clip_space_xform );
+		memcpy( draw->push, clip_space_xform, sizeof( clip_space_xform ) );
+	}
+}
+
+void vk_draw2d_flush( void ) {
+	uint32_t i;
+
+	if ( s_deferredDrawCount == 0 ) {
+		return;
+	}
+
+	vk_begin_ui_pass();
+
+	for ( i = 0; i < s_deferredDrawCount; i++ ) {
+		vk2dDeferredDraw_t *draw = &s_deferredDraws[i];
+
+		vk_bind_pipeline_cached( draw->pipeline );
+		vk_bind_descriptor_set_cached( draw->layout, 0, draw->set, 0, NULL );
+		if ( draw->pushSize ) {
+			qvkCmdPushConstants( vk.command_buffer, draw->layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+				0, draw->pushSize, draw->push );
+		}
+		qvkCmdBindVertexBuffers( vk.command_buffer, 0, 1, &draw->vertexBuffer, &draw->vertexOffset );
+		qvkCmdDraw( vk.command_buffer, draw->vertexCount, 1, 0, 0 );
+	}
+
+	vk_end_ui_pass();
+	s_deferredDrawCount = 0;
 }

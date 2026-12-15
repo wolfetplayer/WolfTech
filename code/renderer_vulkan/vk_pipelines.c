@@ -267,6 +267,62 @@ void vk_destroyRenderPass( void ) {
 	qvkDestroyRenderPass( vk.device, vk.render_pass, NULL );
 }
 
+void vk_create2DRenderPass( void ) {
+	VkAttachmentDescription attachment;
+	VkAttachmentReference color_ref;
+	VkSubpassDescription subpass;
+	VkSubpassDependency dependency;
+	VkRenderPassCreateInfo desc;
+
+	attachment.flags = 0;
+	attachment.format = vk.surface_format.format;
+	attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+	attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+	attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	attachment.initialLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+	attachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+
+	color_ref.attachment = 0;
+	color_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+	subpass.flags = 0;
+	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+	subpass.inputAttachmentCount = 0;
+	subpass.pInputAttachments = NULL;
+	subpass.colorAttachmentCount = 1;
+	subpass.pColorAttachments = &color_ref;
+	subpass.pResolveAttachments = NULL;
+	subpass.pDepthStencilAttachment = NULL;
+	subpass.preserveAttachmentCount = 0;
+	subpass.pPreserveAttachments = NULL;
+
+	dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+	dependency.dstSubpass = 0;
+	dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	dependency.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+	dependency.dependencyFlags = 0;
+
+	desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+	desc.pNext = NULL;
+	desc.flags = 0;
+	desc.attachmentCount = 1;
+	desc.pAttachments = &attachment;
+	desc.subpassCount = 1;
+	desc.pSubpasses = &subpass;
+	desc.dependencyCount = 1;
+	desc.pDependencies = &dependency;
+
+	VK_CHECK( qvkCreateRenderPass( vk.device, &desc, NULL, &vk.render_pass_2d ) );
+}
+
+void vk_destroy2DRenderPass( void ) {
+	qvkDestroyRenderPass( vk.device, vk.render_pass_2d, NULL );
+}
+
 void vk_createSoftRenderPass( void ) {
 	VkAttachmentDescription attachments[4];
 	qboolean msaa = ( vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT );
@@ -519,12 +575,27 @@ void vk_createFrameBuffers( uint32_t width, uint32_t height ) {
 		desc.layers = 1;
 		VK_CHECK( qvkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers[i] ) );
 	}
+
+	for ( i = 0; i < vk.swapchain_image_count; i++ ) {
+		VkFramebufferCreateInfo desc;
+		desc.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+		desc.pNext = NULL;
+		desc.flags = 0;
+		desc.renderPass = vk.render_pass_2d;
+		desc.attachmentCount = 1;
+		desc.pAttachments = &vk.swapchain_image_views[i];
+		desc.width = width;
+		desc.height = height;
+		desc.layers = 1;
+		VK_CHECK( qvkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers_2d[i] ) );
+	}
 }
 
 void vk_destroyFrameBuffers( void ) {
 	uint32_t i;
 	for ( i = 0; i < vk.swapchain_image_count; i++ ) {
 		qvkDestroyFramebuffer( vk.device, vk.framebuffers[i], NULL );
+		qvkDestroyFramebuffer( vk.device, vk.framebuffers_2d[i], NULL );
 	}
 }
 
@@ -735,9 +806,9 @@ void vk_createBindlessResources( void ) {
 		VkPushConstantRange push_range;
 		VkPipelineLayoutCreateInfo desc;
 
-		push_range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-		push_range.offset = 0;
-		push_range.size = 16;
+	push_range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+	push_range.offset = 0;
+	push_range.size = 24;
 
 		desc.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
 		desc.pNext = NULL;
@@ -1214,7 +1285,18 @@ typedef struct {
 	int32_t color_op;
 	int32_t clip_plane;
 	int32_t fog_enabled;
+	int32_t apply_gamma;
 } vk2d_spec_data_t;
+
+static qboolean s_uiPipelineTarget;
+
+static VkRenderPass pipeline_render_pass( void ) {
+	return s_uiPipelineTarget ? vk.render_pass_2d : vk.render_pass;
+}
+
+static VkSampleCountFlagBits pipeline_samples( void ) {
+	return s_uiPipelineTarget ? VK_SAMPLE_COUNT_1_BIT : vk.msaa_samples;
+}
 
 static VkPipeline create_pipeline_ex_depth( VkShaderModule vs, VkShaderModule fs, VkPipelineLayout layout,
 									const VkSpecializationInfo *specInfo,
@@ -1288,7 +1370,7 @@ static VkPipeline create_pipeline_ex_depth( VkShaderModule vs, VkShaderModule fs
 	multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
 	multisample.pNext = NULL;
 	multisample.flags = 0;
-	multisample.rasterizationSamples = vk.msaa_samples;
+	multisample.rasterizationSamples = pipeline_samples();
 	multisample.sampleShadingEnable = VK_FALSE;
 	multisample.minSampleShading = 1.0f;
 	multisample.pSampleMask = NULL;
@@ -1363,7 +1445,7 @@ static VkPipeline create_pipeline_ex_depth( VkShaderModule vs, VkShaderModule fs
 	desc.pColorBlendState = &blend_state;
 	desc.pDynamicState = &dynamic_state;
 	desc.layout = layout;
-	desc.renderPass = vk.render_pass;
+	desc.renderPass = pipeline_render_pass();
 	desc.subpass = 0;
 	desc.basePipelineHandle = VK_NULL_HANDLE;
 	desc.basePipelineIndex = -1;
@@ -1421,11 +1503,12 @@ static void Get2DAttribs( VkVertexInputBindingDescription *binding, VkVertexInpu
 
 // fogEnabled selects single_texture.vert's compile-time fog branch -- on for the 3D pipeline, off for the 2D UI ones (which share the shader and must never be fogged).
 // clipPlaneEnabled selects the fragment-discard fallback; hardware clip-distance pipelines bind vk_single_texture_clip_vs instead and pass qfalse here.
-static void GetSpecInfo( vk2d_spec_data_t *spec_data, VkSpecializationMapEntry spec_entries[4], VkSpecializationInfo *specInfo, qboolean fogEnabled, int32_t alphaTestFunc, qboolean clipPlaneEnabled ) {
+static void GetSpecInfo( vk2d_spec_data_t *spec_data, VkSpecializationMapEntry spec_entries[5], VkSpecializationInfo *specInfo, qboolean fogEnabled, int32_t alphaTestFunc, qboolean clipPlaneEnabled ) {
 	spec_data->alpha_test_func = alphaTestFunc;
 	spec_data->color_op = 0;
 	spec_data->clip_plane = clipPlaneEnabled ? 1 : 0;
 	spec_data->fog_enabled = fogEnabled ? 1 : 0;
+	spec_data->apply_gamma = s_uiPipelineTarget ? 1 : 0;
 
 	spec_entries[0].constantID = 0;
 	spec_entries[0].offset = offsetof( vk2d_spec_data_t, alpha_test_func );
@@ -1439,8 +1522,11 @@ static void GetSpecInfo( vk2d_spec_data_t *spec_data, VkSpecializationMapEntry s
 	spec_entries[3].constantID = 3;
 	spec_entries[3].offset = offsetof( vk2d_spec_data_t, fog_enabled );
 	spec_entries[3].size = sizeof( int32_t );
+	spec_entries[4].constantID = 6;
+	spec_entries[4].offset = offsetof( vk2d_spec_data_t, apply_gamma );
+	spec_entries[4].size = sizeof( int32_t );
 
-	specInfo->mapEntryCount = 4;
+	specInfo->mapEntryCount = 5;
 	specInfo->pMapEntries = spec_entries;
 	specInfo->dataSize = sizeof( *spec_data );
 	specInfo->pData = spec_data;
@@ -1454,7 +1540,7 @@ void vk_create2DPipelines( void ) {
 	VkVertexInputBindingDescription binding;
 	VkVertexInputAttributeDescription attribs[3];
 	vk2d_spec_data_t spec_data;
-	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationMapEntry spec_entries[5];
 	VkSpecializationInfo specInfo;
 
 	Get2DAttribs( &binding, attribs );
@@ -1480,6 +1566,28 @@ void vk_create2DPipelines( void ) {
 
 		vk_resetPipelineCache2DBindless();
 	}
+
+	s_uiPipelineTarget = qtrue;
+	GetSpecInfo( &spec_data, spec_entries, &specInfo, qfalse, 0, qfalse );
+
+	vk.pipeline_2d_ui_opaque = create_pipeline( vk_single_texture_vs, vk_single_texture_fs, vk.pipeline_layout, &specInfo,
+		&binding, attribs, 3, VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_FALSE, VK_CULL_MODE_NONE );
+	vk.pipeline_2d_ui_blend = create_pipeline( vk_single_texture_vs, vk_single_texture_fs, vk.pipeline_layout, &specInfo,
+		&binding, attribs, 3, VK_TRUE, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_FALSE, VK_CULL_MODE_NONE );
+
+	if ( vk.bindless ) {
+		VkVertexInputBindingDescription bbinding;
+		VkVertexInputAttributeDescription battribs[4];
+
+		GetBindlessUIAttribs( &bbinding, battribs );
+
+		vk.pipeline_2d_bindless_ui_opaque = create_pipeline( vk_ui_bindless_vs, vk_ui_bindless_fs, vk.ui_bindless_pipeline_layout, NULL,
+			&bbinding, battribs, 4, VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_FALSE, VK_CULL_MODE_NONE );
+		vk.pipeline_2d_bindless_ui_blend = create_pipeline( vk_ui_bindless_vs, vk_ui_bindless_fs, vk.ui_bindless_pipeline_layout, NULL,
+			&bbinding, battribs, 4, VK_TRUE, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_FALSE, VK_CULL_MODE_NONE );
+	}
+
+	s_uiPipelineTarget = qfalse;
 }
 #define MAX_CACHED_2D_PIPELINES 16
 typedef struct {
@@ -1487,59 +1595,76 @@ typedef struct {
 	VkBlendFactor srcBlend;
 	VkBlendFactor dstBlend;
 } cachedPipeline2DKey_t;
-static cachedPipeline2DKey_t s_cachedPipeline2DKeys[MAX_CACHED_2D_PIPELINES];
-static VkPipeline s_cachedPipelines2D[MAX_CACHED_2D_PIPELINES];
-static int s_numCachedPipelines2D;
+static cachedPipeline2DKey_t s_cachedPipeline2DKeys[2][MAX_CACHED_2D_PIPELINES];
+static VkPipeline s_cachedPipelines2D[2][MAX_CACHED_2D_PIPELINES];
+static int s_numCachedPipelines2D[2];
 
 static void vk_resetPipelineCache2D( void ) {
-	s_numCachedPipelines2D = 0;
+	s_numCachedPipelines2D[0] = 0;
+	s_numCachedPipelines2D[1] = 0;
 }
 
 static void vk_destroyPipelineCache2D( void ) {
-	int i;
-	for ( i = 0; i < s_numCachedPipelines2D; i++ ) {
-		qvkDestroyPipeline( vk.device, s_cachedPipelines2D[i], NULL );
+	int i, pass;
+	for ( pass = 0; pass < 2; pass++ ) {
+		for ( i = 0; i < s_numCachedPipelines2D[pass]; i++ ) {
+			qvkDestroyPipeline( vk.device, s_cachedPipelines2D[pass][i], NULL );
+		}
+		s_numCachedPipelines2D[pass] = 0;
 	}
-	s_numCachedPipelines2D = 0;
 }
 
-VkPipeline vk_getPipeline2D( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend ) {
+static VkPipeline vk_getPipeline2DForPass( qboolean uiPass, VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend ) {
 	VkVertexInputBindingDescription binding;
 	VkVertexInputAttributeDescription attribs[3];
 	vk2d_spec_data_t spec_data;
-	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationMapEntry spec_entries[5];
 	VkSpecializationInfo specInfo;
+	VkPipeline opaque = uiPass ? vk.pipeline_2d_ui_opaque : vk.pipeline_2d_opaque;
+	VkPipeline blend = uiPass ? vk.pipeline_2d_ui_blend : vk.pipeline_2d_blend;
+	int pass = uiPass ? 1 : 0;
 	int i;
 
 	if ( !blendEnable ) {
-		return vk.pipeline_2d_opaque;
+		return opaque;
 	}
 	if ( srcBlend == VK_BLEND_FACTOR_SRC_ALPHA && dstBlend == VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA ) {
-		return vk.pipeline_2d_blend;
+		return blend;
 	}
 
-	for ( i = 0; i < s_numCachedPipelines2D; i++ ) {
-		const cachedPipeline2DKey_t *key = &s_cachedPipeline2DKeys[i];
+	for ( i = 0; i < s_numCachedPipelines2D[pass]; i++ ) {
+		const cachedPipeline2DKey_t *key = &s_cachedPipeline2DKeys[pass][i];
 		if ( key->blendEnable == blendEnable && key->srcBlend == srcBlend && key->dstBlend == dstBlend ) {
-			return s_cachedPipelines2D[i];
+			return s_cachedPipelines2D[pass][i];
 		}
 	}
 
-	if ( s_numCachedPipelines2D >= MAX_CACHED_2D_PIPELINES ) {
+	if ( s_numCachedPipelines2D[pass] >= MAX_CACHED_2D_PIPELINES ) {
 		ri.Printf( PRINT_WARNING, "MAX_CACHED_2D_PIPELINES hit, falling back to the default 2D blend pipeline\n" );
-		return vk.pipeline_2d_blend;
+		return blend;
 	}
 
 	Get2DAttribs( &binding, attribs );
+	s_uiPipelineTarget = uiPass;
 	GetSpecInfo( &spec_data, spec_entries, &specInfo, qfalse, 0, qfalse ); // fog off -- 2D UI must never be fogged
 
-	s_cachedPipeline2DKeys[s_numCachedPipelines2D].blendEnable = blendEnable;
-	s_cachedPipeline2DKeys[s_numCachedPipelines2D].srcBlend = srcBlend;
-	s_cachedPipeline2DKeys[s_numCachedPipelines2D].dstBlend = dstBlend;
-	s_cachedPipelines2D[s_numCachedPipelines2D] = create_pipeline( vk_single_texture_vs, vk_single_texture_fs, vk.pipeline_layout, &specInfo,
-		&binding, attribs, 3, blendEnable, srcBlend, dstBlend, VK_FALSE, VK_CULL_MODE_NONE );
+	s_cachedPipeline2DKeys[pass][s_numCachedPipelines2D[pass]].blendEnable = blendEnable;
+	s_cachedPipeline2DKeys[pass][s_numCachedPipelines2D[pass]].srcBlend = srcBlend;
+	s_cachedPipeline2DKeys[pass][s_numCachedPipelines2D[pass]].dstBlend = dstBlend;
 
-	return s_cachedPipelines2D[s_numCachedPipelines2D++];
+	s_cachedPipelines2D[pass][s_numCachedPipelines2D[pass]] = create_pipeline( vk_single_texture_vs, vk_single_texture_fs, vk.pipeline_layout, &specInfo,
+		&binding, attribs, 3, blendEnable, srcBlend, dstBlend, VK_FALSE, VK_CULL_MODE_NONE );
+	s_uiPipelineTarget = qfalse;
+
+	return s_cachedPipelines2D[pass][s_numCachedPipelines2D[pass]++];
+}
+
+VkPipeline vk_getPipeline2D( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend ) {
+	return vk_getPipeline2DForPass( qfalse, blendEnable, srcBlend, dstBlend );
+}
+
+VkPipeline vk_getPipeline2DUI( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend ) {
+	return vk_getPipeline2DForPass( qtrue, blendEnable, srcBlend, dstBlend );
 }
 
 static void GetBindlessUIAttribs( VkVertexInputBindingDescription *binding, VkVertexInputAttributeDescription attribs[4] ) {
@@ -1566,66 +1691,87 @@ static void GetBindlessUIAttribs( VkVertexInputBindingDescription *binding, VkVe
 }
 
 #define MAX_CACHED_2D_BINDLESS_PIPELINES 16
-static cachedPipeline2DKey_t s_cachedPipeline2DBindlessKeys[MAX_CACHED_2D_BINDLESS_PIPELINES];
-static VkPipeline s_cachedPipelines2DBindless[MAX_CACHED_2D_BINDLESS_PIPELINES];
-static int s_numCachedPipelines2DBindless;
+static cachedPipeline2DKey_t s_cachedPipeline2DBindlessKeys[2][MAX_CACHED_2D_BINDLESS_PIPELINES];
+static VkPipeline s_cachedPipelines2DBindless[2][MAX_CACHED_2D_BINDLESS_PIPELINES];
+static int s_numCachedPipelines2DBindless[2];
 
 static void vk_resetPipelineCache2DBindless( void ) {
-	s_numCachedPipelines2DBindless = 0;
+	s_numCachedPipelines2DBindless[0] = 0;
+	s_numCachedPipelines2DBindless[1] = 0;
 }
 
 static void vk_destroyPipelineCache2DBindless( void ) {
-	int i;
-	for ( i = 0; i < s_numCachedPipelines2DBindless; i++ ) {
-		qvkDestroyPipeline( vk.device, s_cachedPipelines2DBindless[i], NULL );
+	int i, pass;
+	for ( pass = 0; pass < 2; pass++ ) {
+		for ( i = 0; i < s_numCachedPipelines2DBindless[pass]; i++ ) {
+			qvkDestroyPipeline( vk.device, s_cachedPipelines2DBindless[pass][i], NULL );
+		}
+		s_numCachedPipelines2DBindless[pass] = 0;
 	}
-	s_numCachedPipelines2DBindless = 0;
 }
 
-VkPipeline vk_getPipeline2DBindless( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend ) {
+static VkPipeline vk_getPipeline2DBindlessForPass( qboolean uiPass, VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend ) {
 	VkVertexInputBindingDescription binding;
 	VkVertexInputAttributeDescription attribs[4];
+	VkPipeline opaque = uiPass ? vk.pipeline_2d_bindless_ui_opaque : vk.pipeline_2d_bindless_opaque;
+	VkPipeline blend = uiPass ? vk.pipeline_2d_bindless_ui_blend : vk.pipeline_2d_bindless_blend;
+	int pass = uiPass ? 1 : 0;
 	int i;
 
 	if ( !blendEnable ) {
-		return vk.pipeline_2d_bindless_opaque;
+		return opaque;
 	}
 	if ( srcBlend == VK_BLEND_FACTOR_SRC_ALPHA && dstBlend == VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA ) {
-		return vk.pipeline_2d_bindless_blend;
+		return blend;
 	}
 
-	for ( i = 0; i < s_numCachedPipelines2DBindless; i++ ) {
-		const cachedPipeline2DKey_t *key = &s_cachedPipeline2DBindlessKeys[i];
+	for ( i = 0; i < s_numCachedPipelines2DBindless[pass]; i++ ) {
+		const cachedPipeline2DKey_t *key = &s_cachedPipeline2DBindlessKeys[pass][i];
 		if ( key->blendEnable == blendEnable && key->srcBlend == srcBlend && key->dstBlend == dstBlend ) {
-			return s_cachedPipelines2DBindless[i];
+			return s_cachedPipelines2DBindless[pass][i];
 		}
 	}
 
-	if ( s_numCachedPipelines2DBindless >= MAX_CACHED_2D_BINDLESS_PIPELINES ) {
+	if ( s_numCachedPipelines2DBindless[pass] >= MAX_CACHED_2D_BINDLESS_PIPELINES ) {
 		ri.Printf( PRINT_WARNING, "MAX_CACHED_2D_BINDLESS_PIPELINES hit, falling back to the default bindless 2D blend pipeline\n" );
-		return vk.pipeline_2d_bindless_blend;
+		return blend;
 	}
 
 	GetBindlessUIAttribs( &binding, attribs );
 
-	s_cachedPipeline2DBindlessKeys[s_numCachedPipelines2DBindless].blendEnable = blendEnable;
-	s_cachedPipeline2DBindlessKeys[s_numCachedPipelines2DBindless].srcBlend = srcBlend;
-	s_cachedPipeline2DBindlessKeys[s_numCachedPipelines2DBindless].dstBlend = dstBlend;
-	s_cachedPipelines2DBindless[s_numCachedPipelines2DBindless] = create_pipeline( vk_ui_bindless_vs, vk_ui_bindless_fs, vk.ui_bindless_pipeline_layout, NULL,
-		&binding, attribs, 4, blendEnable, srcBlend, dstBlend, VK_FALSE, VK_CULL_MODE_NONE );
+	s_cachedPipeline2DBindlessKeys[pass][s_numCachedPipelines2DBindless[pass]].blendEnable = blendEnable;
+	s_cachedPipeline2DBindlessKeys[pass][s_numCachedPipelines2DBindless[pass]].srcBlend = srcBlend;
+	s_cachedPipeline2DBindlessKeys[pass][s_numCachedPipelines2DBindless[pass]].dstBlend = dstBlend;
 
-	return s_cachedPipelines2DBindless[s_numCachedPipelines2DBindless++];
+	s_uiPipelineTarget = uiPass;
+	s_cachedPipelines2DBindless[pass][s_numCachedPipelines2DBindless[pass]] = create_pipeline( vk_ui_bindless_vs, vk_ui_bindless_fs, vk.ui_bindless_pipeline_layout, NULL,
+		&binding, attribs, 4, blendEnable, srcBlend, dstBlend, VK_FALSE, VK_CULL_MODE_NONE );
+	s_uiPipelineTarget = qfalse;
+
+	return s_cachedPipelines2DBindless[pass][s_numCachedPipelines2DBindless[pass]++];
+}
+
+VkPipeline vk_getPipeline2DBindless( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend ) {
+	return vk_getPipeline2DBindlessForPass( qfalse, blendEnable, srcBlend, dstBlend );
+}
+
+VkPipeline vk_getPipeline2DBindlessUI( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend ) {
+	return vk_getPipeline2DBindlessForPass( qtrue, blendEnable, srcBlend, dstBlend );
 }
 
 void vk_destroy2DPipelines( void ) {
 	vk_destroyPipelineCache2D();
 	qvkDestroyPipeline( vk.device, vk.pipeline_2d_opaque, NULL );
 	qvkDestroyPipeline( vk.device, vk.pipeline_2d_blend, NULL );
+	qvkDestroyPipeline( vk.device, vk.pipeline_2d_ui_opaque, NULL );
+	qvkDestroyPipeline( vk.device, vk.pipeline_2d_ui_blend, NULL );
 
 	if ( vk.bindless ) {
 		vk_destroyPipelineCache2DBindless();
 		qvkDestroyPipeline( vk.device, vk.pipeline_2d_bindless_opaque, NULL );
 		qvkDestroyPipeline( vk.device, vk.pipeline_2d_bindless_blend, NULL );
+		qvkDestroyPipeline( vk.device, vk.pipeline_2d_bindless_ui_opaque, NULL );
+		qvkDestroyPipeline( vk.device, vk.pipeline_2d_bindless_ui_blend, NULL );
 	}
 }
 
@@ -1700,7 +1846,7 @@ VkPipeline vk_getPipeline3DDepth( VkDeviceSize vertexStride, VkBool32 blendEnabl
 	VkVertexInputBindingDescription binding2d;
 	VkVertexInputAttributeDescription attribs2d[3];
 	vk2d_spec_data_t spec_data;
-	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationMapEntry spec_entries[5];
 	VkSpecializationInfo specInfo;
 	VkShaderModule vs;
 	int i;
@@ -1822,7 +1968,7 @@ VkPipeline vk_getPipelineSoftPoly( VkBlendFactor srcBlend, VkBlendFactor dstBlen
 	VkVertexInputBindingDescription binding2d;
 	VkVertexInputAttributeDescription attribs2d[3];
 	vk2d_spec_data_t spec_data;
-	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationMapEntry spec_entries[5];
 	VkSpecializationInfo specInfo;
 	int i;
 
@@ -1882,7 +2028,7 @@ VkPipeline vk_getPipelineSkyCloud( VkBlendFactor srcBlend, VkBlendFactor dstBlen
 	VkVertexInputBindingDescription binding2d;
 	VkVertexInputAttributeDescription attribs2d[3];
 	vk2d_spec_data_t spec_data;
-	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationMapEntry spec_entries[5];
 	VkSpecializationInfo specInfo;
 	int i;
 
@@ -1975,7 +2121,7 @@ void vk_create3DPipelines( void ) {
 	VkVertexInputBindingDescription worldBinding;
 	VkVertexInputAttributeDescription lightmapAttribs[7];
 	vk2d_spec_data_t spec_data, sky_spec_data;
-	VkSpecializationMapEntry spec_entries[4], sky_spec_entries[4];
+	VkSpecializationMapEntry spec_entries[5], sky_spec_entries[5];
 	VkSpecializationInfo specInfo, skySpecInfo;
 	VkBool32 hwClip = vk.features.shaderClipDistance;
 	VkShaderModule worldPortalVs = hwClip ? vk_world_lightmap_clip_vs : vk_world_lightmap_vs;
@@ -2365,7 +2511,7 @@ VkPipeline vk_getWorldDlightPipeline( cullType_t cullType, int32_t alphaTestFunc
 	VkVertexInputBindingDescription worldBinding;
 	VkVertexInputAttributeDescription dlightAttribs[3];
 	vk2d_spec_data_t spec_data;
-	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationMapEntry spec_entries[5];
 	VkSpecializationInfo specInfo;
 	VkShaderModule vs, fs;
 	uint32_t numAttribs;
@@ -2452,7 +2598,7 @@ VkPipeline vk_getWorldDlightWavePipeline( cullType_t cullType, int32_t alphaTest
 	VkVertexInputBindingDescription worldBinding;
 	VkVertexInputAttributeDescription dlightAttribs[3];
 	vk2d_spec_data_t spec_data;
-	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationMapEntry spec_entries[5];
 	VkSpecializationInfo specInfo;
 	VkShaderModule vs, fs;
 	int32_t mode = vk_dlightMode();
@@ -3017,7 +3163,7 @@ VkPipeline vk_getPipelineEntityInstanced( VkBool32 blendEnable, VkBlendFactor sr
 	VkVertexInputBindingDescription bindings[3];
 	VkVertexInputAttributeDescription attribs[6];
 	vk2d_spec_data_t spec_data;
-	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationMapEntry spec_entries[5];
 	VkSpecializationInfo specInfo;
 	int i;
 
@@ -3096,7 +3242,7 @@ VkPipeline vk_getPipelineFoliageInstanced( VkBool32 blendEnable, VkBlendFactor s
 	VkVertexInputBindingDescription bindings[2];
 	VkVertexInputAttributeDescription attribs[4];
 	vk2d_spec_data_t spec_data;
-	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationMapEntry spec_entries[5];
 	VkSpecializationInfo specInfo;
 	int i;
 
@@ -3159,7 +3305,7 @@ VkPipeline vk_getPipelineFoliageWave( VkBool32 blendEnable, VkBlendFactor srcBle
 	VkVertexInputBindingDescription bindings[2];
 	VkVertexInputAttributeDescription attribs[5];
 	vk2d_spec_data_t spec_data;
-	VkSpecializationMapEntry spec_entries[4];
+	VkSpecializationMapEntry spec_entries[5];
 	VkSpecializationInfo specInfo;
 	int i;
 
