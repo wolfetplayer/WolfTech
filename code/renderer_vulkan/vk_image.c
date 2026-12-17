@@ -7,6 +7,7 @@
 #include "vk_instance.h"
 #include "vk_image.h"
 #include "vk_pipelines.h"
+#include "vk_world.h"
 #include "vk_gamma.h"
 
 static qboolean vk_try_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties, uint32_t *outIndex ) {
@@ -264,6 +265,92 @@ float vk_getMaxAnisotropy( void ) {
 	return (float)r_ext_max_anisotropy->integer;
 }
 
+typedef struct {
+	const char *name;
+	VkFilter magFilter;
+	VkFilter minFilter;
+	VkSamplerMipmapMode mipmapMode;
+	qboolean useMipmaps;
+} vkTextureMode_t;
+
+static const vkTextureMode_t s_textureModes[] = {
+	{ "GL_NEAREST", VK_FILTER_NEAREST, VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST, qfalse },
+	{ "GL_LINEAR", VK_FILTER_LINEAR, VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, qfalse },
+	{ "GL_NEAREST_MIPMAP_NEAREST", VK_FILTER_NEAREST, VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST, qtrue },
+	{ "GL_LINEAR_MIPMAP_NEAREST", VK_FILTER_LINEAR, VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, qtrue },
+	{ "GL_NEAREST_MIPMAP_LINEAR", VK_FILTER_NEAREST, VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_LINEAR, qtrue },
+	{ "GL_LINEAR_MIPMAP_LINEAR", VK_FILTER_LINEAR, VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR, qtrue }
+};
+
+static cvar_t *r_textureMode;
+static int s_textureModeIndex = 5;
+static char s_textureModeName[64] = "GL_LINEAR_MIPMAP_LINEAR";
+
+static qboolean vk_set_texture_mode( const char *name ) {
+	int i;
+	int numModes = ARRAY_LEN( s_textureModes );
+
+	for ( i = 0; i < numModes; i++ ) {
+		if ( !Q_stricmp( name, s_textureModes[i].name ) ) {
+			break;
+		}
+	}
+	Q_strncpyz( s_textureModeName, name, sizeof( s_textureModeName ) );
+	if ( i >= numModes ) {
+		ri.Printf( PRINT_WARNING, "bad filter name\n" );
+		return qfalse;
+	}
+	if ( i == s_textureModeIndex ) {
+		return qfalse;
+	}
+	s_textureModeIndex = i;
+	return qtrue;
+}
+
+static void vk_ensure_texture_mode( void ) {
+	if ( !r_textureMode ) {
+		r_textureMode = ri.Cvar_Get( "r_textureMode", "GL_LINEAR_MIPMAP_LINEAR", CVAR_ARCHIVE );
+		vk_set_texture_mode( r_textureMode->string );
+	}
+}
+
+void vk_getTextureMode( VkFilter *magFilter, VkFilter *minFilter, VkSamplerMipmapMode *mipmapMode, qboolean *useMipmaps ) {
+	vk_ensure_texture_mode();
+	*magFilter = s_textureModes[s_textureModeIndex].magFilter;
+	*minFilter = s_textureModes[s_textureModeIndex].minFilter;
+	*mipmapMode = s_textureModes[s_textureModeIndex].mipmapMode;
+	*useMipmaps = s_textureModes[s_textureModeIndex].useMipmaps;
+}
+
+void vk_create_sampler( VkSamplerAddressMode address_mode, qboolean hasMipmaps, VkSampler *outSampler ) {
+	VkFilter magFilter, minFilter;
+	VkSamplerMipmapMode mipmapMode;
+	qboolean useMipmaps;
+	VkSamplerCreateInfo sampler_desc;
+
+	vk_getTextureMode( &magFilter, &minFilter, &mipmapMode, &useMipmaps );
+
+	sampler_desc.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+	sampler_desc.pNext = NULL;
+	sampler_desc.flags = 0;
+	sampler_desc.magFilter = magFilter;
+	sampler_desc.minFilter = minFilter;
+	sampler_desc.mipmapMode = mipmapMode;
+	sampler_desc.addressModeU = address_mode;
+	sampler_desc.addressModeV = address_mode;
+	sampler_desc.addressModeW = address_mode;
+	sampler_desc.mipLodBias = 0.0f;
+	sampler_desc.maxAnisotropy = vk_getMaxAnisotropy();
+	sampler_desc.anisotropyEnable = ( sampler_desc.maxAnisotropy > 1.0f && magFilter == VK_FILTER_LINEAR && minFilter == VK_FILTER_LINEAR ) ? VK_TRUE : VK_FALSE;
+	sampler_desc.compareEnable = VK_FALSE;
+	sampler_desc.compareOp = VK_COMPARE_OP_ALWAYS;
+	sampler_desc.minLod = 0.0f;
+	sampler_desc.maxLod = ( useMipmaps && hasMipmaps ) ? VK_LOD_CLAMP_NONE : 0.0f;
+	sampler_desc.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+	sampler_desc.unnormalizedCoordinates = VK_FALSE;
+	VK_CHECK( qvkCreateSampler( vk.device, &sampler_desc, NULL, outSampler ) );
+}
+
 static uint32_t calc_mip_levels( int width, int height ) {
 	uint32_t levels = 1;
 	int dim = ( width > height ) ? width : height;
@@ -272,6 +359,57 @@ static uint32_t calc_mip_levels( int width, int height ) {
 		levels++;
 	}
 	return levels;
+}
+
+void vk_apply_texture_mode( void ) {
+	int i, numImages;
+	qboolean changed;
+
+	vk_ensure_texture_mode();
+	if ( !Q_stricmp( r_textureMode->string, s_textureModeName ) ) {
+		return;
+	}
+	changed = vk_set_texture_mode( r_textureMode->string );
+	if ( !changed || !vk.isInitialized || vk.device == VK_NULL_HANDLE ) {
+		return;
+	}
+
+	vk_check_device_lost( qvkDeviceWaitIdle( vk.device ), "vkDeviceWaitIdle (texture mode)" );
+
+	numImages = R_GetNumImages();
+	for ( i = 0; i < numImages; i++ ) {
+		image_t *image = R_GetImageByIndex( i );
+		VkSampler sampler;
+		VkDescriptorImageInfo image_info;
+		VkWriteDescriptorSet write;
+
+		if ( !image || !image->vk_view ) {
+			continue;
+		}
+		vk_create_sampler( ( image->flags & IMGFLAG_CLAMPTOEDGE ) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT,
+			( image->flags & IMGFLAG_NOMIPMAP ) == 0, &sampler );
+		qvkDestroySampler( vk.device, image->vk_sampler, NULL );
+		image->vk_sampler = sampler;
+
+		image_info.sampler = sampler;
+		image_info.imageView = image->vk_view;
+		image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+		write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		write.pNext = NULL;
+		write.dstSet = image->vk_descriptor;
+		write.dstBinding = 0;
+		write.dstArrayElement = 0;
+		write.descriptorCount = 1;
+		write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		write.pImageInfo = &image_info;
+		write.pBufferInfo = NULL;
+		write.pTexelBufferView = NULL;
+		qvkUpdateDescriptorSets( vk.device, 1, &write, 0, NULL );
+	}
+
+	vk_textureModeChanged();
+	vk_world_refreshSamplers();
 }
 
 qboolean vk_create_texture_image( const byte *pixels, int width, int height, int flags,
@@ -446,26 +584,7 @@ qboolean vk_create_texture_image( const byte *pixels, int width, int height, int
 	VkSamplerAddressMode address_mode = ( flags & IMGFLAG_CLAMPTOEDGE ) ?
 		VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
 
-	VkSamplerCreateInfo sampler_desc;
-	sampler_desc.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-	sampler_desc.pNext = NULL;
-	sampler_desc.flags = 0;
-	sampler_desc.magFilter = VK_FILTER_LINEAR;
-	sampler_desc.minFilter = VK_FILTER_LINEAR;
-	sampler_desc.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-	sampler_desc.addressModeU = address_mode;
-	sampler_desc.addressModeV = address_mode;
-	sampler_desc.addressModeW = address_mode;
-	sampler_desc.mipLodBias = 0.0f;
-	sampler_desc.maxAnisotropy = vk_getMaxAnisotropy();
-	sampler_desc.anisotropyEnable = ( sampler_desc.maxAnisotropy > 1.0f ) ? VK_TRUE : VK_FALSE;
-	sampler_desc.compareEnable = VK_FALSE;
-	sampler_desc.compareOp = VK_COMPARE_OP_ALWAYS;
-	sampler_desc.minLod = 0.0f;
-	sampler_desc.maxLod = (float)( mipLevels - 1 );
-	sampler_desc.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
-	sampler_desc.unnormalizedCoordinates = VK_FALSE;
-	VK_CHECK( qvkCreateSampler( vk.device, &sampler_desc, NULL, outSampler ) );
+	vk_create_sampler( address_mode, mipLevels > 1, outSampler );
 
 	return qtrue;
 }

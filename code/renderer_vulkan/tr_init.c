@@ -479,6 +479,7 @@ static void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 
 	vk_profile_cpu_zone_begin( VKPROF_PRE_FRAME );
 
+	vk_apply_texture_mode();
 	vk_flush_pending_uploads(); // any texture registered since the last frame must be uploaded before this one samples it
 
 	s_frameActive = vk_begin_frame();

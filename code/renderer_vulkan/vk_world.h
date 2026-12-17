@@ -11,6 +11,7 @@ void vk_world_build( void );
 // Frees the current world's GPU buffers; called by vk_world_build and at renderer shutdown.
 void vk_world_clear( void );
 void vk_world_shutdown( void );
+void vk_world_refreshSamplers( void );
 
 // Resets the shared dynamic-buffer write cursors; call once per real frame (vk_world_draw can run more than once per frame).
 void vk_world_begin_frame( void );
