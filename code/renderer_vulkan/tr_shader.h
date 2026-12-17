@@ -166,6 +166,7 @@ typedef struct shaderStage_s {
 	texCoordGen_t tcGen; // TCGEN_BASE (0) by default -- see ParseStage's memset
 
 	qboolean isLightmap;
+	qboolean isDetail;
 	qboolean isFogged;
 } shaderStage_t;
 
