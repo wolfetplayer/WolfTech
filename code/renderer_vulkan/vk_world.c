@@ -695,6 +695,107 @@ static qboolean IsStaticWaveGpuEligible( const shader_t *shader ) {
 		shader->deforms[0].deformationWave.func == GF_SIN && shader->deforms[0].deformationWave.frequency >= 0.0f;
 }
 
+static void UpdateWorldTwoTextureDescriptor( VkDescriptorSet set, image_t *diffuse, lightmapTex_t *lm ) {
+	VkDescriptorImageInfo imageInfos[2];
+	VkWriteDescriptorSet writes[2];
+
+	if ( set == VK_NULL_HANDLE ) {
+		return;
+	}
+
+	imageInfos[0].sampler = diffuse->vk_sampler;
+	imageInfos[0].imageView = diffuse->vk_view;
+	imageInfos[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	imageInfos[1].sampler = lm->sampler;
+	imageInfos[1].imageView = lm->view;
+	imageInfos[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+	writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	writes[0].pNext = NULL;
+	writes[0].dstSet = set;
+	writes[0].dstBinding = 0;
+	writes[0].dstArrayElement = 0;
+	writes[0].descriptorCount = 1;
+	writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	writes[0].pImageInfo = &imageInfos[0];
+	writes[0].pBufferInfo = NULL;
+	writes[0].pTexelBufferView = NULL;
+	writes[1] = writes[0];
+	writes[1].dstBinding = 1;
+	writes[1].pImageInfo = &imageInfos[1];
+	qvkUpdateDescriptorSets( vk.device, 2, writes, 0, NULL );
+}
+
+void vk_world_refreshSamplers( void ) {
+	int i;
+	image_t *whiteImage = R_GetWhiteImage();
+
+	if ( !s_lightmapTextures || s_numLightmapTextures <= 0 ) {
+		return;
+	}
+
+	for ( i = 0; i < s_numLightmapTextures; i++ ) {
+		VkSampler sampler;
+		VkDescriptorImageInfo imageInfo;
+		VkWriteDescriptorSet write;
+
+		vk_create_sampler( VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, qtrue, &sampler );
+		qvkDestroySampler( vk.device, s_lightmapTextures[i].sampler, NULL );
+		s_lightmapTextures[i].sampler = sampler;
+		if ( s_lightmapTextures[i].descriptor == VK_NULL_HANDLE ) {
+			continue;
+		}
+
+		imageInfo.sampler = sampler;
+		imageInfo.imageView = s_lightmapTextures[i].view;
+		imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+		write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		write.pNext = NULL;
+		write.dstSet = s_lightmapTextures[i].descriptor;
+		write.dstBinding = 0;
+		write.dstArrayElement = 0;
+		write.descriptorCount = 1;
+		write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		write.pImageInfo = &imageInfo;
+		write.pBufferInfo = NULL;
+		write.pTexelBufferView = NULL;
+		qvkUpdateDescriptorSets( vk.device, 1, &write, 0, NULL );
+	}
+
+	if ( s_lightmapMultiplyDescriptors ) {
+		for ( i = 0; i < s_numLightmapTextures; i++ ) {
+			UpdateWorldTwoTextureDescriptor( s_lightmapMultiplyDescriptors[i], whiteImage, &s_lightmapTextures[i] );
+		}
+	}
+
+	for ( i = 0; i < s_numBatches; i++ ) {
+		shader_t *shader = R_GetShaderByHandle( s_batches[i].shader );
+		image_t *diffuse;
+		lightmapTex_t *lm;
+
+		if ( s_batches[i].lmFirstEligible ) {
+			diffuse = ( shader->stages[1].image ) ? shader->stages[1].image : whiteImage;
+			lm = &s_lightmapTextures[s_whiteLightmapIdx];
+		} else {
+			diffuse = ( shader && shader->numStages >= 1 && !shader->stages[0].isLightmap && shader->stages[0].image ) ?
+				shader->stages[0].image : whiteImage;
+			lm = ShaderHasExplicitLightmapStage( shader ) ?
+				&s_lightmapTextures[s_whiteLightmapIdx] : &s_lightmapTextures[s_batches[i].lightmapIdx];
+		}
+		UpdateWorldTwoTextureDescriptor( s_batches[i].descriptor, diffuse, lm );
+	}
+
+	for ( i = 0; i < s_numBrushLMDescCache; i++ ) {
+		shader_t *shader = R_GetShaderByHandle( s_brushLMDescCache[i].shader );
+		image_t *diffuse = ( shader && shader->numStages >= 1 && !shader->stages[0].isLightmap && shader->stages[0].image ) ?
+			shader->stages[0].image : whiteImage;
+		lightmapTex_t *lm = &s_lightmapTextures[s_brushLMDescCache[i].lightmapIdx];
+
+		UpdateWorldTwoTextureDescriptor( s_brushLMDescCache[i].descriptor, diffuse, lm );
+	}
+}
+
 static void ComputeFoliageStageColor( const shaderStage_t *stage, float colorMul[4], float colorAdd[4] ) {
 	static const byte zero[4] = { 0, 0, 0, 0 };
 	static const byte full[4] = { 255, 255, 255, 255 };
@@ -1672,6 +1773,9 @@ void vk_world_build( void ) {
 		if ( tr_world.shaders[surf->shaderNum].surfaceFlags & SURF_NODRAW ) {
 			continue;
 		}
+		if ( surfShader->numStages < 1 ) {
+			continue;
+		}
 
 		if ( surfShader->isSky ) {
 			// Sky-shaded surfaces aren't batched/drawn here -- vk_sky.c paints the whole box every frame instead.
@@ -2580,7 +2684,7 @@ static qboolean BrushModelCulled( const refEntity_t *ent, const dmodel_t *submod
 }
 
 void vk_world_draw_brushmodel( const refEntity_t *ent, int bmodelIndex, const float mvp[16], const float fogPush[12],
-								 const cullPlane_t frustum[NUM_FRUSTUM_PLANES] ) {
+								 const cullPlane_t frustum[NUM_FRUSTUM_PLANES], qboolean transparentPass ) {
 	const dmodel_t *submodel;
 	float push_data[32];
 	brushDrawRun_t stage0Run = { qfalse, VK_NULL_HANDLE, VK_NULL_HANDLE, 0, 0 };
@@ -2654,10 +2758,13 @@ void vk_world_draw_brushmodel( const refEntity_t *ent, int bmodelIndex, const fl
 
 		TransformBrushVerts( ent, rawVerts, numVerts, s_brushVertScratch );
 
-		if ( !( shader->stages[0].blendEnabled && shader->explicitlyDefined ) ) {
+		if ( !transparentPass && !( shader->stages[0].blendEnabled && shader->explicitlyDefined ) ) {
 			DrawBrushSurfaceStage0( surf, shader, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord, fogPush, &stage0Run );
 		}
 		for ( s = ( shader->stages[0].blendEnabled && shader->explicitlyDefined ) ? 0 : 1; s < shader->numStages; s++ ) {
+			if ( (qboolean)shader->stages[s].blendEnabled != transparentPass ) {
+				continue;
+			}
 			DrawBrushSurfaceExtraStage( shader, s, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord, fogPush, &extraRun );
 		}
 
@@ -2961,6 +3068,9 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 		int s, firstExtraStage;
 
 		if ( batch->descriptor == VK_NULL_HANDLE ) {
+			continue;
+		}
+		if ( shader->numStages < 1 ) {
 			continue;
 		}
 		s_fogShader = shader;
@@ -3359,7 +3469,7 @@ void vk_world_draw_transparent( const float mvp[16], const float fogPush[12] ) {
 		shader_t *shader = R_GetShaderByHandle( batch->shader );
 		int s;
 
-		if ( batch->descriptor == VK_NULL_HANDLE || !IsTransparentBatch( shader ) ) {
+		if ( batch->descriptor == VK_NULL_HANDLE || shader->numStages < 1 || !IsTransparentBatch( shader ) ) {
 			continue;
 		}
 		s_fogShader = shader;
