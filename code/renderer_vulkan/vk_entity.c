@@ -1729,11 +1729,34 @@ static void BuildLerpPushConstants( const refEntity_t *ent, const float cameraMv
 	out[29] = lat; out[30] = lng; out[31] = 0.0f;
 }
 
+static qboolean ShaderHasStageForPhase( const shader_t *shader, qboolean transparentPass ) {
+	int s;
+
+	for ( s = 0; s < shader->numStages; s++ ) {
+		if ( (qboolean)shader->stages[s].blendEnabled == transparentPass ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+static qboolean ShaderListHasStageForPhase( shader_t *const *shaders, int count, qboolean transparentPass ) {
+	int i;
+
+	for ( i = 0; i < count; i++ ) {
+		if ( shaders[i] && ShaderHasStageForPhase( shaders[i], transparentPass ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
 // Issues this surface's draw(s) immediately: binding 0/1 are the model's static per-surface buffer at frame/oldframe's byte offsets (position only -- see vkEntityFrameVert_t), binding 2 is this frame's freshly-evaluated color/uv. A shared vertexOffset can't give bindings 0/1 and binding 2 different per-stage offsets at once, so binding 2 gets rebound between stages instead, with vertexOffset left at 0 throughout. push_data must already hold this entity's combined mvp/localCamPos/backlerp (see BuildLerpPushConstants) and gets pushed once per surface since it's shared across the surface's multitex-or-per-stage draws; curDepthHack is shared with the deferred draw phase at the bottom of vk_entity_draw_all so the view-weapon depth hack doesn't go stale crossing between the two phases.
 static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 							   int numVerts, int numTriangles, const void *trianglesPtr, const entityBaseVert_t *baseVerts,
 							   const entitySurfAnimBuffer_t *animBuf, VkDeviceSize frameOffset, VkDeviceSize oldframeOffset,
-							   const float push_data[32], const float *localViewOrigin, qboolean *curDepthHack, qboolean gpuEnvmapActive ) {
+							   const float push_data[32], const float *localViewOrigin, qboolean *curDepthHack, qboolean gpuEnvmapActive,
+							   qboolean transparentPass ) {
 	VkBuffer staticBufs[2];
 	VkDeviceSize staticOffsets[2];
 	qboolean depthHack = ( ent->renderfx & RF_DEPTHHACK ) != 0;
@@ -1760,6 +1783,10 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 		pc = fogFixed;
 	}
 	qvkCmdPushConstants( vk.command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), pc );
+
+	if ( transparentPass && vk_canCollapseMultiTex( shaderPtr, &combineMode ) ) {
+		return;
+	}
 
 	if ( !gpuEnvmapActive && vk_canCollapseMultiTex( shaderPtr, &combineMode ) ) {
 		image_t *image0 = R_GetStageImage( &shaderPtr->stages[0] );
@@ -1803,6 +1830,10 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 		return;
 	}
 
+	if ( !ShaderHasStageForPhase( shaderPtr, transparentPass ) ) {
+		return;
+	}
+
 	if ( !gpuEnvmapActive && vk.bindless ) {
 		if ( !ReserveLerpSurface( numVerts, shaderPtr->numStages, numTriangles, s_lerpBindlessVertWrite, s_idxWrite ) ) {
 			static qboolean warned = qfalse;
@@ -1832,6 +1863,9 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				VkDeviceSize dynOffset;
 				VkPipeline pipeline;
 
+				if ( (qboolean)stage->blendEnabled != transparentPass ) {
+					continue;
+				}
 				if ( !stageImage || stageImage->vk_bindless_index < 0 ) {
 					continue;
 				}
@@ -1884,6 +1918,9 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			qboolean useEnvmapPipeline = gpuEnvmapActive;
 			qboolean useStaticPipeline = gpuEnvmapActive && staticPipelineAvailable && R_StageColorAlphaIsVertexInvariantForEntity( stage );
 
+			if ( (qboolean)stage->blendEnabled != transparentPass ) {
+				continue;
+			}
 			if ( !stageImage || stageImage->vk_descriptor == VK_NULL_HANDLE ) {
 				continue;
 			}
@@ -2087,7 +2124,7 @@ static qboolean WriteBoneMatricesMDM( const refEntity_t *ent, uint32_t *outDynOf
 static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 							   int numVerts, int numTriangles, const void *trianglesPtr, const entityBaseVert_t *baseVerts,
 							   const entitySurfAnimBuffer_t *skinBuf, const float push_data[32], const float *localViewOrigin,
-							   uint32_t boneUboDynOffset, qboolean *curDepthHack ) {
+							   uint32_t boneUboDynOffset, qboolean *curDepthHack, qboolean transparentPass ) {
 	VkDeviceSize staticOffset = 0;
 	qboolean depthHack = ( ent->renderfx & RF_DEPTHHACK ) != 0;
 	int combineMode;
@@ -2111,6 +2148,10 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 		pc = fogFixed;
 	}
 	qvkCmdPushConstants( vk.command_buffer, vk.skin_pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32 * sizeof( float ), pc );
+
+	if ( transparentPass && vk_canCollapseMultiTex( shaderPtr, &combineMode ) ) {
+		return;
+	}
 
 	if ( vk_canCollapseMultiTex( shaderPtr, &combineMode ) ) {
 		image_t *image0 = R_GetStageImage( &shaderPtr->stages[0] );
@@ -2152,6 +2193,10 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 		return;
 	}
 
+	if ( !ShaderHasStageForPhase( shaderPtr, transparentPass ) ) {
+		return;
+	}
+
 	if ( vk.bindless ) {
 		if ( !ReserveLerpSurface( numVerts, shaderPtr->numStages, numTriangles, s_lerpBindlessVertWrite, s_idxWrite ) ) {
 			static qboolean warned = qfalse;
@@ -2179,6 +2224,9 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				VkDeviceSize dynOffset;
 				VkPipeline pipeline;
 
+				if ( (qboolean)stage->blendEnabled != transparentPass ) {
+					continue;
+				}
 				if ( !stageImage || stageImage->vk_bindless_index < 0 ) {
 					continue;
 				}
@@ -2225,6 +2273,9 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			VkDeviceSize dynOffset;
 			VkPipeline pipeline;
 
+			if ( (qboolean)stage->blendEnabled != transparentPass ) {
+				continue;
+			}
 			if ( !stageImage || stageImage->vk_descriptor == VK_NULL_HANDLE ) {
 				continue;
 			}
@@ -2586,7 +2637,7 @@ static uint32_t WriteInstanceTransforms( const refEntity_t *entities, const int 
 
 static void DrawInstancedMD3Group( const refEntity_t *ent, const md3Header_t *md3, entityModelAnimData_t *animData,
 									 shader_t *const shaders[MAX_INSTANCE_SURFACES],
-									 const refEntity_t *entities, const int *groupMembers, int numMembers ) {
+									 const refEntity_t *entities, const int *groupMembers, int numMembers, qboolean transparentPass ) {
 	const md3Surface_t *surf = (const md3Surface_t *)( (const byte *)md3 + md3->ofsSurfaces );
 	VkDeviceSize instOffset;
 	uint32_t instBase;
@@ -2603,6 +2654,9 @@ static void DrawInstancedMD3Group( const refEntity_t *ent, const md3Header_t *md
 		int st;
 
 		if ( !shaderPtr || s >= animData->numSurfaces ) {
+			goto nextMD3InstSurf;
+		}
+		if ( !ShaderHasStageForPhase( shaderPtr, transparentPass ) ) {
 			goto nextMD3InstSurf;
 		}
 		animBuf = &animData->surfaces[s];
@@ -2625,6 +2679,9 @@ static void DrawInstancedMD3Group( const refEntity_t *ent, const md3Header_t *md
 			VkDeviceSize offsets[3];
 			VkPipeline pipeline;
 
+			if ( (qboolean)stage->blendEnabled != transparentPass ) {
+				continue;
+			}
 			if ( !stageImage || stageImage->vk_descriptor == VK_NULL_HANDLE ) {
 				continue;
 			}
@@ -2655,7 +2712,7 @@ static void DrawInstancedMD3Group( const refEntity_t *ent, const md3Header_t *md
 
 static void DrawInstancedMDCGroup( const refEntity_t *ent, const mdcHeader_t *mdc, entityModelAnimData_t *animData,
 									 shader_t *const shaders[MAX_INSTANCE_SURFACES],
-									 const refEntity_t *entities, const int *groupMembers, int numMembers ) {
+									 const refEntity_t *entities, const int *groupMembers, int numMembers, qboolean transparentPass ) {
 	const mdcSurface_t *surf = (const mdcSurface_t *)( (const byte *)mdc + mdc->ofsSurfaces );
 	VkDeviceSize instOffset;
 	uint32_t instBase;
@@ -2672,6 +2729,9 @@ static void DrawInstancedMDCGroup( const refEntity_t *ent, const mdcHeader_t *md
 		int st;
 
 		if ( !shaderPtr || s >= animData->numSurfaces ) {
+			goto nextMDCInstSurf;
+		}
+		if ( !ShaderHasStageForPhase( shaderPtr, transparentPass ) ) {
 			goto nextMDCInstSurf;
 		}
 		animBuf = &animData->surfaces[s];
@@ -2694,6 +2754,9 @@ static void DrawInstancedMDCGroup( const refEntity_t *ent, const mdcHeader_t *md
 			VkDeviceSize offsets[3];
 			VkPipeline pipeline;
 
+			if ( (qboolean)stage->blendEnabled != transparentPass ) {
+				continue;
+			}
 			if ( !stageImage || stageImage->vk_descriptor == VK_NULL_HANDLE ) {
 				continue;
 			}
@@ -2735,7 +2798,7 @@ static qboolean EntityHiddenInView( const refEntity_t *ent ) {
 	return qfalse;
 }
 
-static void DrawInstancedMD3Groups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled ) {
+static void DrawInstancedMD3Groups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled, qboolean transparentPass ) {
 	float push_data[32];
 	int groupMembers[MAX_INSTANCED_ENTITIES];
 	shader_t *shaders[MAX_INSTANCE_SURFACES];
@@ -2771,6 +2834,9 @@ static void DrawInstancedMD3Groups( const refEntity_t *entities, int numEntities
 		if ( !MD3ModelInstanceEligible( ent, model->md3, shaders ) ) {
 			continue;
 		}
+		if ( !ShaderListHasStageForPhase( shaders, model->md3->numSurfaces, transparentPass ) ) {
+			continue;
+		}
 		animData = (entityModelAnimData_t *)model->vkAnimData;
 		if ( !animData ) {
 			continue;
@@ -2805,7 +2871,7 @@ static void DrawInstancedMD3Groups( const refEntity_t *entities, int numEntities
 			pushedConstants = qtrue;
 		}
 
-		DrawInstancedMD3Group( ent, model->md3, animData, shaders, entities, groupMembers, numMembers );
+		DrawInstancedMD3Group( ent, model->md3, animData, shaders, entities, groupMembers, numMembers, transparentPass );
 
 		for ( i = 0; i < numMembers; i++ ) {
 			handled[groupMembers[i]] = qtrue;
@@ -2813,7 +2879,7 @@ static void DrawInstancedMD3Groups( const refEntity_t *entities, int numEntities
 	}
 }
 
-static void DrawInstancedMDCGroups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled ) {
+static void DrawInstancedMDCGroups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled, qboolean transparentPass ) {
 	float push_data[32];
 	int groupMembers[MAX_INSTANCED_ENTITIES];
 	shader_t *shaders[MAX_INSTANCE_SURFACES];
@@ -2849,6 +2915,9 @@ static void DrawInstancedMDCGroups( const refEntity_t *entities, int numEntities
 		if ( !MDCModelInstanceEligible( ent, model->mdc, shaders ) ) {
 			continue;
 		}
+		if ( !ShaderListHasStageForPhase( shaders, model->mdc->numSurfaces, transparentPass ) ) {
+			continue;
+		}
 		animData = (entityModelAnimData_t *)model->vkAnimData;
 		if ( !animData ) {
 			continue;
@@ -2883,7 +2952,7 @@ static void DrawInstancedMDCGroups( const refEntity_t *entities, int numEntities
 			pushedConstants = qtrue;
 		}
 
-		DrawInstancedMDCGroup( ent, model->mdc, animData, shaders, entities, groupMembers, numMembers );
+		DrawInstancedMDCGroup( ent, model->mdc, animData, shaders, entities, groupMembers, numMembers, transparentPass );
 
 		for ( i = 0; i < numMembers; i++ ) {
 			handled[groupMembers[i]] = qtrue;
@@ -2961,7 +3030,7 @@ static qboolean MDMModelInstanceEligible( const refEntity_t *ent, const mdmHeade
 
 static uint32_t DrawInstancedMDSGroup( const mdsHeader_t *mds, entityModelAnimData_t *animData,
 										 shader_t *const shaders[MAX_INSTANCE_SURFACES_SKIN],
-										 const refEntity_t *entities, const int *groupMembers, int numMembers ) {
+										 const refEntity_t *entities, const int *groupMembers, int numMembers, qboolean transparentPass ) {
 	const mdsSurface_t *surf = (const mdsSurface_t *)( (const byte *)mds + mds->ofsSurfaces );
 	uint32_t instBase;
 	uint32_t numWritten = 0;
@@ -3002,6 +3071,9 @@ static uint32_t DrawInstancedMDSGroup( const mdsHeader_t *mds, entityModelAnimDa
 		if ( !shaderPtr || s >= animData->numSurfaces ) {
 			goto nextMDSInstSurf;
 		}
+		if ( !ShaderHasStageForPhase( shaderPtr, transparentPass ) ) {
+			goto nextMDSInstSurf;
+		}
 		animBuf = &animData->surfaces[s];
 		if ( !ReserveLerpSurface( surf->numVerts, shaderPtr->numStages, surf->numTriangles, s_lerpBindlessVertWrite, s_idxWrite ) ) {
 			goto nextMDSInstSurf;
@@ -3020,6 +3092,9 @@ static uint32_t DrawInstancedMDSGroup( const mdsHeader_t *mds, entityModelAnimDa
 			VkDeviceSize dynOffset;
 			VkPipeline pipeline;
 
+			if ( (qboolean)stage->blendEnabled != transparentPass ) {
+				continue;
+			}
 			if ( !stageImage || stageImage->vk_bindless_index < 0 ) {
 				continue;
 			}
@@ -3052,7 +3127,7 @@ static uint32_t DrawInstancedMDSGroup( const mdsHeader_t *mds, entityModelAnimDa
 static uint32_t DrawInstancedMDMGroup( entityModelAnimData_t *animData,
 										 shader_t *const shaders[MAX_INSTANCE_SURFACES_SKIN],
 										 const refEntity_t *entities, const int *groupMembers, int numMembers,
-										 const mdmHeader_t *mdm ) {
+										 const mdmHeader_t *mdm, qboolean transparentPass ) {
 	const mdmSurface_t *surf = (const mdmSurface_t *)( (const byte *)mdm + mdm->ofsSurfaces );
 	uint32_t instBase;
 	uint32_t numWritten = 0;
@@ -3093,6 +3168,9 @@ static uint32_t DrawInstancedMDMGroup( entityModelAnimData_t *animData,
 		if ( !shaderPtr || s >= animData->numSurfaces ) {
 			goto nextMDMInstSurf;
 		}
+		if ( !ShaderHasStageForPhase( shaderPtr, transparentPass ) ) {
+			goto nextMDMInstSurf;
+		}
 		animBuf = &animData->surfaces[s];
 		if ( !ReserveLerpSurface( surf->numVerts, shaderPtr->numStages, surf->numTriangles, s_lerpBindlessVertWrite, s_idxWrite ) ) {
 			goto nextMDMInstSurf;
@@ -3111,6 +3189,9 @@ static uint32_t DrawInstancedMDMGroup( entityModelAnimData_t *animData,
 			VkDeviceSize dynOffset;
 			VkPipeline pipeline;
 
+			if ( (qboolean)stage->blendEnabled != transparentPass ) {
+				continue;
+			}
 			if ( !stageImage || stageImage->vk_bindless_index < 0 ) {
 				continue;
 			}
@@ -3140,7 +3221,7 @@ static uint32_t DrawInstancedMDMGroup( entityModelAnimData_t *animData,
 	return numWritten;
 }
 
-static void DrawInstancedMDSGroups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled ) {
+static void DrawInstancedMDSGroups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled, qboolean transparentPass ) {
 	int groupMembers[MAX_SKIN_INSTANCE_SLOTS];
 	shader_t *shaders[MAX_INSTANCE_SURFACES_SKIN];
 	float push_data[32];
@@ -3177,6 +3258,9 @@ static void DrawInstancedMDSGroups( const refEntity_t *entities, int numEntities
 		if ( !MDSModelInstanceEligible( ent, model->mds, shaders ) ) {
 			continue;
 		}
+		if ( !ShaderListHasStageForPhase( shaders, model->mds->numSurfaces, transparentPass ) ) {
+			continue;
+		}
 		animData = (entityModelAnimData_t *)model->vkAnimData;
 		if ( !animData ) {
 			continue;
@@ -3212,14 +3296,14 @@ static void DrawInstancedMDSGroups( const refEntity_t *entities, int numEntities
 			pushedConstants = qtrue;
 		}
 
-		written = (int)DrawInstancedMDSGroup( model->mds, animData, shaders, entities, groupMembers, numMembers );
+		written = (int)DrawInstancedMDSGroup( model->mds, animData, shaders, entities, groupMembers, numMembers, transparentPass );
 		for ( i = 0; i < written; i++ ) {
 			handled[groupMembers[i]] = qtrue;
 		}
 	}
 }
 
-static void DrawInstancedMDMGroups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled ) {
+static void DrawInstancedMDMGroups( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12], qboolean *handled, qboolean transparentPass ) {
 	int groupMembers[MAX_SKIN_INSTANCE_SLOTS];
 	shader_t *shaders[MAX_INSTANCE_SURFACES_SKIN];
 	float push_data[32];
@@ -3256,6 +3340,9 @@ static void DrawInstancedMDMGroups( const refEntity_t *entities, int numEntities
 		if ( !MDMModelInstanceEligible( ent, model->mdm, shaders ) ) {
 			continue;
 		}
+		if ( !ShaderListHasStageForPhase( shaders, model->mdm->numSurfaces, transparentPass ) ) {
+			continue;
+		}
 		animData = (entityModelAnimData_t *)model->vkAnimData;
 		if ( !animData ) {
 			continue;
@@ -3291,7 +3378,7 @@ static void DrawInstancedMDMGroups( const refEntity_t *entities, int numEntities
 			pushedConstants = qtrue;
 		}
 
-		written = (int)DrawInstancedMDMGroup( animData, shaders, entities, groupMembers, numMembers, model->mdm );
+		written = (int)DrawInstancedMDMGroup( animData, shaders, entities, groupMembers, numMembers, model->mdm, transparentPass );
 		for ( i = 0; i < written; i++ ) {
 			handled[groupMembers[i]] = qtrue;
 		}
@@ -3302,7 +3389,7 @@ static cvar_t *r_vk_debugWeapon;
 static int s_weaponDbgFrame = 0;
 
 void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const float mvp[16], const float fogPush[12],
-						  const cullPlane_t frustum[NUM_FRUSTUM_PLANES], const refdef_t *fd ) {
+						  const cullPlane_t frustum[NUM_FRUSTUM_PLANES], const refdef_t *fd, qboolean transparentPass ) {
 	int e, s;
 	qboolean dbgFrame;
 	qboolean handled[MAX_REFENTITIES];
@@ -3328,10 +3415,10 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 	vk_profile_add_count( VKPROF_COUNT_ENTITIES_SUBMITTED, numEntities );
 
 	memset( handled, 0, sizeof( handled ) );
-	DrawInstancedMD3Groups( entities, numEntities, mvp, fogPush, handled );
-	DrawInstancedMDCGroups( entities, numEntities, mvp, fogPush, handled );
-	DrawInstancedMDSGroups( entities, numEntities, mvp, fogPush, handled );
-	DrawInstancedMDMGroups( entities, numEntities, mvp, fogPush, handled );
+	DrawInstancedMD3Groups( entities, numEntities, mvp, fogPush, handled, transparentPass );
+	DrawInstancedMDCGroups( entities, numEntities, mvp, fogPush, handled, transparentPass );
+	DrawInstancedMDSGroups( entities, numEntities, mvp, fogPush, handled, transparentPass );
+	DrawInstancedMDMGroups( entities, numEntities, mvp, fogPush, handled, transparentPass );
 
 	for ( e = 0; e < numEntities; e++ ) {
 		const refEntity_t *ent = &entities[e];
@@ -3357,7 +3444,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 		localViewOrigin[1] = DotProduct( ent->axis[1], camDelta );
 		localViewOrigin[2] = DotProduct( ent->axis[2], camDelta );
 
-		castsShadow = vk_shadows_entity_casts( ent );
+		castsShadow = !transparentPass && vk_shadows_entity_casts( ent );
 		if ( castsShadow ) {
 			vk_shadows_begin_entity();
 		}
@@ -3428,7 +3515,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 						VkDeviceSize oldframeOffset = (VkDeviceSize)oldframe * animBuf->numVertsPerFrame * sizeof( vkEntityFrameVert_t );
 						DrawLerpSurface( shaderPtr, ent, surf->numVerts, surf->numTriangles,
 							(const byte *)surf + surf->ofsTriangles, s_baseScratch, animBuf, frameOffset, oldframeOffset,
-							push_data, localViewOrigin, &curDepthHack, gpuEnvmapActive );
+							push_data, localViewOrigin, &curDepthHack, gpuEnvmapActive, transparentPass );
 					}
 					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !shaderPtr->stages[0].blendEnabled ) {
 						vk_shadows_add_surface( s_baseScratch[0].pos, sizeof( s_baseScratch[0] ), surf->numVerts,
@@ -3499,7 +3586,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 						VkDeviceSize oldframeOffset = (VkDeviceSize)oldframe * animBuf->numVertsPerFrame * sizeof( vkEntityFrameVert_t );
 						DrawLerpSurface( shaderPtr, ent, surf->numVerts, surf->numTriangles,
 							(const byte *)surf + surf->ofsTriangles, s_baseScratch, animBuf, frameOffset, oldframeOffset,
-							push_data, localViewOrigin, &curDepthHack, gpuEnvmapActive );
+							push_data, localViewOrigin, &curDepthHack, gpuEnvmapActive, transparentPass );
 					}
 					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !shaderPtr->stages[0].blendEnabled ) {
 						vk_shadows_add_surface( s_baseScratch[0].pos, sizeof( s_baseScratch[0] ), surf->numVerts,
@@ -3583,7 +3670,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 					if ( haveBones && s < animData->numSurfaces ) {
 						DrawSkinSurface( shaderPtr, ent, renderCount, renderTriangles,
 							trianglesPtr, s_baseScratch, &animData->surfaces[s],
-							push_data, localViewOrigin, boneUboDynOffset, &curDepthHack );
+							push_data, localViewOrigin, boneUboDynOffset, &curDepthHack, transparentPass );
 					}
 					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !shaderPtr->stages[0].blendEnabled ) {
 						vk_shadows_add_surface( s_baseScratch[0].pos, sizeof( s_baseScratch[0] ), renderCount,
@@ -3673,7 +3760,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 					if ( haveBones && s < animData->numSurfaces ) {
 						DrawSkinSurface( shaderPtr, ent, renderCount, renderTriangles,
 							trianglesPtr, s_baseScratch, &animData->surfaces[s],
-							push_data, localViewOrigin, boneUboDynOffset, &curDepthHack );
+							push_data, localViewOrigin, boneUboDynOffset, &curDepthHack, transparentPass );
 					}
 					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !shaderPtr->stages[0].blendEnabled ) {
 						vk_shadows_add_surface( s_baseScratch[0].pos, sizeof( s_baseScratch[0] ), renderCount,
@@ -3686,7 +3773,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 			}
 		} else if ( model->type == MOD_BRUSH ) {
 			// Geometry lives in tr_world, so draw it directly instead.
-			vk_world_draw_brushmodel( ent, model->bmodelIndex, mvp, fogPush, frustum );
+			vk_world_draw_brushmodel( ent, model->bmodelIndex, mvp, fogPush, frustum, transparentPass );
 		}
 
 		if ( castsShadow ) {

@@ -2580,7 +2580,7 @@ static qboolean BrushModelCulled( const refEntity_t *ent, const dmodel_t *submod
 }
 
 void vk_world_draw_brushmodel( const refEntity_t *ent, int bmodelIndex, const float mvp[16], const float fogPush[12],
-								 const cullPlane_t frustum[NUM_FRUSTUM_PLANES] ) {
+								 const cullPlane_t frustum[NUM_FRUSTUM_PLANES], qboolean transparentPass ) {
 	const dmodel_t *submodel;
 	float push_data[32];
 	brushDrawRun_t stage0Run = { qfalse, VK_NULL_HANDLE, VK_NULL_HANDLE, 0, 0 };
@@ -2654,10 +2654,13 @@ void vk_world_draw_brushmodel( const refEntity_t *ent, int bmodelIndex, const fl
 
 		TransformBrushVerts( ent, rawVerts, numVerts, s_brushVertScratch );
 
-		if ( !( shader->stages[0].blendEnabled && shader->explicitlyDefined ) ) {
+		if ( !transparentPass && !( shader->stages[0].blendEnabled && shader->explicitlyDefined ) ) {
 			DrawBrushSurfaceStage0( surf, shader, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord, fogPush, &stage0Run );
 		}
 		for ( s = ( shader->stages[0].blendEnabled && shader->explicitlyDefined ) ? 0 : 1; s < shader->numStages; s++ ) {
+			if ( (qboolean)shader->stages[s].blendEnabled != transparentPass ) {
+				continue;
+			}
 			DrawBrushSurfaceExtraStage( shader, s, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord, fogPush, &extraRun );
 		}
 

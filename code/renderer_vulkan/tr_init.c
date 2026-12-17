@@ -340,7 +340,7 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 		int numEntities;
 		const refEntity_t *entities = R_GetSceneEntities( &numEntities );
 		vk_profile_zone_begin( VKPROF_ENTITIES );
-		vk_entity_draw_all( entities, numEntities, viewProj, fogPush, frustum, fd );
+		vk_entity_draw_all( entities, numEntities, viewProj, fogPush, frustum, fd, qfalse );
 		vk_draw3d_entity_markers( entities, numEntities, 16.0f, viewProj, fogPush );
 		vk_profile_zone_end( VKPROF_ENTITIES );
 	}
@@ -349,6 +349,12 @@ void R_RenderViewInternal( const refdef_t *fd ) {
 		vk_profile_zone_begin( VKPROF_TRANSPARENT );
 		vk_world_draw_transparent( viewProj, fogPush );
 		vk_profile_zone_end( VKPROF_TRANSPARENT );
+	}
+
+	{
+		int numEntities;
+		const refEntity_t *entities = R_GetSceneEntities( &numEntities );
+		vk_entity_draw_all( entities, numEntities, viewProj, fogPush, frustum, fd, qtrue );
 	}
 
 	// One-shot per real frame: only draws if some entity above actually stamped the stencil buffer.
