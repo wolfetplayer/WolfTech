@@ -18,6 +18,7 @@ typedef struct {
 	int firstIndex, numIndexes; // into bspWorld_t.drawIndexes; already-triangulated for PLANAR and TRIANGLE_SOUP
 
 	int patchWidth, patchHeight; // MST_PATCH only
+	int patchSubdiv;
 
 	int lightmapNum; // index into bspWorld_t.lightmapData, or -1 for vertex-lit/no lightmap
 

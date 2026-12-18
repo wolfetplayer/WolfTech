@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tr_local.h"
 #include "tr_shader.h"
 #include "tr_bsp.h"
+#include "tr_patch.h"
 #include "tr_fog.h"
 #include "tr_light.h"
 #include "tr_scene.h"
@@ -148,6 +149,7 @@ static void R_LoadSurfaces( const lump_t *l ) {
 		out->numIndexes = LittleLong( in->numIndexes );
 		out->patchWidth = LittleLong( in->patchWidth );
 		out->patchHeight = LittleLong( in->patchHeight );
+		out->patchSubdiv = 0;
 		out->lightmapNum = LittleLong( in->lightmapNum );
 		out->fogIndex = LittleLong( in->fogNum ) + 1;
 
@@ -461,6 +463,7 @@ void RE_LoadWorldMap( const char *name ) {
 	R_LoadDrawIndexes( &header->lumps[LUMP_DRAWINDEXES] );
 	ri.Printf( PRINT_ALL, "...bsp checkpoint: drawindexes (%d)\n", tr_world.numDrawIndexes );
 	R_LoadSurfaces( &header->lumps[LUMP_SURFACES] );
+	R_StitchPatchSurfaces();
 	ri.Printf( PRINT_ALL, "...bsp checkpoint: surfaces (%d)\n", tr_world.numSurfaces );
 	R_LoadFogs( &header->lumps[LUMP_FOGS], &header->lumps[LUMP_BRUSHES], &header->lumps[LUMP_BRUSHSIDES] );
 	ri.Printf( PRINT_ALL, "...bsp checkpoint: fog volumes (%d)\n", tr_world.numFogs - 1 );

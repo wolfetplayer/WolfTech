@@ -384,9 +384,31 @@ itemDef {
 		backcolor 1 1 1 .07
 	  	forecolor 1 1 1 1
 	  	visible 0
-		action { uiScript glCustom ; uiScript update "r_lodbias" }
+		action { uiScript glCustom }
 		mouseEnter { setitemcolor iadv_geodetail backcolor .3 0.5 0.2 .25 ; show tip_iadv_geodetail ; show tipbox }
 		mouseExit { setitemcolor iadv_geodetail backcolor 1 1 1 .07 ; hide tip_iadv_geodetail ; hide tipbox }
+	}
+
+	itemDef {
+		name iadv_curvedetail
+		group advanced
+		type ITEM_TYPE_MULTI
+		text "@SYSTEM_CURVEDETAIL_LABEL"
+		textfont UI_FONT_BIG
+		cvar "r_subdivisions"
+		cvarFloatList { "@SYSTEM_LEVEL_ULTRA" 1 "@SYSTEM_LEVEL_HIGH" 2 "@SYSTEM_LEVEL_MEDIUM" 4 "@SYSTEM_LEVEL_LOW" 12 "@SYSTEM_LEVEL_VERYLOW" 20 }
+		rect 0 57 443 16
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 224
+		textaligny 12
+		textscale .22
+		style WINDOW_STYLE_FILLED
+		backcolor 1 1 1 .07
+		forecolor 1 1 1 1
+		visible 0
+		action { uiScript glCustom }
+		mouseEnter { setitemcolor iadv_curvedetail backcolor .3 0.5 0.2 .25 ; show tip_iadv_curvedetail ; show tipbox }
+		mouseExit { setitemcolor iadv_curvedetail backcolor 1 1 1 .07 ; hide tip_iadv_curvedetail ; hide tipbox }
 	}
 
 	itemDef {
@@ -397,7 +419,7 @@ itemDef {
 		textfont UI_FONT_BIG
 		cvar "r_picmip2"
 		cvarFloatList { "@SYSTEM_LEVEL_LOW" 3 "@SYSTEM_LEVEL_NORMAL" 2 "@SYSTEM_LEVEL_HIGH" 1 "@SYSTEM_LEVEL_EXTRA" 0 }
-		rect 0 57 443 16
+		rect 0 76 443 16
 	  	textalign ITEM_ALIGN_RIGHT
 	  	textalignx 224
 	  	textaligny 12
@@ -419,7 +441,7 @@ itemDef {
 		textfont UI_FONT_BIG
 		cvar "r_picmip"
 		cvarFloatList { "@SYSTEM_LEVEL_LOW" 2 "@SYSTEM_LEVEL_NORMAL" 1 "@SYSTEM_LEVEL_HIGH" 0 }
-		rect 0 76 443 16
+		rect 0 95 443 16
 	  	textalign ITEM_ALIGN_RIGHT
 	  	textalignx 224
 	  	textaligny 12
@@ -441,7 +463,7 @@ itemDef {
 		textfont UI_FONT_BIG
 		cvar "r_texturemode"
 		cvarStrList { "@SYSTEM_TEXFILTER_BILINEAR", "GL_LINEAR_MIPMAP_NEAREST", "@SYSTEM_TEXFILTER_TRILINEAR", "GL_LINEAR_MIPMAP_LINEAR"  }
-		rect 0 95 443 16
+		rect 0 114 443 16
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 224
 		textaligny 12
@@ -463,7 +485,7 @@ itemDef {
 		textfont UI_FONT_BIG
 		cvar "r_ext_compressed_textures"
 		cvarFloatList		{ "@GENERAL_NO" 0 "@GENERAL_YES" 1 }
-		rect 0 114 443 16
+		rect 0 133 443 16
 	  	textalign ITEM_ALIGN_RIGHT
 	  	textalignx 224
 	  	textaligny 12
@@ -485,7 +507,7 @@ itemDef {
 		textfont UI_FONT_BIG
 		cvar "r_texturebits"
 		cvarFloatList { "@SYSTEM_LEVEL_DEFAULT" 0 "@SYSTEM_BITDEPTH_16" 16 "@SYSTEM_BITDEPTH_32" 32 }
-		rect 0 133 443 16
+		rect 0 152 443 16
 	  	textalign ITEM_ALIGN_RIGHT
 	  	textalignx 224
 	  	textaligny 12
@@ -507,7 +529,7 @@ itemDef {
 		textfont UI_FONT_BIG
 		cvar "r_bloom"
 		cvarFloatList { "@GENERAL_NO" 0 "@GENERAL_YES" 1 }
-		rect 0 152 443 16
+		rect 0 171 443 16
 	  	textalign ITEM_ALIGN_RIGHT
 	  	textalignx 224
 	  	textaligny 12
@@ -529,7 +551,7 @@ itemDef {
 		textfont UI_FONT_BIG
 		cvar "r_ext_multisample"
 		cvarFloatList		{ "@GENERAL_OFF" 0 "@SYSTEM_MSAA_2X" 2 "@SYSTEM_MSAA_4X" 4 "@SYSTEM_MSAA_8X" 8 "@SYSTEM_MSAA_16X" 16 }
-		rect 0 171 443 16
+		rect 0 190 443 16
 	  	textalign ITEM_ALIGN_RIGHT
 	  	textalignx 224
 	  	textaligny 12
@@ -550,8 +572,8 @@ itemDef {
 		text "@SYSTEM_ANISOTROPIC_LABEL"
 		textfont UI_FONT_BIG
 		cvar "r_ext_max_anisotropy"
-		cvarFloatList		{ "@GENERAL_OFF" 0 "@SYSTEM_ANISO_2X" 2 "@SYSTEM_ANISO_4X" 4 "@SYSTEM_ANISO_8X" 8 "@SYSTEM_ANISO_16X" 16 }
-		rect 0 190 443 16
+		cvarFloatList		{ "@GENERAL_OFF" 1 "@SYSTEM_ANISO_2X" 2 "@SYSTEM_ANISO_4X" 4 "@SYSTEM_ANISO_8X" 8 "@SYSTEM_ANISO_16X" 16 }
+		rect 0 209 443 16
 	  	textalign ITEM_ALIGN_RIGHT
 	  	textalignx 224
 	  	textaligny 12
@@ -575,7 +597,7 @@ itemDef {
 		textalign ITEM_ALIGN_CENTER
 		textalignx 221
 		textaligny 14
-		rect 0 214 443 20
+		rect 0 233 443 20
 		style WINDOW_STYLE_FILLED
 		backcolor 1 1 1 .07
 		forecolor 1 1 1 1
@@ -1876,6 +1898,22 @@ itemDef {
 		style WINDOW_STYLE_EMPTY
 		rect 10 330 423 30
 		text "@SYSTEM_TIP_GEODETAIL"
+		textfont UI_FONT_BIG
+		textscale .2
+		textalign ITEM_ALIGN_LEFT
+		textalignx 0
+		textaligny 20
+		forecolor 1 1 1 1
+		visible 0
+		decoration
+	}
+
+	itemDef {
+		name tip_iadv_curvedetail
+		group grpIngameSystemTip
+		style WINDOW_STYLE_EMPTY
+		rect 10 330 423 30
+		text "@SYSTEM_TIP_CURVEDETAIL"
 		textfont UI_FONT_BIG
 		textscale .2
 		textalign ITEM_ALIGN_LEFT

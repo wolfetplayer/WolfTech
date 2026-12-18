@@ -70,6 +70,16 @@ static uint32_t s_numCachedVerts;
 static uint32_t *s_cachedIndices;
 static uint32_t s_numCachedIndices;
 
+typedef struct {
+	drawVert_t *verts;
+	int *indices;
+	int numVerts;
+	int numIndices;
+} patchTessCache_t;
+
+static patchTessCache_t *s_patchTessCache;
+static int s_numPatchTessCache;
+
 static VkBuffer s_staticVertexBuffer;
 static VkDeviceMemory s_staticVertexMemory;
 static VkBuffer s_staticIndexBuffer;
@@ -380,8 +390,68 @@ static void destroy_dynamic_vertex_buffer( VkBuffer buf, VkDeviceMemory mem, voi
 	}
 }
 
+static void FreePatchTessCache( void ) {
+	int i;
+
+	if ( !s_patchTessCache ) {
+		s_numPatchTessCache = 0;
+		return;
+	}
+	for ( i = 0; i < s_numPatchTessCache; i++ ) {
+		free( s_patchTessCache[i].verts );
+		free( s_patchTessCache[i].indices );
+	}
+	free( s_patchTessCache );
+	s_patchTessCache = NULL;
+	s_numPatchTessCache = 0;
+}
+
+static void BuildPatchTessCache( void ) {
+	int i;
+
+	FreePatchTessCache();
+	s_numPatchTessCache = tr_world.numSurfaces;
+	if ( s_numPatchTessCache <= 0 ) {
+		return;
+	}
+	s_patchTessCache = (patchTessCache_t *)calloc( (size_t)s_numPatchTessCache, sizeof( patchTessCache_t ) );
+	if ( !s_patchTessCache ) {
+		s_numPatchTessCache = 0;
+		return;
+	}
+	for ( i = 0; i < s_numPatchTessCache; i++ ) {
+		const bspSurface_t *surf = &tr_world.surfaces[i];
+		patchTessCache_t *cache = &s_patchTessCache[i];
+		int pv, pi;
+
+		if ( surf->surfaceType != MST_PATCH ) {
+			continue;
+		}
+		pv = R_PatchTessVertCount( surf->patchWidth, surf->patchHeight, surf->patchSubdiv );
+		pi = R_PatchTessIndexCount( surf->patchWidth, surf->patchHeight, surf->patchSubdiv );
+		if ( pv <= 0 || pi <= 0 ) {
+			continue;
+		}
+		cache->verts = (drawVert_t *)malloc( (size_t)pv * sizeof( drawVert_t ) );
+		cache->indices = (int *)malloc( (size_t)pi * sizeof( int ) );
+		if ( !cache->verts || !cache->indices ) {
+			free( cache->verts );
+			free( cache->indices );
+			cache->verts = NULL;
+			cache->indices = NULL;
+			continue;
+		}
+		R_TessellatePatch( &tr_world.drawVerts[surf->firstVert], surf->patchWidth, surf->patchHeight,
+			surf->patchSubdiv, cache->verts, cache->indices );
+		cache->numVerts = pv;
+		cache->numIndices = pi;
+	}
+}
+
 void vk_world_clear( void ) {
 	int i;
+
+	FreePatchTessCache();
 
 	destroy_dynamic_vertex_buffer( s_dynLMBuffer, s_dynLMMemory, s_dynLMMapped );
 	s_dynLMBuffer = VK_NULL_HANDLE; s_dynLMMemory = VK_NULL_HANDLE; s_dynLMMapped = NULL;
@@ -583,8 +653,8 @@ static void CopyVertex( vkWorldVertex_t *out, const drawVert_t *in ) {
 	pack_snorm16_3( lightDir, out->lightdir );
 }
 
-// Appends one surface's triangles into verts/indexes, tessellating patches on the fly; returns its index range.
-static void EmitSurfaceGeometry( const bspSurface_t *surf, vkWorldVertex_t *verts, uint32_t *nextVertSlot,
+// Appends one surface's triangles into verts/indexes using cached patch tessellation; returns its index range.
+static void EmitSurfaceGeometry( const bspSurface_t *surf, int surfIdx, vkWorldVertex_t *verts, uint32_t *nextVertSlot,
 								  uint32_t *indexes, uint32_t *writeOffset,
 								  uint32_t *outFirstIndex, uint32_t *outIndexCount ) {
 	uint32_t firstIndex = *writeOffset;
@@ -596,25 +666,20 @@ static void EmitSurfaceGeometry( const bspSurface_t *surf, vkWorldVertex_t *vert
 			indexes[(*writeOffset)++] = (uint32_t)( surf->firstVert + tr_world.drawIndexes[surf->firstIndex + i] );
 		}
 	} else if ( surf->surfaceType == MST_PATCH ) {
-		int pv = R_PatchTessVertCount( &tr_world.drawVerts[surf->firstVert], surf->patchWidth, surf->patchHeight );
-		int pi = R_PatchTessIndexCount( &tr_world.drawVerts[surf->firstVert], surf->patchWidth, surf->patchHeight );
+		const patchTessCache_t *cache = ( s_patchTessCache && surfIdx >= 0 && surfIdx < s_numPatchTessCache ) ?
+			&s_patchTessCache[surfIdx] : NULL;
 		uint32_t vertBase = *nextVertSlot;
-		drawVert_t *tessVerts = malloc( pv * sizeof( drawVert_t ) );
-		int *localIdx = malloc( pi * sizeof( int ) );
 
-		R_TessellatePatch( &tr_world.drawVerts[surf->firstVert], surf->patchWidth, surf->patchHeight, tessVerts, localIdx );
+		if ( cache && cache->verts && cache->indices && cache->numVerts > 0 && cache->numIndices > 0 ) {
+			for ( i = 0; i < cache->numVerts; i++ ) {
+				CopyVertex( &verts[vertBase + (uint32_t)i], &cache->verts[i] );
+			}
+			*nextVertSlot += (uint32_t)cache->numVerts;
 
-		for ( i = 0; i < pv; i++ ) {
-			CopyVertex( &verts[vertBase + (uint32_t)i], &tessVerts[i] );
+			for ( i = 0; i < cache->numIndices; i++ ) {
+				indexes[(*writeOffset)++] = vertBase + (uint32_t)cache->indices[i];
+			}
 		}
-		*nextVertSlot += (uint32_t)pv;
-
-		for ( i = 0; i < pi; i++ ) {
-			indexes[(*writeOffset)++] = vertBase + (uint32_t)localIdx[i];
-		}
-
-		free( tessVerts );
-		free( localIdx );
 	}
 
 	*outFirstIndex = firstIndex;
@@ -1656,6 +1721,8 @@ void vk_world_build( void ) {
 		return;
 	}
 
+	BuildPatchTessCache();
+
 	// Independent of the normal batch/surfRef system below -- a map with foliage but no other
 	// drawable surfaces would otherwise never get here (see the numDrawable==0 early return further down).
 	BuildFoliageCache();
@@ -1689,13 +1756,13 @@ void vk_world_build( void ) {
 		if ( surf->surfaceType == MST_PLANAR || surf->surfaceType == MST_TRIANGLE_SOUP ) {
 			totalIndexCount += (uint32_t)surf->numIndexes;
 		} else if ( surf->surfaceType == MST_PATCH ) {
-			int pv = R_PatchTessVertCount( &tr_world.drawVerts[surf->firstVert], surf->patchWidth, surf->patchHeight );
-			int pi = R_PatchTessIndexCount( &tr_world.drawVerts[surf->firstVert], surf->patchWidth, surf->patchHeight );
-			if ( pv <= 0 || pi <= 0 ) {
+			const patchTessCache_t *cache = ( s_patchTessCache && surfIdx >= 0 && surfIdx < s_numPatchTessCache ) ?
+				&s_patchTessCache[surfIdx] : NULL;
+			if ( !cache || cache->numVerts <= 0 || cache->numIndices <= 0 ) {
 				continue; // malformed control grid
 			}
-			totalPatchVertCount += (uint32_t)pv;
-			totalIndexCount += (uint32_t)pi;
+			totalPatchVertCount += (uint32_t)cache->numVerts;
+			totalIndexCount += (uint32_t)cache->numIndices;
 		} else {
 			continue; // flare/foliage: not drawable yet
 		}
@@ -1870,7 +1937,7 @@ void vk_world_build( void ) {
 				curLightmapIdx = lightmapIdx;
 			}
 
-			EmitSurfaceGeometry( surf, verts, &nextVertSlot, indexes, &writeOffset, &firstIndex, &indexCount );
+			EmitSurfaceGeometry( surf, sIdx, verts, &nextVertSlot, indexes, &writeOffset, &firstIndex, &indexCount );
 
 			surfRefs[numSurfRefs].surfaceIndex = sIdx;
 			surfRefs[numSurfRefs].firstIndex = firstIndex;
@@ -2617,8 +2684,6 @@ void vk_world_draw_brushmodel( const refEntity_t *ent, int bmodelIndex, const fl
 		const drawVert_t *rawVerts;
 		const int *indexes;
 		int numVerts, numIndexes;
-		drawVert_t *tessVerts = NULL;
-		int *tessIdx = NULL;
 
 		if ( !shader || shader->isSky || shader->numStages < 1 ) {
 			continue;
@@ -2633,25 +2698,21 @@ void vk_world_draw_brushmodel( const refEntity_t *ent, int bmodelIndex, const fl
 			indexes = &tr_world.drawIndexes[surf->firstIndex];
 			numIndexes = surf->numIndexes;
 		} else if ( surf->surfaceType == MST_PATCH ) {
-			int pv = R_PatchTessVertCount( &tr_world.drawVerts[surf->firstVert], surf->patchWidth, surf->patchHeight );
-			int pi = R_PatchTessIndexCount( &tr_world.drawVerts[surf->firstVert], surf->patchWidth, surf->patchHeight );
-			if ( pv <= 0 || pi <= 0 || pv > BRUSH_SURF_MAX_VERTS ) {
-				continue; // malformed control grid, or too large for the scratch buffer
+			const patchTessCache_t *cache = ( s_patchTessCache && surfIdx >= 0 && surfIdx < s_numPatchTessCache ) ?
+				&s_patchTessCache[surfIdx] : NULL;
+			if ( !cache || !cache->verts || !cache->indices || cache->numVerts <= 0 || cache->numIndices <= 0 ||
+				 cache->numVerts > BRUSH_SURF_MAX_VERTS ) {
+				continue;
 			}
-			tessVerts = malloc( pv * sizeof( drawVert_t ) );
-			tessIdx = malloc( pi * sizeof( int ) );
-			R_TessellatePatch( &tr_world.drawVerts[surf->firstVert], surf->patchWidth, surf->patchHeight, tessVerts, tessIdx );
-			numVerts = pv;
-			rawVerts = tessVerts;
-			indexes = tessIdx;
-			numIndexes = pi;
+			numVerts = cache->numVerts;
+			rawVerts = cache->verts;
+			indexes = cache->indices;
+			numIndexes = cache->numIndices;
 		} else {
 			continue; // flare/foliage: not drawable
 		}
 
 		if ( numVerts > BRUSH_SURF_MAX_VERTS ) {
-			if ( tessVerts ) free( tessVerts );
-			if ( tessIdx ) free( tessIdx );
 			continue;
 		}
 
@@ -2667,8 +2728,6 @@ void vk_world_draw_brushmodel( const refEntity_t *ent, int bmodelIndex, const fl
 			DrawBrushSurfaceExtraStage( shader, s, s_brushVertScratch, indexes, numIndexes, ent->shaderRGBA, ent->shaderTexCoord, fogPush, &extraRun );
 		}
 
-		if ( tessVerts ) free( tessVerts );
-		if ( tessIdx ) free( tessIdx );
 	}
 
 	FlushBrushStage0Run( &stage0Run );

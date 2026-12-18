@@ -4882,18 +4882,6 @@ static void UI_Update( const char *name ) {
 			trap_Cvar_SetValue( "r_stencilbits", 8 );
 			break;
 		}
-	} else if ( Q_stricmp( name, "r_lodbias" ) == 0 ) {
-		switch ( val ) {
-		case 0:
-			trap_Cvar_SetValue( "r_subdivisions", 4 );
-			break;
-		case 1:
-			trap_Cvar_SetValue( "r_subdivisions", 12 );
-			break;
-		case 2:
-			trap_Cvar_SetValue( "r_subdivisions", 20 );
-			break;
-		}
 	} else if ( Q_stricmp( name, "ui_glCustom" ) == 0 ) {
 		switch ( val ) {
 		case 0:     // high quality
@@ -5049,7 +5037,7 @@ static void UI_Update( const char *name ) {
 		trap_Cvar_SetValue( "r_dlightRays", val );
 	} else if ( Q_stricmp( name, "r_ext_max_anisotropy" ) == 0 ) {
 		// level alone does nothing without the master extension toggle also on
-		trap_Cvar_SetValue( "r_ext_texture_filter_anisotropic", val > 0 ? 1 : 0 );
+		trap_Cvar_SetValue( "r_ext_texture_filter_anisotropic", val > 1 ? 1 : 0 );
 	} else if ( Q_stricmp( name, "r_colorGradeLUT" ) == 0 ) {
 		// path cvar -- flips r_colorGrading based on whether neutral was picked
 		char lutPath[MAX_QPATH];
