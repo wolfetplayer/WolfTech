@@ -245,6 +245,7 @@ flame_zomb2
 
 	death
 	{
+	    dropitem holdable_cross 30000 30 10
 	}
 
 }
