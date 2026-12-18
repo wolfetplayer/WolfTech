@@ -2020,8 +2020,10 @@ qboolean AICast_ScriptAction_DropItem( cast_state_t *cs, char *params ) {
 	char name[MAX_QPATH];
 	char lifeStr[32];
 	char probStr[4];
+	char waveStr[16];
 	int lifetimeMs = 0;
 	int dropChance = 100;
+	int minWave = 0;
 	int num;
 
 	if ( !cs ) {
@@ -2037,14 +2039,15 @@ qboolean AICast_ScriptAction_DropItem( cast_state_t *cs, char *params ) {
 	name[0] = '\0';
 	lifeStr[0] = '\0';
 	probStr[0] = '\0';
+	waveStr[0] = '\0';
 
-	num = sscanf( params, "%s %31s %3s", name, lifeStr, probStr );
+	num = sscanf( params, "%s %31s %3s %15s", name, lifeStr, probStr, waveStr );
 	if ( num < 1 || !name[0] ) {
 		G_Error( "AI Scripting: dropitem - missing item name" );
 		return qfalse;
 	}
 
-	if ( num == 2 && lifeStr[0] ) {
+	if ( num >= 2 && lifeStr[0] ) {
 		lifetimeMs = atoi( lifeStr );
 		if ( lifetimeMs < 0 ) lifetimeMs = 0;
 	}
@@ -2055,10 +2058,19 @@ qboolean AICast_ScriptAction_DropItem( cast_state_t *cs, char *params ) {
 		if ( dropChance > 100 ) dropChance = 100;
 	}
 
+	if ( num >= 4 && waveStr[0] ) {
+		minWave = atoi( waveStr );
+		if ( minWave < 0 ) minWave = 0;
+	}
+
 	item = BG_FindItem2( name );
 	if ( !item ) {
 		G_Error( "AI Scripting: dropitem %s, unknown item", name );
 		return qfalse;
+	}
+
+	if ( minWave > 0 && g_gametype.integer == GT_COOP_SURVIVAL && svParams.waveCount < minWave ) {
+		return qtrue;
 	}
 
 	G_DropSpecifiedItem( ent, item, lifetimeMs, dropChance );
