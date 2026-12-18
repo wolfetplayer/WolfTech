@@ -199,6 +199,9 @@ typedef struct shader_s {
 	float portalRange;   // distance (world units) the portal entity may sit from this surface's plane; see tr_portal.c
 
 	fogParms_t fogParms;
+	qboolean hasFogVars;
+	vec3_t fogVarsColor;
+	float fogVarsDensity;
 
 	vec4_t distanceCull;
 

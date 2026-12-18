@@ -63,6 +63,7 @@ static void R_LoadShaders( const lump_t *l ) {
 		out->surfaceFlags = LittleLong( in->surfaceFlags );
 		out->contentFlags = LittleLong( in->contentFlags );
 		out->shader = RE_RegisterShaderInternal( out->shaderName, qfalse );
+		R_ApplyShaderFogVars( R_GetShaderByHandle( out->shader ) );
 	}
 }
 

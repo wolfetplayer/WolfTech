@@ -18,6 +18,8 @@ void R_InitFog( void ) {
 	memset( s_fog, 0, sizeof( s_fog ) );
 	s_frameTime = 0;
 	s_activeBSPFog = 0;
+	ri.Cvar_Get( "r_mapFogColor", "0", CVAR_ROM );
+	ri.Cvar_Set( "r_mapFogColor", "0" );
 }
 
 void R_SetBSPFogForPoint( const vec3_t point ) {
@@ -85,6 +87,20 @@ void R_SetFog( int fogvar, int var1, int var2, float r, float g, float b, float 
 	s_fog[FOG_TARGET].finishTime = s_frameTime + var2;
 }
 
+void R_ApplyShaderFogVars( const shader_t *shader ) {
+	int fogFar;
+
+	if ( !shader || !shader->hasFogVars ) {
+		return;
+	}
+
+	fogFar = shader->fogVarsDensity >= 1.0f ? (int)shader->fogVarsDensity : 5;
+	R_SetFog( FOG_MAP, 0, fogFar, shader->fogVarsColor[0], shader->fogVarsColor[1], shader->fogVarsColor[2], shader->fogVarsDensity );
+	ri.Cvar_Set( "r_mapFogColor", va( "0 %d %f %f %f %f 0", fogFar, shader->fogVarsDensity,
+		shader->fogVarsColor[0], shader->fogVarsColor[1], shader->fogVarsColor[2] ) );
+	R_SetFog( FOG_CMD_SWITCHFOG, FOG_MAP, 50, 0, 0, 0, 0 );
+}
+
 // Ports R_SetFrameFog's lerp; a transition between dissimilar fog modes snaps straight to the target instead of fading.
 static qboolean ResolveCurrentFog( glfog_t *out ) {
 	if ( !s_fog[FOG_TARGET].registered ) {
@@ -116,21 +132,30 @@ static qboolean ResolveCurrentFog( glfog_t *out ) {
 	return qtrue;
 }
 
-void R_GetFogPushConstants( const vec3_t camPos, float out[12] ) {
+void R_GetFogPushConstants( const vec3_t camPos, qboolean portalView, float out[12] ) {
 	glfog_t current;
 	qboolean active;
 
 	out[0] = camPos[0]; out[1] = camPos[1]; out[2] = camPos[2]; out[3] = 0.0f;
 
-	if ( s_activeBSPFog ) {
+	if ( portalView ) {
+		if ( !s_fog[FOG_PORTALVIEW].registered ) {
+			out[4] = out[5] = out[6] = out[7] = 0.0f;
+			out[8] = out[9] = out[10] = 0.0f;
+			out[11] = 0.0f;
+			return;
+		}
+		current = s_fog[FOG_PORTALVIEW];
+		active = qtrue;
+	} else if ( s_activeBSPFog ) {
 		const bspFog_t *fog = &tr_world.fogs[s_activeBSPFog];
 		out[4] = fog->color[0]; out[5] = fog->color[1]; out[6] = fog->color[2]; out[7] = 0.0f;
 		out[8] = 0.0f; out[9] = ( fog->depthForOpaque > 0.0f ) ? fog->depthForOpaque : 512.0f; out[10] = 0.0f; // linear
 		out[11] = 1.0f;
 		return;
+	} else {
+		active = ResolveCurrentFog( &current );
 	}
-
-	active = ResolveCurrentFog( &current );
 
 	if ( !active ) {
 		out[4] = out[5] = out[6] = out[7] = 0.0f;

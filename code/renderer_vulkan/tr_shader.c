@@ -8,6 +8,7 @@
 #include "tr_local.h"
 #include "tr_shader.h"
 #include "tr_bsp.h"
+#include "tr_fog.h"
 #include "glConfig.h"
 
 static shader_t shaders[MAX_SHADERS];
@@ -757,6 +758,18 @@ static qboolean ParseShader( const char *name, char **text ) {
 				tempShader.distanceCull[0] = tempShader.distanceCull[1] = tempShader.distanceCull[2] = tempShader.distanceCull[3] = 0.0f;
 			}
 			SkipRestOfLine( text );
+		} else if ( !Q_stricmp( token, "fogvars" ) ) {
+			int i;
+			token = COM_ParseExt( text, qfalse );
+			for ( i = 0; i < 3; i++ ) {
+				token = COM_ParseExt( text, qfalse );
+				tempShader.fogVarsColor[i] = (float)atof( token );
+			}
+			token = COM_ParseExt( text, qfalse );
+			token = COM_ParseExt( text, qfalse );
+			tempShader.fogVarsDensity = (float)atof( token );
+			tempShader.hasFogVars = qtrue;
+			SkipRestOfLine( text );
 		} else if ( !Q_stricmp( token, "fogParms" ) ) {
 			int i;
 			token = COM_ParseExt( text, qfalse ); // opening '('
@@ -1066,6 +1079,9 @@ qhandle_t R_GetShaderWithoutLightmap( qhandle_t source ) {
 	out->contentFlags = src->contentFlags;
 	out->sort = src->sort;
 	out->fogParms = src->fogParms;
+	out->hasFogVars = src->hasFogVars;
+	VectorCopy( src->fogVarsColor, out->fogVarsColor );
+	out->fogVarsDensity = src->fogVarsDensity;
 	memcpy( out->distanceCull, src->distanceCull, sizeof( out->distanceCull ) );
 
 	out->numDeforms = src->numDeforms;
