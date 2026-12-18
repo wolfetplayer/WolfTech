@@ -6,9 +6,6 @@
 #include "tr_image.h"
 
 float vk_getMaxAnisotropy( void );
-void vk_getTextureMode( VkFilter *magFilter, VkFilter *minFilter, VkSamplerMipmapMode *mipmapMode, qboolean *useMipmaps );
-void vk_create_sampler( VkSamplerAddressMode address_mode, qboolean hasMipmaps, VkSampler *outSampler );
-void vk_apply_texture_mode( void );
 
 uint32_t vk_find_memory_type( uint32_t type_bits, VkMemoryPropertyFlags properties );
 uint32_t vk_find_memory_type_preferred( uint32_t type_bits, VkMemoryPropertyFlags preferred, VkMemoryPropertyFlags fallback );

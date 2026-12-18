@@ -682,11 +682,6 @@ uint32_t vk_bindlessSamplerIndex( qboolean mipmap, qboolean clampToEdge ) {
 
 static void CreateBindlessSamplers( void ) {
 	int i;
-	VkFilter magFilter, minFilter;
-	VkSamplerMipmapMode mipmapMode;
-	qboolean useMipmaps;
-
-	vk_getTextureMode( &magFilter, &minFilter, &mipmapMode, &useMipmaps );
 
 	for ( i = 0; i < VK_BINDLESS_NUM_SAMPLERS; i++ ) {
 		qboolean mipmap = ( i & 1 ) != 0;
@@ -697,66 +692,22 @@ static void CreateBindlessSamplers( void ) {
 		sampler_desc.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
 		sampler_desc.pNext = NULL;
 		sampler_desc.flags = 0;
-		sampler_desc.magFilter = magFilter;
-		sampler_desc.minFilter = minFilter;
-		sampler_desc.mipmapMode = mipmapMode;
+		sampler_desc.magFilter = VK_FILTER_LINEAR;
+		sampler_desc.minFilter = VK_FILTER_LINEAR;
+		sampler_desc.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
 		sampler_desc.addressModeU = address_mode;
 		sampler_desc.addressModeV = address_mode;
 		sampler_desc.addressModeW = address_mode;
 		sampler_desc.mipLodBias = 0.0f;
 		sampler_desc.maxAnisotropy = vk_getMaxAnisotropy();
-		sampler_desc.anisotropyEnable = ( sampler_desc.maxAnisotropy > 1.0f && magFilter == VK_FILTER_LINEAR && minFilter == VK_FILTER_LINEAR ) ? VK_TRUE : VK_FALSE;
+		sampler_desc.anisotropyEnable = ( sampler_desc.maxAnisotropy > 1.0f ) ? VK_TRUE : VK_FALSE;
 		sampler_desc.compareEnable = VK_FALSE;
 		sampler_desc.compareOp = VK_COMPARE_OP_ALWAYS;
 		sampler_desc.minLod = 0.0f;
-		sampler_desc.maxLod = ( useMipmaps && mipmap ) ? VK_LOD_CLAMP_NONE : 0.0f;
+		sampler_desc.maxLod = mipmap ? VK_LOD_CLAMP_NONE : 0.0f;
 		sampler_desc.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
 		sampler_desc.unnormalizedCoordinates = VK_FALSE;
 		VK_CHECK( qvkCreateSampler( vk.device, &sampler_desc, NULL, &vk.bindless_samplers[i] ) );
-	}
-}
-
-static void UpdateBindlessSamplerDescriptors( void ) {
-	int i;
-	VkDescriptorImageInfo samplerInfo[VK_BINDLESS_NUM_SAMPLERS];
-	VkWriteDescriptorSet write;
-
-	for ( i = 0; i < VK_BINDLESS_NUM_SAMPLERS; i++ ) {
-		samplerInfo[i].sampler = vk.bindless_samplers[i];
-		samplerInfo[i].imageView = VK_NULL_HANDLE;
-		samplerInfo[i].imageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	}
-
-	write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	write.pNext = NULL;
-	write.dstSet = vk.bindless_set;
-	write.dstBinding = 1;
-	write.dstArrayElement = 0;
-	write.descriptorCount = VK_BINDLESS_NUM_SAMPLERS;
-	write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-	write.pImageInfo = samplerInfo;
-	write.pBufferInfo = NULL;
-	write.pTexelBufferView = NULL;
-	qvkUpdateDescriptorSets( vk.device, 1, &write, 0, NULL );
-}
-
-void vk_textureModeChanged( void ) {
-	int i;
-
-	if ( vk.bindless ) {
-		for ( i = 0; i < VK_BINDLESS_NUM_SAMPLERS; i++ ) {
-			if ( vk.bindless_samplers[i] != VK_NULL_HANDLE ) {
-				qvkDestroySampler( vk.device, vk.bindless_samplers[i], NULL );
-				vk.bindless_samplers[i] = VK_NULL_HANDLE;
-			}
-		}
-		CreateBindlessSamplers();
-		UpdateBindlessSamplerDescriptors();
-	}
-
-	if ( s_multiTexDescriptorPool != VK_NULL_HANDLE ) {
-		qvkResetDescriptorPool( vk.device, s_multiTexDescriptorPool, 0 );
-		vk_resetMultiTexDescriptorCache();
 	}
 }
 
@@ -828,7 +779,28 @@ void vk_createBindlessResources( void ) {
 		VK_CHECK( qvkAllocateDescriptorSets( vk.device, &allocInfo, &vk.bindless_set ) );
 	}
 
-	UpdateBindlessSamplerDescriptors();
+	{
+		VkDescriptorImageInfo samplerInfo[VK_BINDLESS_NUM_SAMPLERS];
+		VkWriteDescriptorSet write;
+
+		for ( i = 0; i < VK_BINDLESS_NUM_SAMPLERS; i++ ) {
+			samplerInfo[i].sampler = vk.bindless_samplers[i];
+			samplerInfo[i].imageView = VK_NULL_HANDLE;
+			samplerInfo[i].imageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		}
+
+		write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		write.pNext = NULL;
+		write.dstSet = vk.bindless_set;
+		write.dstBinding = 1;
+		write.dstArrayElement = 0;
+		write.descriptorCount = VK_BINDLESS_NUM_SAMPLERS;
+		write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+		write.pImageInfo = samplerInfo;
+		write.pBufferInfo = NULL;
+		write.pTexelBufferView = NULL;
+		qvkUpdateDescriptorSets( vk.device, 1, &write, 0, NULL );
+	}
 
 	{
 		VkPushConstantRange push_range;

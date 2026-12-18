@@ -132,7 +132,6 @@ void vk_destroyPipelineCache( void );
 
 void vk_createBindlessResources( void );
 void vk_destroyBindlessResources( void );
-void vk_textureModeChanged( void );
 VkPipeline vk_getPipeline2DBindless( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend );
 VkPipeline vk_getPipeline2DBindlessUI( VkBool32 blendEnable, VkBlendFactor srcBlend, VkBlendFactor dstBlend );
 uint32_t vk_bindlessSamplerIndex( qboolean mipmap, qboolean clampToEdge );
