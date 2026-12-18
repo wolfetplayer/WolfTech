@@ -1672,9 +1672,6 @@ void vk_world_build( void ) {
 		if ( tr_world.shaders[surf->shaderNum].surfaceFlags & SURF_NODRAW ) {
 			continue;
 		}
-		if ( surfShader->numStages < 1 ) {
-			continue;
-		}
 
 		if ( surfShader->isSky ) {
 			// Sky-shaded surfaces aren't batched/drawn here -- vk_sky.c paints the whole box every frame instead.
@@ -2969,9 +2966,6 @@ void vk_world_draw( const float mvp[16], const float fogPush[12] ) {
 		if ( batch->descriptor == VK_NULL_HANDLE ) {
 			continue;
 		}
-		if ( shader->numStages < 1 ) {
-			continue;
-		}
 		s_fogShader = shader;
 		if ( IsTransparentBatch( shader ) ) {
 			continue; // drawn later by vk_world_draw_transparent, after opaque entities
@@ -3368,7 +3362,7 @@ void vk_world_draw_transparent( const float mvp[16], const float fogPush[12] ) {
 		shader_t *shader = R_GetShaderByHandle( batch->shader );
 		int s;
 
-		if ( batch->descriptor == VK_NULL_HANDLE || shader->numStages < 1 || !IsTransparentBatch( shader ) ) {
+		if ( batch->descriptor == VK_NULL_HANDLE || !IsTransparentBatch( shader ) ) {
 			continue;
 		}
 		s_fogShader = shader;

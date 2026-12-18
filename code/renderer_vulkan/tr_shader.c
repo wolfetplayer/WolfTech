@@ -12,7 +12,6 @@
 
 static shader_t shaders[MAX_SHADERS];
 static int numShaders;
-static cvar_t *r_detailTextures;
 
 #define SHADER_HASH_SIZE 16384
 static int shaderHashTable[SHADER_HASH_SIZE];
@@ -171,7 +170,6 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 	waveForm_t alphaWave;
 	byte constantColor[4];
 	qboolean isLightmapStage = qfalse;
-	qboolean isDetailStage = qfalse;
 	qboolean isWhiteImageStage = qfalse;
 	qboolean clampToEdge = qfalse;
 	qboolean isFogged = qtrue;
@@ -388,8 +386,6 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 		} else if ( !Q_stricmp( token, "nodepthtest" ) ) {
 			depthFunc = DFUNC_ALWAYS;
 			noDepthTest = qtrue;
-		} else if ( !Q_stricmp( token, "detail" ) ) {
-			isDetailStage = qtrue;
 		} else if ( !Q_stricmp( token, "fog" ) ) {
 			token = COM_ParseExt( text, qfalse );
 			isFogged = Q_stricmp( token, "off" ) ? qtrue : qfalse;
@@ -413,7 +409,6 @@ static void ParseStage( shaderStage_t *stage, char **text ) {
 	stage->alphaTestFunc = alphaTestFunc;
 	stage->depthFunc = depthFunc;
 	stage->isLightmap = isLightmapStage;
-	stage->isDetail = isDetailStage;
 	stage->isFogged = isFogged;
 
 	stage->depthWrite = depthWriteExplicit || ( !hasBlend && !noDepthTest );
@@ -609,28 +604,6 @@ static void ParseSurfaceParm( shader_t *shader, char **text ) {
 	}
 }
 
-static int FilterDetailStages( shader_t *shader, int numStages ) {
-	int in, out;
-
-	if ( !r_detailTextures || r_detailTextures->integer ) {
-		return numStages;
-	}
-
-	for ( in = 0, out = 0; in < numStages; in++ ) {
-		if ( shader->stages[in].isDetail ) {
-			continue;
-		}
-		if ( out != in ) {
-			shader->stages[out] = shader->stages[in];
-		}
-		out++;
-	}
-	if ( out < numStages ) {
-		memset( &shader->stages[out], 0, (size_t)( numStages - out ) * sizeof( shader->stages[0] ) );
-	}
-	return out;
-}
-
 // qfalse if the shader had no usable stage (e.g. sky/portal-only).
 static qboolean ParseShader( const char *name, char **text ) {
 	char *token;
@@ -786,7 +759,6 @@ static qboolean ParseShader( const char *name, char **text ) {
 	} else {
 		tempShader.numStages = ( rawStageCount < MAX_SHADER_STAGES ) ? rawStageCount : MAX_SHADER_STAGES;
 	}
-	tempShader.numStages = FilterDetailStages( &tempShader, tempShader.numStages );
 
 	if ( numShaders >= MAX_SHADERS ) {
 		ri.Printf( PRINT_WARNING, "MAX_SHADERS hit, dropping shader '%s'\n", name );
@@ -891,8 +863,6 @@ static void ScanAndLoadShaderFiles( void ) {
 
 void R_InitShaders( void ) {
 	shader_t *def;
-
-	r_detailTextures = ri.Cvar_Get( "r_detailTextures", "1", CVAR_ARCHIVE | CVAR_LATCH );
 
 	memset( shaders, 0, sizeof( shaders ) );
 	numShaders = 0;
