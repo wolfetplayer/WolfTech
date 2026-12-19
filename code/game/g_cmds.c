@@ -1,4 +1,4 @@
-﻿/*
+/*
 ===========================================================================
 
 Return to Castle Wolfenstein single player GPL Source Code
@@ -576,16 +576,6 @@ void Cmd_Notarget_f( gentity_t *ent ) {
 	trap_SendServerCommand( ent - g_entities, va( "print \"%s\"", msg ) );
 }
 
-/*
-==================
-Cmd_ForceSpecialWave_f
-
-Dev/test command: forces the next survival wave to start as a special wave,
-bypassing the normal cooldown/chance gating. One-shot.
-
-argv(0) forcespecialwave
-==================
-*/
 void Cmd_ForceSpecialWave_f( gentity_t *ent ) {
 	if ( !CheatsOk( ent ) ) {
 		return;
@@ -3278,4 +3268,3 @@ void ClientCommand( int clientNum ) {
 		trap_SendServerCommand( clientNum, va( "print \"unknown cmd %s\n\"", cmd ) );
 	}
 }
-

@@ -2,7 +2,7 @@
 {
 "classname" "script_multiplayer"
 "scriptname" "game_manager"
-"specialWaveType" "zombie_ghost"
+"specialWaveType" "loper_special"
 }
 
 {
@@ -14,4 +14,3 @@
 "classname" "target_relay"
 "scriptname" "thunderstuff"
 }
-

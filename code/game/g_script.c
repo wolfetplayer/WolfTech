@@ -914,10 +914,6 @@ void SP_script_camera( gentity_t *ent ) {
   This is used to script multiplayer maps.  Entity not displayed in game.
 
 "scriptname" name used for scripting purposes (REQUIRED)
-"specialWaveType" (game_manager only, GT_COOP_SURVIVAL) space-separated list of special-wave
-	enemies this map should feature, e.g. "loper_special zombie_ghost" (one is picked at random
-	each special wave). Recognized names: loper_special, zombie_ghost. Omit to keep the default
-	(loper_special only).
 */
 void SP_script_multiplayer( gentity_t *ent ) {
 	if ( !ent->scriptName ) {

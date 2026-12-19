@@ -32,7 +32,17 @@ player
 
 }
 
+soldier
 nazi1
+nazi2
+nazi3
+nazi4
+nazi5
+nazi6
+nazi7
+nazi8
+nazi9
+nazi10
 {
 
 	attributes
@@ -81,7 +91,11 @@ nazi1
 
 }
 
+eliteguard
 eg1
+eg2
+eg3
+eg4
 {
 
 	attributes
@@ -130,7 +144,11 @@ eg1
 
 }
 
+blackguard
 bg1
+bg2
+bg3
+bg4
 {
 
 	attributes
@@ -179,7 +197,11 @@ bg1
 
 }
 
+venom
 v1
+v2
+v3
+v4
 {
 
 	attributes
@@ -228,7 +250,7 @@ v1
 
 }
 
-trench1
+trench
 {
 
 	attributes
@@ -277,6 +299,7 @@ trench1
 
 }
 
+protosoldier
 proto1
 proto2
 {
@@ -321,6 +344,7 @@ proto2
 	}
 }
 
+loper_special
 loper1
 loper2
 loper3
