@@ -5015,6 +5015,8 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 		return;
 	}
 
+	CG_Intro_Update();
+
 	if ( cg.cameraMode ) { //----(SA)	no 2d when in camera view
 		CG_DrawFlashBlend();    // (for fades)
 		return;

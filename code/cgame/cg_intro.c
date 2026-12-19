@@ -98,13 +98,10 @@ qboolean CG_Intro_Active( void ) {
 
 /*
 ============
-CG_DrawIntroTitles
+CG_Intro_Update
 ============
 */
-void CG_DrawIntroTitles( void ) {
-	int i;
-	int elapsed;
-
+void CG_Intro_Update( void ) {
 	if ( !cg.introActive ) {
 		return;
 	}
@@ -117,6 +114,21 @@ void CG_DrawIntroTitles( void ) {
 	if ( !cg.introFadeOutSent && cg.time >= cg.introFadeOutStart ) {
 		CG_Fade( 0, 0, 0, 0, cg.introFadeOutStart, cg.introFadeOut > 0 ? cg.introFadeOut : 1 );
 		cg.introFadeOutSent = qtrue;
+	}
+}
+
+/*
+============
+CG_DrawIntroTitles
+============
+*/
+void CG_DrawIntroTitles( void ) {
+	int i;
+	int elapsed;
+
+	CG_Intro_Update();
+	if ( !cg.introActive ) {
+		return;
 	}
 
 	elapsed = cg.time - cg.introStartTime;

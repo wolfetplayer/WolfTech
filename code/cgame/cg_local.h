@@ -2273,6 +2273,7 @@ void CG_Fade( int r, int g, int b, int a, int time, int duration ); //----(SA)	m
 
 // cg_intro.c - mission intro titles, see g_intro.c for the server side
 void CG_Intro_Parse( void );
+void CG_Intro_Update( void );
 void CG_DrawIntroTitles( void );
 qboolean CG_Intro_Active( void );
 
