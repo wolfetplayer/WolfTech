@@ -1997,7 +1997,26 @@ static float AICast_HuntHoldDist( cast_state_t *cs ) {
 	float range, dist;
 
 	if ( g_entities[cs->entityNum].aiTeam == AITEAM_MONSTER ) {
-		return HUNT_MELEE_DIST;
+		switch ( cs->aiCharacter ) {
+		case AICHAR_ZOMBIE_FLAME:
+		case AICHAR_LOPER:
+		case AICHAR_LOPER_SPECIAL:
+			// ranged special attacks: hold at a distance based on the attack's range below
+			break;
+		default:
+			return HUNT_MELEE_DIST;
+		}
+	}
+
+	// Flame zombies should breathe fire from near the edge of its reach, not melee range.
+	if ( cs->aiCharacter == AICHAR_ZOMBIE_FLAME ) {
+		dist = ZOMBIE_FLAME_RADIUS - 100.0f;
+		return dist * ( 0.8f + 0.2f * random() );
+	}
+
+	if ( cs->aiCharacter == AICHAR_LOPER || cs->aiCharacter == AICHAR_LOPER_SPECIAL ) {
+		dist = 500.0f;
+		return dist * ( 0.75f + 0.5f * random() );
 	}
 
 	range = AICast_WeaponRange( cs, cs->weaponNum );
@@ -2081,6 +2100,15 @@ char *AIFunc_Hunt( cast_state_t *cs ) {
 	cs->enemyNum = target->s.number;
 	if ( cs->aiState < AISTATE_COMBAT ) {
 		AICast_StateChange( cs, AISTATE_COMBAT );
+	}
+
+
+	if ( g_entities[cs->entityNum].aiTeam == AITEAM_MONSTER ) {
+		int lastweapon = cs->weaponNum;
+		AICast_ChooseWeapon( cs, qtrue );
+		if ( cs->weaponNum != lastweapon ) {
+			cs->huntDistTime = 0;    // recompute hold distance for the new weapon
+		}
 	}
 
 	// a hunter knows where its prey is, so a clear line counts as a sighting whatever the field of view

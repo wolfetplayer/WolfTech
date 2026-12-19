@@ -580,6 +580,9 @@ char *AIFunc_LoperAttack2( cast_state_t *cs ) {
 			changeTime = 1.0;
 		}
 		VectorScale( vec, LOPER_LEAP_VELOCITY_START + changeTime * ( LOPER_LEAP_VELOCITY_END - LOPER_LEAP_VELOCITY_START ), vec );
+
+		ent->client->ps.velocity[0] = vec[0];
+		ent->client->ps.velocity[1] = vec[1];
 		g_entities[cs->entityNum].s.pos.trDelta[0] = vec[0];
 		g_entities[cs->entityNum].s.pos.trDelta[1] = vec[1];
 	}
