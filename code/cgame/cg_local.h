@@ -2244,6 +2244,7 @@ void CG_BuyPrint( const char *str, int y, int charWidth );
 void CG_BuyPrintItem( const char *name, int price, int y, int charWidth );
 void CG_BuyPrintAmmo( int price, int y, int charWidth );
 void CG_BuyPrintPerkChoice( const char *name, int y, int charWidth );
+void CG_BuyPrintExfil( int y, int charWidth );
 void CG_SubtitlePrint( const char *str, int y, int charWidth );
 void CG_ObjectivePrint( const char *str, int charWidth, int team );     // NERVE - SMF
 void CG_DrawHead( float x, float y, float w, float h, int clientNum, vec3_t headAngles );

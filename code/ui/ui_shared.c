@@ -116,6 +116,8 @@ translateString_t translateStrings[] = {
 	{"usedemp", "You used the EMP device"},
 	{"usedshield", "You used the shield"},
 	{"noitem", "No item to use"},
+	{"itemmissing", "Item is missing!"},
+	{"exfilreturn", "Return to the exfil zone!"},
 	{"gamesaved", "Game Saved"},
 	{"noquickgrenammo", "No grenades left"},
 

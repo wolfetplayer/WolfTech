@@ -38,4 +38,6 @@ buy_browning         "Browning M1919"
 buy_panzerfaust      "Panzerfaust"
 buy_tesla            "Tesla Gun"
 buy_venom            "Venom"
+
+exfil_prompt         "Press %s to start exfil"
 }

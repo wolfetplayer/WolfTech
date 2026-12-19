@@ -1630,6 +1630,8 @@ static void CG_ServerCommand( void ) {
 			CG_BuyPrintAmmo( atoi( CG_Argv( 2 ) ), y, SMALLCHAR_WIDTH );
 		} else if ( !strcmp( kind, "perkchoice" ) ) {
 			CG_BuyPrintPerkChoice( CG_Argv( 2 ), y, SMALLCHAR_WIDTH );
+		} else if ( !strcmp( kind, "exfil" ) ) {
+			CG_BuyPrintExfil( y, SMALLCHAR_WIDTH );
 		} else {
 			CG_BuyPrint( CG_Argv( 2 ), y, SMALLCHAR_WIDTH );
 		}

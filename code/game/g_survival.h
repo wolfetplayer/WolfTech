@@ -433,6 +433,11 @@ typedef struct svParams_s
 	int exfilWaitShown;                // last in-zone count we printed an ALLPLAYERS "waiting" message for, -1 = none
 	int exfilPlayersInZone;            // players holding a zone as of the last tick
 	char exfilBanner[768];             // "Successful Exfil! / Survived: ..." text, built once on completion
+	gitem_t *exfilItem;
+	qboolean exfilItemMissingShown;
+	qboolean exfilNeedActivation;
+	int exfilPromptTime;
+	qboolean exfilReturnShown;
 
 	// Game-over sequence state, see gameOverPhase_t and Survival_TickGameOver().
 	gameOverPhase_t gameOverPhase;

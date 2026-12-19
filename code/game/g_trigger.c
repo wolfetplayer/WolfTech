@@ -680,6 +680,7 @@ trigger_exfil
 
 #define EXFIL_START_OFF   1
 #define EXFIL_ALLPLAYERS  2
+#define EXFIL_NEED_ACTIVATION 4
 
 /*
 ==============
@@ -711,6 +712,8 @@ void Touch_exfil( gentity_t *self, gentity_t *other, trace_t *trace ) {
 		secs = ( self->wait > 0.0f ) ? self->wait : 20.0f;
 		svParams.exfilDuration = (int)( secs * 1000.0f );
 		svParams.exfilRequireAll = ( self->spawnflags & EXFIL_ALLPLAYERS ) ? qtrue : qfalse;
+		svParams.exfilItem = self->item;
+		svParams.exfilNeedActivation = ( self->spawnflags & EXFIL_NEED_ACTIVATION ) ? qtrue : qfalse;
 	}
 }
 
@@ -741,7 +744,19 @@ ALLPLAYERS  - the countdown needs every active player inside, else it waits.
 "wait"  countdown seconds (default 20); with multiple brushes the first one entered wins.
 */
 void SP_trigger_exfil( gentity_t *self ) {
+	char *itemName;
+
 	G_SpawnFloat( "wait", "20", &self->wait );
+
+	if ( G_SpawnString( "item", "", &itemName ) && itemName[0] ) {
+		self->item = BG_FindItem2( itemName );
+		if ( !self->item ) {
+			G_Error( "trigger_exfil at %s: unknown item '%s'", vtos( self->s.origin ), itemName );
+		}
+		if ( self->item->giType != IT_HOLDABLE && self->item->giType != IT_WEAPON && self->item->giType != IT_KEY ) {
+			G_Error( "trigger_exfil at %s: item '%s' is not a holdable, weapon or key", vtos( self->s.origin ), itemName );
+		}
+	}
 
 	self->use = Use_exfil;
 	self->touch = Touch_exfil;

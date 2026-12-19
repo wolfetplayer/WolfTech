@@ -194,6 +194,11 @@ void AICast_InitSurvival(void) {
 	svParams.exfilWaitShown = -1;
 	svParams.exfilPlayersInZone = 0;
 	svParams.exfilBanner[0] = 0;
+	svParams.exfilItem = NULL;
+	svParams.exfilItemMissingShown = qfalse;
+	svParams.exfilNeedActivation = qfalse;
+	svParams.exfilPromptTime = 0;
+	svParams.exfilReturnShown = qfalse;
 
     // Special wave defaults
     svParams.specialWaveActive    = qfalse;
@@ -1956,6 +1961,21 @@ static qboolean Survival_ExfilPlayerHoldingZone( gentity_t *cl ) {
 	return qtrue;
 }
 
+static qboolean Survival_PlayerHasItem( gentity_t *cl, gitem_t *item ) {
+	playerState_t *ps = &cl->client->ps;
+
+	switch ( item->giType ) {
+	case IT_HOLDABLE:
+		return ( ps->holdable[item->giTag] >= item->quantity ) ? qtrue : qfalse;
+	case IT_WEAPON:
+		return COM_BitCheck( ps->weapons, item->giTag );
+	case IT_KEY:
+		return ( ps->stats[STAT_KEYS] & ( 1 << item->giTag ) ) ? qtrue : qfalse;
+	default:
+		return qfalse;
+	}
+}
+
 /*
 ============
 Survival_BuildExfilBanner
@@ -2038,6 +2058,8 @@ void Survival_TickExfil( void ) {
 	int inZone = 0;
 	int needed;
 	int elapsed, secLeft, secTotal;
+	qboolean itemPresent = qtrue;
+	qboolean activated = ( svParams.exfilNeedActivation && svParams.exfilActive ) ? qtrue : qfalse;
 
 	if ( g_gametype.integer != GT_COOP_SURVIVAL ) {
 		return;
@@ -2054,35 +2076,96 @@ void Survival_TickExfil( void ) {
 
 	svParams.exfilPlayersInZone = inZone;
 
+	if ( svParams.exfilItem && inZone > 0 && !activated ) {
+		itemPresent = qfalse;
+		for ( i = 0; i < level.maxclients; i++ ) {
+			gentity_t *cl = &g_entities[i];
+
+			if ( !Survival_ExfilPlayerHoldingZone( cl ) ) {
+				continue;
+			}
+			if ( Survival_PlayerHasItem( cl, svParams.exfilItem ) ) {
+				itemPresent = qtrue;
+				break;
+			}
+		}
+	}
+
 	needed = svParams.exfilRequireAll ? Survival_CountActivePlayers() : 1;
 	if ( needed < 1 ) {
 		needed = 1;
 	}
 
-	if ( inZone == 0 ) {
-		if ( svParams.exfilActive ) {
-			svParams.exfilActive = qfalse;
-			svParams.exfilCountdownShown = -1;
-			trap_SendServerCommand( -1, "cp \"^3EXTRACTION ABORTED\n^7Zone abandoned\n\"" );
+	if ( !activated ) {
+		if ( inZone == 0 ) {
+			if ( svParams.exfilActive ) {
+				svParams.exfilActive = qfalse;
+				svParams.exfilCountdownShown = -1;
+				trap_SendServerCommand( -1, "cp \"^3EXTRACTION ABORTED\n^7Zone abandoned\n\"" );
+			}
+			svParams.exfilWaitShown = -1;
+			svParams.exfilItemMissingShown = qfalse;
+			return;
+		}
+
+		if ( svParams.exfilItem && !itemPresent ) {
+			if ( svParams.exfilActive ) {
+				svParams.exfilActive = qfalse;
+				svParams.exfilCountdownShown = -1;
+				svParams.exfilItemMissingShown = qfalse;
+			}
+			if ( !svParams.exfilItemMissingShown ) {
+				trap_SendServerCommand( -1, "cp \"itemmissing\"" );
+				svParams.exfilItemMissingShown = qtrue;
+			}
+			svParams.exfilWaitShown = -1;
+			return;
+		}
+
+		svParams.exfilItemMissingShown = qfalse;
+
+		if ( inZone < needed ) {
+			if ( svParams.exfilActive ) {
+				svParams.exfilActive = qfalse;
+				svParams.exfilCountdownShown = -1;
+				trap_SendServerCommand( -1, "cp \"^3EXTRACTION HALTED\n^7Waiting for all players\n\"" );
+			} else if ( inZone != svParams.exfilWaitShown ) {
+				trap_SendServerCommand( -1, va( "cp \"^3EXTRACTION\n^7Waiting for all players: ^3%i^7/^3%i\n\"", inZone, needed ) );
+			}
+			svParams.exfilWaitShown = inZone;
+			return;
 		}
 		svParams.exfilWaitShown = -1;
-		return;
-	}
 
-	// ALLPLAYERS: some but not all present - stall (and drop a running countdown)
-	if ( inZone < needed ) {
-		if ( svParams.exfilActive ) {
-			svParams.exfilActive = qfalse;
-			svParams.exfilCountdownShown = -1;
-			trap_SendServerCommand( -1, "cp \"^3EXTRACTION HALTED\n^7Waiting for all players\n\"" );
-		} else if ( inZone != svParams.exfilWaitShown ) {
-			trap_SendServerCommand( -1, va( "cp \"^3EXTRACTION\n^7Waiting for all players: ^3%i^7/^3%i\n\"", inZone, needed ) );
+		if ( svParams.exfilNeedActivation ) {
+			qboolean pressed = qfalse;
+
+			if ( level.time >= svParams.exfilPromptTime ) {
+				for ( i = 0; i < level.maxclients; i++ ) {
+					if ( Survival_ExfilPlayerHoldingZone( &g_entities[i] ) ) {
+						trap_SendServerCommand( i, "cpbuy exfil" );
+					}
+				}
+				svParams.exfilPromptTime = level.time + 500;
+			}
+
+			for ( i = 0; i < level.maxclients; i++ ) {
+				gentity_t *cl = &g_entities[i];
+
+				if ( !Survival_ExfilPlayerHoldingZone( cl ) ) {
+					continue;
+				}
+				if ( cl->client->latched_buttons & BUTTON_ACTIVATE ) {
+					pressed = qtrue;
+					break;
+				}
+			}
+
+			if ( !pressed ) {
+				return;
+			}
 		}
-		svParams.exfilWaitShown = inZone;
-		return;
 	}
-
-	svParams.exfilWaitShown = -1;
 
 	if ( !svParams.exfilActive ) {
 		svParams.exfilActive = qtrue;
@@ -2109,6 +2192,14 @@ void Survival_TickExfil( void ) {
 	}
 
 	if ( elapsed >= svParams.exfilDuration ) {
+		if ( inZone < needed ) {
+			if ( !svParams.exfilReturnShown ) {
+				trap_SendServerCommand( -1, "cp \"exfilreturn\"" );
+				svParams.exfilReturnShown = qtrue;
+			}
+			return;
+		}
+		svParams.exfilReturnShown = qfalse;
 		Survival_BeginExfilEnding();
 	}
 }

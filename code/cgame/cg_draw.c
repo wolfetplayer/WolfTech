@@ -1866,6 +1866,16 @@ void CG_BuyPrintPerkChoice( const char *name, int y, int charWidth ) {
 	CG_BuyPrintRaw( text, y, charWidth );
 }
 
+void CG_BuyPrintExfil( int y, int charWidth ) {
+	char keyName[32];
+	char text[256];
+
+	CG_KeyNameForAction( CG_BIND_ACTIVATE, keyName, sizeof( keyName ) );
+	Com_sprintf( text, sizeof( text ), CG_translateTextString( "exfil_prompt" ), keyName );
+
+	CG_BuyPrintRaw( text, y, charWidth );
+}
+
 /*
 ==============
 CG_SubtitlePrint

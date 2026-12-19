@@ -1939,7 +1939,7 @@ Once triggered, this entity is destroyed
 (you can actually do the same thing with trigger_multiple with a wait of -1)
 */
 
-/*QUAKED trigger_exfil (.5 .5 .5) ? START_OFF ALLPLAYERS
+/*QUAKED trigger_exfil (.5 .5 .5) ? START_OFF ALLPLAYERS NEED_ACTIVATION
 GT_COOP_SURVIVAL extraction zone. While the zone is held, an extraction countdown
 runs and is shown to everyone; if the hold is lost the countdown aborts and
 resets. When it reaches zero the players still inside are the survivors, the
@@ -1953,9 +1953,17 @@ entities and the gameover_* .surv timings; the music track is the "exfil_music"
 
 START_OFF   - zone is absent at spawn; fire it (target its targetname) to raise it, fire again to take it down.
 ALLPLAYERS  - every active player must be inside for the countdown to run; if anyone is missing it waits, and drops a running countdown.
+NEED_ACTIVATION - the countdown does not start on its own. A player in the zone is prompted to press ACTIVATE to start it. Once started, leaving the zone does not reset the timer, but players must be in the zone when it ends to be counted as survivors.
 
 "wait"  extraction countdown in seconds (default 20). With several exfil brushes,
         the first one entered sets the length (and the ALLPLAYERS behavior).
+
+"item"  item classname or pickup name that must be carried by at least one player
+        in the zone for the countdown to run (e.g. "holdable_cross"). Only one
+        player needs to carry it, even with ALLPLAYERS. If nobody in the zone has
+        it, the countdown does not start and "Item is missing!" is shown.
+        Supported item types: holdable, weapon, key. With several exfil brushes,
+        the first one entered sets this too.
 */
 
 /*QUAKED trigger_deathCheck (.5 .5 .5) ? - GIBFLAG
