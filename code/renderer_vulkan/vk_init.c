@@ -44,6 +44,7 @@ void vk_initialize( void ) {
 
 	ri.Printf( PRINT_ALL, " Create command buffers: vk.command_buffers \n" );
 	vk_create_command_buffers( vk.command_pool, vk.command_buffers, VK_FRAMES_IN_FLIGHT );
+	vk_create_command_buffers( vk.command_pool, vk.cull_command_buffers, VK_FRAMES_IN_FLIGHT );
 
 	R_GetWinResolution( &width, &height );
 	vk_createDepthResources( (uint32_t)width, (uint32_t)height );
@@ -95,6 +96,12 @@ void vk_initialize( void ) {
 
 void vk_shutdown( void ) {
 	ri.Printf( PRINT_ALL, "vk_shutdown()\n" );
+
+	if ( vk.deviceLostFatal ) {
+		ri.Printf( PRINT_WARNING, "Vulkan: skipping renderer teardown after fatal device loss\n" );
+		vk.isInitialized = VK_FALSE;
+		return;
+	}
 
 	if ( vk.device != VK_NULL_HANDLE ) {
 		vk_check_device_lost( qvkDeviceWaitIdle( vk.device ), "vkDeviceWaitIdle" );

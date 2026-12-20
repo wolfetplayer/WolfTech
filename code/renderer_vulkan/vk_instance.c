@@ -890,6 +890,7 @@ static void vk_request_restart( const char *error, const char *what ) {
 	ri.Cvar_Set( "r_vkLostRestarts", va( "%i", restarts ) );
 
 	if ( restarts > VK_LOST_MAX_RESTARTS ) {
+		vk.deviceLostFatal = qtrue;
 		ri.Error( ERR_FATAL, "Vulkan: %s in %s, again after restarting the renderer.\n"
 			"This is often a graphics driver problem - try updating your GPU driver.\n"
 			"Workaround: switch to the OpenGL renderer (set cl_renderer to opengl1).\n", error, what );

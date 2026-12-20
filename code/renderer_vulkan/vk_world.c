@@ -1664,6 +1664,16 @@ void VK_WorldCullDispatch( const cullPlane_t frustum[NUM_FRUSTUM_PLANES], const 
 	}
 	s_cullView.active = qfalse;
 
+	if ( !vk.cull_active ) {
+		VkCommandBufferBeginInfo begin_info;
+		begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+		begin_info.pNext = NULL;
+		begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+		begin_info.pInheritanceInfo = NULL;
+		VK_CHECK( qvkBeginCommandBuffer( vk.cull_command_buffer, &begin_info ) );
+		vk.cull_active = qtrue;
+	}
+
 	memset( &push, 0, sizeof( push ) );
 	for ( i = 0; i < NUM_FRUSTUM_PLANES; i++ ) {
 		push.frustum[i][0] = frustum[i].normal[0];
@@ -1686,16 +1696,16 @@ void VK_WorldCullDispatch( const cullPlane_t frustum[NUM_FRUSTUM_PLANES], const 
 
 	memcpy( s_cullArenaMapped + push.leafBitsOfs, s_cullLeafBitsScratch, (size_t)s_cullLeafWords * sizeof( unsigned int ) );
 
-	qvkCmdBindPipeline( vk.command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, s_cullPipeline );
-	qvkCmdBindDescriptorSets( vk.command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, s_cullPipelineLayout, 0, 1, &s_cullDescSet, 0, NULL );
-	qvkCmdPushConstants( vk.command_buffer, s_cullPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof( push ), &push );
-	qvkCmdDispatch( vk.command_buffer, ( (uint32_t)s_cullNumSurfs + 63u ) / 64u, 1, 1 );
+	qvkCmdBindPipeline( vk.cull_command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, s_cullPipeline );
+	qvkCmdBindDescriptorSets( vk.cull_command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, s_cullPipelineLayout, 0, 1, &s_cullDescSet, 0, NULL );
+	qvkCmdPushConstants( vk.cull_command_buffer, s_cullPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof( push ), &push );
+	qvkCmdDispatch( vk.cull_command_buffer, ( (uint32_t)s_cullNumSurfs + 63u ) / 64u, 1, 1 );
 
 	barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
 	barrier.pNext = NULL;
 	barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
 	barrier.dstAccessMask = VK_ACCESS_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_INDEX_READ_BIT;
-	qvkCmdPipelineBarrier( vk.command_buffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+	qvkCmdPipelineBarrier( vk.cull_command_buffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
 		VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, 1, &barrier, 0, NULL, 0, NULL );
 
 	s_cullLastDispatchedView = s_cullView.view;

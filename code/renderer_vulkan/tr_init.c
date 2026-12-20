@@ -394,6 +394,7 @@ static void RE_RenderScene( const refdef_t *fd ) {
 	if ( !vk.isInitialized || !s_frameActive ) {
 		return;
 	}
+	vk_flush_pending_uploads();
 
 	FIRST_CALL_CHECKPOINT( "RE_RenderScene (any)" );
 
@@ -420,6 +421,7 @@ static void RE_StretchPic( float x, float y, float w, float h, float s1, float t
 	if ( !vk.isInitialized || !s_frameActive ) {
 		return;
 	}
+	vk_flush_pending_uploads();
 	EnsureRenderPassBegun();
 	vk_draw2d_quad( x, y, w, h, s1, t1, s2, t2, R_GetShaderByHandle( hShader ) );
 }
@@ -428,6 +430,7 @@ static void RE_RotatedPic( float x, float y, float w, float h, float s1, float t
 	if ( !vk.isInitialized || !s_frameActive ) {
 		return;
 	}
+	vk_flush_pending_uploads();
 	EnsureRenderPassBegun();
 	vk_draw2d_quad_rotated( x, y, w, h, s1, t1, s2, t2, R_GetShaderByHandle( hShader ), angle );
 }
@@ -438,6 +441,7 @@ static void RE_StretchPicGradient( float x, float y, float w, float h, float s1,
 	if ( !vk.isInitialized || !s_frameActive ) {
 		return;
 	}
+	vk_flush_pending_uploads();
 	EnsureRenderPassBegun();
 	vk_draw2d_quad_gradient( x, y, w, h, s1, t1, s2, t2, R_GetShaderByHandle( hShader ), gradientColor );
 }
@@ -447,6 +451,7 @@ static void RE_StretchPicRounded( float x, float y, float w, float h, float s1, 
 	if ( !vk.isInitialized || !s_frameActive ) {
 		return;
 	}
+	vk_flush_pending_uploads();
 	EnsureRenderPassBegun();
 	vk_draw2d_quad_rounded( x, y, w, h, s1, t1, s2, t2, R_GetShaderByHandle( hShader ), radius );
 }
@@ -456,6 +461,7 @@ static void RE_StretchPicSkewed( float x, float y, float w, float h, float s1, f
 	if ( !vk.isInitialized || !s_frameActive ) {
 		return;
 	}
+	vk_flush_pending_uploads();
 	EnsureRenderPassBegun();
 	vk_draw2d_quad_skewed( x, y, w, h, s1, t1, s2, t2, R_GetShaderByHandle( hShader ), skewLeft, skewRight );
 }

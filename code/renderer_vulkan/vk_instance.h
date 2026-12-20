@@ -183,6 +183,9 @@ struct Vk_Instance {
 	VkCommandPool command_pool;
 	VkCommandBuffer command_buffers[VK_FRAMES_IN_FLIGHT]; // allocated once; vk_begin_frame selects one into command_buffer
 	VkCommandBuffer command_buffer; // the slot vk_current_frame_slot() owns this frame -- everything else in the renderer just uses this
+	VkCommandBuffer cull_command_buffers[VK_FRAMES_IN_FLIGHT];
+	VkCommandBuffer cull_command_buffer;
+	qboolean cull_active;
 
 	VkFormat depth_format;
 	VkImage depth_image;
@@ -255,6 +258,7 @@ struct Vk_Instance {
 	qboolean bindless;
 	qboolean deviceFault;
 	qboolean restartPending;
+	qboolean deviceLostFatal;
 	VkDescriptorSetLayout bindless_set_layout;
 	VkDescriptorPool bindless_pool;
 	VkDescriptorSet bindless_set;

@@ -27,6 +27,7 @@ void vk_create_command_buffers( VkCommandPool pool, VkCommandBuffer *pBufs, uint
 void vk_destroy_commands( void ) {
 	ri.Printf( PRINT_ALL, " Free command buffers: vk.command_buffers. \n" );
 	qvkFreeCommandBuffers( vk.device, vk.command_pool, VK_FRAMES_IN_FLIGHT, vk.command_buffers );
+	qvkFreeCommandBuffers( vk.device, vk.command_pool, VK_FRAMES_IN_FLIGHT, vk.cull_command_buffers );
 	ri.Printf( PRINT_ALL, " Destroy command pool: vk.command_pool. \n" );
 	qvkDestroyCommandPool( vk.device, vk.command_pool, NULL );
 }
@@ -75,6 +76,19 @@ typedef struct {
 
 static vk_boundSetSlot_t s_boundSetSlots[VK_MAX_BOUND_SET_SLOTS];
 
+static void vk_bind_cache_invalidate_other_sets( VkPipelineLayout layout, uint32_t firstSet, uint32_t setCount ) {
+	uint32_t i;
+
+	for ( i = 0; i < VK_MAX_BOUND_SET_SLOTS; i++ ) {
+		if ( i >= firstSet && i < firstSet + setCount ) {
+			continue;
+		}
+		if ( s_boundSetSlots[i].valid && s_boundSetSlots[i].layout != layout ) {
+			s_boundSetSlots[i].valid = qfalse;
+		}
+	}
+}
+
 void vk_reset_bind_cache( void ) {
 	int i;
 	s_boundPipeline = VK_NULL_HANDLE;
@@ -94,6 +108,8 @@ void vk_bind_descriptor_set_cached( VkPipelineLayout layout, uint32_t firstSet, 
 		uint32_t dynamicOffsetCount, const uint32_t *pDynamicOffsets ) {
 	vk_boundSetSlot_t *slot;
 	uint32_t i;
+
+	vk_bind_cache_invalidate_other_sets( layout, firstSet, 1 );
 
 	// Not a real call site today (every caller binds exactly 1 set with <=1 dynamic offset) --
 	// fall back to an always-real bind and mark the slot unknown rather than risk a false cache hit.
@@ -136,6 +152,8 @@ void vk_bind_descriptor_set_cached( VkPipelineLayout layout, uint32_t firstSet, 
 
 void vk_bind_descriptor_sets01_cached( VkPipelineLayout layout, VkDescriptorSet set0, VkDescriptorSet set1 ) {
 	VkDescriptorSet sets[2];
+
+	vk_bind_cache_invalidate_other_sets( layout, 0, 2 );
 
 	if ( s_boundSetSlots[0].valid && s_boundSetSlots[0].layout == layout && s_boundSetSlots[0].set == set0 &&
 			s_boundSetSlots[0].dynamicOffsetCount == 0 &&

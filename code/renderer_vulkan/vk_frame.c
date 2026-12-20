@@ -9,6 +9,7 @@
 
 // Indexed by frame slot (vk_current_frame_slot) -- paired with that slot's command buffer/fence.
 static VkSemaphore sema_imageAvailable[VK_FRAMES_IN_FLIGHT];
+static VkSemaphore sema_cullDone[VK_FRAMES_IN_FLIGHT];
 // Indexed by swapchain image, not frame slot: present/acquire order isn't guaranteed to match submission order closely enough to reuse a frame-slot-indexed semaphore here.
 static VkSemaphore sema_renderFinished[MAX_SWAPCHAIN_IMAGES];
 static VkFence fence_renderFinished[VK_FRAMES_IN_FLIGHT];
@@ -31,6 +32,7 @@ void vk_create_sync_primitives( void ) {
 
 	for ( i = 0; i < VK_FRAMES_IN_FLIGHT; i++ ) {
 		VK_CHECK( qvkCreateSemaphore( vk.device, &desc, NULL, &sema_imageAvailable[i] ) );
+		VK_CHECK( qvkCreateSemaphore( vk.device, &desc, NULL, &sema_cullDone[i] ) );
 	}
 	for ( i = 0; i < vk.swapchain_image_count; i++ ) {
 		VK_CHECK( qvkCreateSemaphore( vk.device, &desc, NULL, &sema_renderFinished[i] ) );
@@ -54,6 +56,7 @@ void vk_destroy_sync_primitives( void ) {
 
 	for ( i = 0; i < VK_FRAMES_IN_FLIGHT; i++ ) {
 		qvkDestroySemaphore( vk.device, sema_imageAvailable[i], NULL );
+		qvkDestroySemaphore( vk.device, sema_cullDone[i], NULL );
 		qvkDestroyFence( vk.device, fence_renderFinished[i], NULL );
 	}
 	for ( i = 0; i < vk.swapchain_image_count; i++ ) {
@@ -107,6 +110,8 @@ qboolean vk_begin_frame( void ) {
 	VK_CHECK( qvkResetFences( vk.device, 1, &fence_renderFinished[s_frameSlot] ) );
 
 	vk.command_buffer = vk.command_buffers[s_frameSlot];
+	vk.cull_command_buffer = vk.cull_command_buffers[s_frameSlot];
+	vk.cull_active = qfalse;
 
 	VkCommandBufferBeginInfo begin_info;
 	begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -257,19 +262,52 @@ void vk_end_ui_pass( void ) {
 
 void vk_end_frame( void ) {
 	VK_CHECK( qvkEndCommandBuffer( vk.command_buffer ) );
+	if ( vk.cull_active ) {
+		VK_CHECK( qvkEndCommandBuffer( vk.cull_command_buffer ) );
+	}
 
 	if ( vk_restart_pending() ) {
 		return;
 	}
 
-	VkPipelineStageFlags wait_dst_stage_mask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	if ( vk.cull_active ) {
+		VkSubmitInfo cull_submit_info;
+		cull_submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+		cull_submit_info.pNext = NULL;
+		cull_submit_info.waitSemaphoreCount = 0;
+		cull_submit_info.pWaitSemaphores = NULL;
+		cull_submit_info.pWaitDstStageMask = NULL;
+		cull_submit_info.commandBufferCount = 1;
+		cull_submit_info.pCommandBuffers = &vk.cull_command_buffer;
+		cull_submit_info.signalSemaphoreCount = 1;
+		cull_submit_info.pSignalSemaphores = &sema_cullDone[s_frameSlot];
+
+		VkResult cullResult = qvkQueueSubmit( vk.queue, 1, &cull_submit_info, VK_NULL_HANDLE );
+		if ( vk_check_device_lost( cullResult, "vkQueueSubmit (world cull)" ) ) {
+			return;
+		}
+		if ( cullResult != VK_SUCCESS ) {
+			ri.Printf( PRINT_ALL, "Vulkan: error %s returned by qvkQueueSubmit (world cull)\n", cvtResToStr( cullResult ) );
+		}
+	}
+
+	VkSemaphore wait_semaphores[2];
+	VkPipelineStageFlags wait_dst_stage_mask[2];
+	uint32_t wait_semaphore_count = 1;
+	wait_semaphores[0] = sema_imageAvailable[s_frameSlot];
+	wait_dst_stage_mask[0] = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	if ( vk.cull_active ) {
+		wait_semaphores[1] = sema_cullDone[s_frameSlot];
+		wait_dst_stage_mask[1] = VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
+		wait_semaphore_count = 2;
+	}
 
 	VkSubmitInfo submit_info;
 	submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 	submit_info.pNext = NULL;
-	submit_info.waitSemaphoreCount = 1;
-	submit_info.pWaitSemaphores = &sema_imageAvailable[s_frameSlot];
-	submit_info.pWaitDstStageMask = &wait_dst_stage_mask;
+	submit_info.waitSemaphoreCount = wait_semaphore_count;
+	submit_info.pWaitSemaphores = wait_semaphores;
+	submit_info.pWaitDstStageMask = wait_dst_stage_mask;
 	submit_info.commandBufferCount = 1;
 	submit_info.pCommandBuffers = &vk.command_buffer;
 	submit_info.signalSemaphoreCount = 1;
@@ -282,6 +320,7 @@ void vk_end_frame( void ) {
 	if ( submitResult != VK_SUCCESS ) {
 		ri.Printf( PRINT_ALL, "Vulkan: error %s returned by qvkQueueSubmit\n", cvtResToStr( submitResult ) );
 	}
+	vk.cull_active = qfalse;
 
 	VkPresentInfoKHR present_info;
 	present_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
