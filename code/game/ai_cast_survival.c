@@ -369,11 +369,32 @@ if (!killerPlayer && !killerFriendly) {
 }
 
 void Survival_SetTimedMode( qboolean enabled ) {
+	int i;
+
 	if ( g_gametype.integer != GT_COOP_SURVIVAL ) {
 		return;
 	}
 
 	svParams.timedMode = enabled;
+
+	if ( enabled ) {
+		for ( i = 0; i < level.maxclients; i++ ) {
+			gentity_t *ent = &g_entities[i];
+			cast_state_t *cs;
+
+			if ( !ent->inuse || !ent->client || !( ent->r.svFlags & SVF_CASTAI ) ) {
+				continue;
+			}
+			if ( ent->aiCharacter == AICHAR_NONE || ent->aiTeam == AITEAM_ALLIES || ent->oneshot || ent->aiInactive ) {
+				continue;
+			}
+
+			cs = AICast_GetCastState( ent->s.number );
+			if ( cs && cs->rebirthTime ) {
+				cs->rebirthTime = level.time;
+			}
+		}
+	}
 }
 
 void Survival_WarpToWave( int wave ) {
@@ -1986,7 +2007,7 @@ void AICast_CheckSurvivalProgression( gentity_t *attacker ) {
 		return;
 	}
 
-	if ( svParams.waveGameOver || svParams.exfilActive ) {
+	if ( svParams.waveGameOver || ( svParams.exfilActive && !svParams.timedMode ) ) {
 		return;
 	}
 
@@ -2203,7 +2224,7 @@ void AICast_TickSurvivalWave( void ) {
 
 	AICast_SurvivalWatchdog();
 
-	if ( svParams.waveGameOver || svParams.exfilActive ) {
+	if ( svParams.waveGameOver || ( svParams.exfilActive && !svParams.timedMode ) ) {
 		return;
 	}
 
@@ -2391,7 +2412,7 @@ void AICast_SurvivalRespawn(gentity_t *ent, cast_state_t *cs) {
    gentity_t *spawnSpot;
    vec3_t spawn_origin, spawn_angles;
 
-   if (ent->aiTeam != 1 && (svParams.spawnedThisWave >= svParams.killCountRequirement || !svParams.waveInProgress))
+   if ( ent->aiTeam != 1 && ( ( !svParams.timedMode && svParams.spawnedThisWave >= svParams.killCountRequirement ) || !svParams.waveInProgress ) )
    {
 	   if ( g_survivalDebug.integer ) {
 		   static int s_lastBlockLogTime = 0;
