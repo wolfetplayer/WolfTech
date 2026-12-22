@@ -398,6 +398,8 @@ void Survival_SetTimedMode( qboolean enabled ) {
 }
 
 void Survival_WarpToWave( int wave ) {
+	int i;
+
 	if ( g_gametype.integer != GT_COOP_SURVIVAL || wave < 1 ) {
 		return;
 	}
@@ -411,6 +413,25 @@ void Survival_WarpToWave( int wave ) {
 	svParams.waveInProgress = qfalse;
 	svParams.waveChangeTime = level.time;
 	svParams.specialWaveActive = qfalse;
+	svParams.lastSpecialWave = wave;
+	svParams.forceSpecialWaveNext = qfalse;
+	svParams.currentSpecialWaveType = AICHAR_LOPER_SPECIAL;
+	svParams.maxActiveAI[AICHAR_LOPER_SPECIAL] = 0;
+	svParams.maxActiveAI[AICHAR_ZOMBIE_GHOST] = 0;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		gentity_t *ent = &g_entities[i];
+
+		if ( !ent->inuse || !ent->client || !( ent->r.svFlags & SVF_CASTAI ) || ent->aiInactive ) {
+			continue;
+		}
+		if ( !AICast_IsSpecialWaveChar( ent->aiCharacter ) || ent->health <= 0 ) {
+			continue;
+		}
+
+		G_Damage( ent, ent, ent, NULL, NULL, ent->health + 1000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG );
+	}
+
 	svParams.waveWarpPending = qtrue;
 }
 
@@ -2221,6 +2242,7 @@ void AICast_TickSurvivalWave( void ) {
 	int i;
 	int wave;
 	int killReq;
+	qboolean suppressSpecial;
 
 	AICast_SurvivalWatchdog();
 
@@ -2288,8 +2310,10 @@ if ( wave == 1 ) {
 	killReq = (int)( killReq * svParams.playerCountScale );
 
 	svParams.specialWaveActive = qfalse;
+	suppressSpecial = svParams.waveWarpPending;
+	svParams.waveWarpPending = qfalse;
 
-	if ( AICast_ShouldStartSpecialWave() ) {
+	if ( !suppressSpecial && AICast_ShouldStartSpecialWave() ) {
 		int count;
 
 		svParams.specialWaveActive = qtrue;
@@ -2302,12 +2326,14 @@ if ( wave == 1 ) {
 		if ( count < survCfg.specialWaveCountInitial ) {
 			count = survCfg.specialWaveCountInitial;
 		}
+		if ( count > survCfg.specialWaveCountMax ) {
+			count = survCfg.specialWaveCountMax;
+		}
 
 		// maxActiveAI stays unscaled - the spawn gate already multiplies every type's cap by playerCountScale, so scaling here too would double it.
 		svParams.killCountRequirement = (int)( count * svParams.playerCountScale );
 
-		svParams.maxActiveAI[svParams.currentSpecialWaveType] =
-			( count < survCfg.specialWaveCountMax ) ? count : survCfg.specialWaveCountMax;
+		svParams.maxActiveAI[svParams.currentSpecialWaveType] = count;
 	} else {
 		svParams.killCountRequirement = killReq;
 

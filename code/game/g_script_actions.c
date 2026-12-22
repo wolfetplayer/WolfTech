@@ -1140,7 +1140,7 @@ qboolean G_ScriptAction_SurvivalTimed( gentity_t *ent, char *params ) {
 	return qtrue;
 }
 
-qboolean G_ScriptAction_SurvivalWarp( gentity_t *ent, char *params ) {
+qboolean 	G_ScriptAction_SurvivalWarp( gentity_t *ent, char *params ) {
 	char *pString;
 	char *token;
 	int wave;
