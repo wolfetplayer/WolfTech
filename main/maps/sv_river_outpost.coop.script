@@ -29,6 +29,12 @@ game_manager
 	  mu_play sound/music/survival_wave_end
 	}
 	
+	exfil_start
+	{
+	  survival_timed
+	  survival_warp 20
+	}
+	
 	specialwave_start
 	{
 	   mu_play sound/music/survival_wave_start
