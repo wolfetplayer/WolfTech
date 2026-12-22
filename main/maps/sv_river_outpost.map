@@ -39193,7 +39193,6 @@ sfx/xflame2_2250
 {
 "classname" "trigger_exfil"
 "wait" "60"
-"item" "holdable_cross"
 "spawnflags" "4"
 // brush 0
 {
