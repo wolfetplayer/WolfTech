@@ -1942,10 +1942,10 @@ Once triggered, this entity is destroyed
 (you can actually do the same thing with trigger_multiple with a wait of -1)
 */
 
-/*QUAKED trigger_exfil (.5 .5 .5) ? START_OFF ALLPLAYERS NEED_ACTIVATION
+/*QUAKED trigger_exfil (.5 .5 .5) ? START_OFF ALLPLAYERS NEED_ACTIVATION PAUSE_ON_LEAVE NO_CAMERAS
 GT_COOP_SURVIVAL extraction zone. While the zone is held, an extraction countdown
 runs and is shown to everyone; if the hold is lost the countdown aborts and
-resets. When it reaches zero the players still inside are the survivors, the
+resets, unless PAUSE_ON_LEAVE is set. When it reaches zero the players still inside are the survivors, the
 match ends on the shared end-game camera sequence ("Successful Exfil!"), and the
 map restarts.
 
@@ -1955,8 +1955,10 @@ entities and the gameover_* .surv timings; the music track is the "exfil_music"
 .surv key.
 
 START_OFF   - zone is absent at spawn; fire it (target its targetname) to raise it, fire again to take it down.
-ALLPLAYERS  - every active player must be inside for the countdown to run; if anyone is missing it waits, and drops a running countdown.
-NEED_ACTIVATION - the countdown does not start on its own. A player in the zone is prompted to press ACTIVATE to start it. Once started, leaving the zone does not reset the timer, but players must be in the zone when it ends to be counted as survivors.
+ALLPLAYERS  - every active player must be inside for the countdown to run; if anyone is missing it waits, and drops a running countdown unless PAUSE_ON_LEAVE is also set.
+NEED_ACTIVATION - the countdown does not start on its own. A player in the zone is prompted to press ACTIVATE to start it. Once started, leaving the zone does not reset the timer, unless PAUSE_ON_LEAVE is also set; players must be in the zone when it ends to be counted as survivors.
+PAUSE_ON_LEAVE - requires ALLPLAYERS. Freeze the countdown while any active player is outside a zone and display the remaining time; resume when everyone is back. Combine with NEED_ACTIVATION to require everyone present before pressing ACTIVATE and throughout the countdown.
+NO_CAMERAS  - keep players in normal first-person view (weapon and HUD visible, movement and firing locked) and show the final scoreboard instead of switching to the gameover_cam1/2/3 views.
 
 "wait"  extraction countdown in seconds (default 20). With several exfil brushes,
         the first one entered sets the length (and the ALLPLAYERS behavior).

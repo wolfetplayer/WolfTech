@@ -1189,7 +1189,9 @@ void ClientThink_real( gentity_t *ent ) {
 		ucmd->wbuttons = 0;
 		ucmd->wolfkick = 0;
 		VectorClear( client->ps.velocity );
-		client->ps.pm_type = PM_FREEZE;
+		if ( client->ps.stats[STAT_GAMEOVER] == 1 ) {
+			client->ps.pm_type = PM_FREEZE;
+		}
 	}
 
 	// intro titles: freeze players while the mission intro plays (see g_intro.c)

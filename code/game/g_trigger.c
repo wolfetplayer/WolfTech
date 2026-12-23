@@ -681,6 +681,8 @@ trigger_exfil
 #define EXFIL_START_OFF   1
 #define EXFIL_ALLPLAYERS  2
 #define EXFIL_NEED_ACTIVATION 4
+#define EXFIL_PAUSE_ON_LEAVE 8
+#define EXFIL_NO_CAMERAS 16
 
 /*
 ==============
@@ -714,6 +716,8 @@ void Touch_exfil( gentity_t *self, gentity_t *other, trace_t *trace ) {
 		svParams.exfilRequireAll = ( self->spawnflags & EXFIL_ALLPLAYERS ) ? qtrue : qfalse;
 		svParams.exfilItem = self->item;
 		svParams.exfilNeedActivation = ( self->spawnflags & EXFIL_NEED_ACTIVATION ) ? qtrue : qfalse;
+		svParams.exfilPauseOnLeave = ( ( self->spawnflags & EXFIL_PAUSE_ON_LEAVE ) && ( self->spawnflags & EXFIL_ALLPLAYERS ) ) ? qtrue : qfalse;
+		svParams.exfilNoCameras = ( self->spawnflags & EXFIL_NO_CAMERAS ) ? qtrue : qfalse;
 	}
 }
 
@@ -733,13 +737,16 @@ void Use_exfil( gentity_t *self, gentity_t *other, gentity_t *activator ) {
 	}
 }
 
-/*QUAKED trigger_exfil (.5 .5 .5) ? START_OFF ALLPLAYERS
-GT_COOP_SURVIVAL extraction zone. Hold it and a countdown runs; lose the hold and it resets.
+/*QUAKED trigger_exfil (.5 .5 .5) ? START_OFF ALLPLAYERS NEED_ACTIVATION PAUSE_ON_LEAVE NO_CAMERAS
+GT_COOP_SURVIVAL extraction zone. Hold it and a countdown runs; lose the hold and it resets unless PAUSE_ON_LEAVE is set.
 At zero, whoever is inside is a survivor and the match ends on the game-over cameras ("Successful Exfil!"), then map_restart.
 One live player holds the zone by default; players left outside just don't count as survivors.
 
 START_OFF   - absent at spawn; fire it to raise, fire again to lower.
 ALLPLAYERS  - the countdown needs every active player inside, else it waits.
+NEED_ACTIVATION - a player inside must press ACTIVATE to start the countdown.
+PAUSE_ON_LEAVE - with ALLPLAYERS, freeze the countdown while any active player is outside and display the remaining time.
+NO_CAMERAS  - keep players in normal first-person view (weapon and HUD visible, movement and firing locked) and show the final scoreboard instead of switching to the endgame cameras.
 
 "wait"  countdown seconds (default 20); with multiple brushes the first one entered wins.
 */

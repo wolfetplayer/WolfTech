@@ -39146,7 +39146,7 @@ sfx/xflame2_2250
 {
 "classname" "func_constructible"
 "spawnflags" "6"
-"price" "300"
+"price" "500"
 "targetname" "exting1"
 "target" "kill_fire"
 "scriptname" "gate_fire"
@@ -39164,11 +39164,12 @@ sfx/xflame2_2250
 {
 "classname" "func_door"
 "wait" "-1"
-"targetname" "kill_fire"
+"targetname" "kill_fire_door"
 "angle" "-1"
 "speed" "25"
 "lip" "100"
-"key" "0"
+"key" "-1"
+"spawnflags" "2"
 // brush 0
 {
 ( -1606.0799773765 930.8799865913 426.2399935579 ) ( -1606.0799773765 930.8799865913 259.1999954939 ) ( -1606.0799773765 1126.7199843216 259.1999954939 ) wt_military/mdoor_c03 126.3266601562 30.80078125 0 0.3824999928 0.3168749809 0 0 0
@@ -39193,7 +39194,7 @@ sfx/xflame2_2250
 {
 "classname" "trigger_exfil"
 "wait" "60"
-"spawnflags" "4"
+"spawnflags" "30"
 // brush 0
 {
 ( -1646 1182 318 ) ( -1646 926 318 ) ( -1902 1182 318 ) common/trigger 0 32 0 0.5 0.5 134217728 0 0
@@ -46920,4 +46921,11 @@ sfx/xflame2_2250
 "ainame" "loper8"
 "targetname" "loper8"
 "aiteam" "2"
+}
+// entity 712
+{
+"classname" "target_relay"
+"origin" "-1646 1026 200"
+"targetname" "exfil_close_door"
+"target" "kill_fire_door"
 }

@@ -35,6 +35,11 @@ game_manager
 	  survival_warp 20
 	}
 	
+	exfil_complete
+	{
+		alertentity exfil_close_door
+	}
+
 	specialwave_start
 	{
 	   mu_play sound/music/survival_wave_start
@@ -110,6 +115,7 @@ gate_fire
 	built
 	{
 		disablespeaker gate_fire_sound
+		alertentity kill_fire_door
 	}
 }
 

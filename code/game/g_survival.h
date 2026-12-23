@@ -306,6 +306,11 @@ typedef struct svParams_s
 	qboolean exfilNeedActivation;
 	int exfilPromptTime;
 	qboolean exfilReturnShown;
+	qboolean exfilPauseOnLeave;
+	qboolean exfilPaused;
+	int exfilPauseTime;
+	int exfilPausedMsgTime;
+	qboolean exfilNoCameras;
 
 	// Game-over sequence state, see gameOverPhase_t and Survival_TickGameOver().
 	gameOverPhase_t gameOverPhase;

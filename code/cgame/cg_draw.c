@@ -5057,7 +5057,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 	} else {
 		// don't draw any status if dead, or during the survival outro
 		if ( cg.snap->ps.stats[STAT_HEALTH] > 0 &&
-			 !( cgs.gametype == GT_COOP_SURVIVAL && cg.snap->ps.stats[STAT_GAMEOVER] ) ) {
+			 !( cgs.gametype == GT_COOP_SURVIVAL && cg.snap->ps.stats[STAT_GAMEOVER] == 1 ) ) {
 
 			if(stereoFrame == STEREO_CENTER) {
 				CG_DrawCrosshair();
@@ -5102,7 +5102,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 			CG_DrawHoldableSelect();
 			CG_DrawPickupItem();
 			CG_DrawReward();
-		} else if ( cgs.gametype == GT_COOP_SURVIVAL && cg.snap->ps.stats[STAT_GAMEOVER] ) {
+		} else if ( cgs.gametype == GT_COOP_SURVIVAL && cg.snap->ps.stats[STAT_GAMEOVER] == 1 ) {
 			// wipe or exfil outro: force scoreboard + chat on, no HUD
 			if ( cgs.gametype != GT_SINGLE_PLAYER ) {
 				CG_DrawTeamInfo();
@@ -5122,6 +5122,13 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 			if ( cgs.gametype != GT_SINGLE_PLAYER ) {
 				CG_DrawTeamInfo(); // chat overlay lives in here -- bleeding out shouldn't cut you off from it
 			}
+		}
+
+		if ( cgs.gametype == GT_COOP_SURVIVAL && cg.snap->ps.stats[STAT_GAMEOVER] == 2 ) {
+			if ( cg_fixedAspect.integer ) {
+				CG_SetScreenPlacement( PLACE_CENTER, PLACE_CENTER );
+			}
+			CG_DrawCoopScoreboard();
 		}
 	}
 
@@ -5730,4 +5737,3 @@ void CG_AddAnnouncer( char *text, sfxHandle_t sound, float scale, int duration, 
 		cg.centerPrintAnnouncerMode = mode;
 	}
 }
-

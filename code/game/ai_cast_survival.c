@@ -96,6 +96,11 @@ void AICast_InitSurvival(void) {
 	svParams.exfilNeedActivation = qfalse;
 	svParams.exfilPromptTime = 0;
 	svParams.exfilReturnShown = qfalse;
+	svParams.exfilPauseOnLeave = qfalse;
+	svParams.exfilPaused = qfalse;
+	svParams.exfilPauseTime = 0;
+	svParams.exfilPausedMsgTime = 0;
+	svParams.exfilNoCameras = qfalse;
 
     // Special wave defaults
     svParams.specialWaveActive    = qfalse;
@@ -1630,8 +1635,9 @@ static void Survival_BeginExfilEnding( void ) {
 Survival_TickExfil
 
   Per-frame extraction countdown: runs while the trigger_exfil zone is held (>= 1 player,
-  or all active players with ALLPLAYERS), resets when the hold is lost, hands off to the
-  shared game-over sequence on completion. GT_COOP_SURVIVAL only.
+  or all active players with ALLPLAYERS), resets when the hold is lost, pauses while a
+  required player is missing when PAUSE_ON_LEAVE is set, hands off to the shared
+  game-over sequence on completion. GT_COOP_SURVIVAL only.
 ============
 */
 void Survival_TickExfil( void ) {
@@ -1677,10 +1683,44 @@ void Survival_TickExfil( void ) {
 		needed = 1;
 	}
 
+	if ( svParams.exfilActive && svParams.exfilPauseOnLeave && inZone < needed ) {
+		if ( !svParams.exfilPaused ) {
+			svParams.exfilPaused = qtrue;
+			svParams.exfilPauseTime = level.time;
+			svParams.exfilPausedMsgTime = 0;
+			svParams.exfilCountdownShown = -1;
+		}
+
+		elapsed = svParams.exfilPauseTime - svParams.exfilStartTime;
+		secTotal = svParams.exfilDuration / 1000;
+		secLeft = secTotal - ( elapsed / 1000 );
+		if ( secLeft < 0 ) {
+			secLeft = 0;
+		}
+
+		if ( level.time >= svParams.exfilPausedMsgTime ) {
+			trap_SendServerCommand( -1, va( "cp \"^3EXTRACTION PAUSED\n^7Waiting for all players: ^3%i^7/^3%i\n^7Time remaining: ^3%i\n\"", inZone, needed, secLeft ) );
+			svParams.exfilPausedMsgTime = level.time + 1000;
+		}
+		return;
+	}
+
+	if ( svParams.exfilPaused ) {
+		if ( svParams.exfilActive ) {
+			svParams.exfilStartTime += level.time - svParams.exfilPauseTime;
+		}
+		svParams.exfilPaused = qfalse;
+		svParams.exfilPauseTime = 0;
+		svParams.exfilPausedMsgTime = 0;
+		svParams.exfilCountdownShown = -1;
+	}
+
 	if ( !activated ) {
 		if ( inZone == 0 ) {
 			if ( svParams.exfilActive ) {
 				svParams.exfilActive = qfalse;
+				svParams.exfilPaused = qfalse;
+				svParams.exfilPauseTime = 0;
 				svParams.exfilCountdownShown = -1;
 				trap_SendServerCommand( -1, "cp \"^3EXTRACTION ABORTED\n^7Zone abandoned\n\"" );
 			}
@@ -1692,6 +1732,8 @@ void Survival_TickExfil( void ) {
 		if ( svParams.exfilItem && !itemPresent ) {
 			if ( svParams.exfilActive ) {
 				svParams.exfilActive = qfalse;
+				svParams.exfilPaused = qfalse;
+				svParams.exfilPauseTime = 0;
 				svParams.exfilCountdownShown = -1;
 				svParams.exfilItemMissingShown = qfalse;
 			}
@@ -1708,6 +1750,8 @@ void Survival_TickExfil( void ) {
 		if ( inZone < needed ) {
 			if ( svParams.exfilActive ) {
 				svParams.exfilActive = qfalse;
+				svParams.exfilPaused = qfalse;
+				svParams.exfilPauseTime = 0;
 				svParams.exfilCountdownShown = -1;
 				trap_SendServerCommand( -1, "cp \"^3EXTRACTION HALTED\n^7Waiting for all players\n\"" );
 			} else if ( inZone != svParams.exfilWaitShown ) {
@@ -1751,6 +1795,9 @@ void Survival_TickExfil( void ) {
 	if ( !svParams.exfilActive ) {
 		svParams.exfilActive = qtrue;
 		svParams.exfilStartTime = level.time;
+		svParams.exfilPaused = qfalse;
+		svParams.exfilPauseTime = 0;
+		svParams.exfilPausedMsgTime = 0;
 		svParams.exfilCountdownShown = -1;
 		if ( svParams.exfilDuration < 1000 ) {
 			svParams.exfilDuration = 20000;
@@ -1813,6 +1860,11 @@ static void Survival_EnterGameOverPhase( gameOverPhase_t phase, const char *camT
 	svParams.gameOverFadeInSent = qfalse;
 	svParams.gameOverFadeOutSent = qfalse;
 
+	if ( svParams.endingType == ENDING_EXFIL && svParams.exfilNoCameras ) {
+		svParams.gameOverCamValid = qfalse;
+		return;
+	}
+
 	if ( !camTargetname ) {
 		svParams.gameOverCamValid = qfalse;
 		return;
@@ -1866,7 +1918,7 @@ void Survival_TickGameOver( void ) {
 			continue;
 		}
 
-		cl->client->ps.stats[STAT_GAMEOVER] = 1;
+		cl->client->ps.stats[STAT_GAMEOVER] = ( svParams.endingType == ENDING_EXFIL && svParams.exfilNoCameras ) ? 2 : 1;
 	}
 
 	elapsed = level.time - svParams.gameOverPhaseTime;
@@ -1889,7 +1941,9 @@ void Survival_TickGameOver( void ) {
 
 	// LINGER only: fade out of the death-fall view before cutting to CAM1, same as the CAM1/CAM2 transitions above
 	if ( svParams.gameOverPhase == GAMEOVER_PHASE_LINGER && !svParams.gameOverFadeOutSent &&
-		 elapsed >= survCfg.gameoverLingerTime ) {
+		 elapsed >= survCfg.gameoverLingerTime &&
+		 !( svParams.endingType == ENDING_EXFIL && svParams.exfilNoCameras ) &&
+		 Survival_FindGameOverCam( "gameover_cam1" ) ) {
 		svParams.gameOverFadeOutSent = qtrue;
 		trap_SetConfigstring( CS_SCREENFADE, va( "1 %i %i", level.time, survCfg.gameoverFadeTime ) );
 	}
