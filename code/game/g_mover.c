@@ -4856,6 +4856,8 @@ void func_invisible_user( gentity_t *ent ) {
 	ent->delay *= 1000; // convert to ms
 
 	ent->use = use_invisible_user;
+	G_SpawnFloat( "use_radius", "0", &ent->useRadius );
+	G_SpawnFloat( "use_angle", "0", &ent->useAngle );
 
 
 //----(SA)	added

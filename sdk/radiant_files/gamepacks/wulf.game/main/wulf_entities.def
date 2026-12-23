@@ -1109,6 +1109,9 @@ when activated will use its target
 "delay" - time (in seconds) before it can be used again
 "offnoise" - specifies an alternate sound
 "cursorhint" - overrides the auto-location of targeted entity (list below)
+"use_radius" - optional activation radius around the brush centre; 0 uses the brush bounds
+"use_angle" - optional view cone half-angle in degrees; default 60 when use_radius is set
+Activation uses the brush as a volume; the player does not need to aim at its surface.
 "price" - in GT_COOP_SURVIVAL, points required to use this (deducted from the activating player's score)
 "wave" - in GT_COOP_SURVIVAL, minimum wave number before this can be used
 Normally when a player 'activates' this entity, if the entity has been turned 'off' (by a scripted command) you will hear a sound to indicate that you cannot activate the user.

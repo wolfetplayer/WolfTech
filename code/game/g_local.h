@@ -46,6 +46,7 @@ If you have questions concerning this license or the applicable additional terms
 #define INFINITE            1000000
 
 #define FRAMETIME           100                 // msec
+#define ACTIVATE_RANGE      96
 #define EVENT_VALID_MSEC    1000
 #define CARNAGE_REWARD_TIME 3000
 #define REWARD_SPRITE_TIME  2000
@@ -503,6 +504,9 @@ struct gentity_s {
 	// Perk choice machine (buy_item "perk_choice"), survival mode - see g_survival_buy.c
 	int pcActivator;     // entity number currently browsing/confirming, -1 = idle
 	perk_t pcSelected;   // perk currently highlighted, mirrors the client's local selection
+
+	float useRadius;     // func_invisible_user: optional activation radius around the brush centre; 0 uses brush bounds
+	float useAngle;      // func_invisible_user: optional view cone half-angle in degrees; 0 uses the default
 };
 
 // Ridah
@@ -1659,6 +1663,14 @@ void    trap_SnapVector( float *v );
 void	*trap_Alloc( int size );
 
 void G_SetTargetName( gentity_t* ent, char* targetname );
+
+typedef struct
+{
+	gentity_t *useEnt;
+	float dist;
+} activationTarget_t;
+
+qboolean G_FindActivationTarget( gentity_t *ent, activationTarget_t *target );
 
 typedef enum
 {

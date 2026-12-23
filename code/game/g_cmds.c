@@ -2195,6 +2195,8 @@ void Cmd_Activate_f( gentity_t *ent ) {
 	static int oldactivatetime = 0;
 	int activatetime = level.time;
 	qboolean walking = qfalse;
+	activationTarget_t activation;
+	qboolean hasActivation;
 
 	// Is the client dead?
 	if ( G_IsClientDead( ent ) ) {
@@ -2209,18 +2211,19 @@ void Cmd_Activate_f( gentity_t *ent ) {
 
 	CalcMuzzlePointForActivate( ent, forward, right, up, offset );
 
-	VectorMA( offset, 96, forward, end );
+	VectorMA( offset, ACTIVATE_RANGE, forward, end );
 
 	// removed corpse since they can block doors.
-	trap_Trace( &tr, offset, NULL, NULL, end, ent->s.number, ( CONTENTS_SOLID | CONTENTS_BODY /*| CONTENTS_CORPSE*/ | CONTENTS_TRIGGER ) );
+	trap_Trace( &tr, offset, NULL, NULL, end, ent->s.number, ( CONTENTS_SOLID | CONTENTS_BODY /*| CONTENTS_CORPSE*/ | CONTENTS_ITEM ) );
+	hasActivation = G_FindActivationTarget( ent, &activation );
 
 	//----(SA)	removed erroneous code
 
-	if ( tr.surfaceFlags & SURF_NOIMPACT ) {
+	if ( !hasActivation && ( tr.surfaceFlags & SURF_NOIMPACT ) ) {
 		return;
 	}
 
-	traceEnt = &g_entities[ tr.entityNum ];
+	traceEnt = hasActivation ? activation.useEnt : &g_entities[ tr.entityNum ];
 
 	// G_Printf( "%s activate %s\n", ent->classname, traceEnt->classname);
 

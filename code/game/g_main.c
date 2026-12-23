@@ -570,12 +570,201 @@ static qboolean G_CanShowExitHint( gentity_t *entity, gentity_t *brush ) {
 #define CH_WATER_DIST       100
 #define CH_BREAKABLE_DIST   64
 #define CH_DOOR_DIST        96
-#define CH_ACTIVATE_DIST    96
+#define CH_ACTIVATE_DIST    ACTIVATE_RANGE
 #define CH_EXIT_DIST        256
 #define CH_FRIENDLY_DIST    1024    // distance at which you can identify if someone is a friend
 
 #define CH_MAX_DIST         1024    // use the largest value from above
 #define CH_MAX_DIST_ZOOM    8192    // max dist for zooming hints
+
+static qboolean G_IsActivationEntity( gentity_t *ent ) {
+	if ( !ent || !ent->inuse || !ent->classname ) {
+		return qfalse;
+	}
+
+	if ( !Q_stricmp( ent->classname, "func_door" ) ||
+		 !Q_stricmp( ent->classname, "func_door_rotating" ) ||
+		 !Q_stricmp( ent->classname, "func_button" ) ||
+		 !Q_stricmp( ent->classname, "misc_mg42" ) ||
+		 !Q_stricmp( ent->classname, "misc_flak" ) ) {
+		return qtrue;
+	}
+
+	if ( !Q_stricmp( ent->classname, "func_constructible" ) ) {
+		return !ent->active && !( ent->spawnflags & CONSTRUCTIBLE_START_LOCKED );
+	}
+
+	if ( ent->s.eType == ET_ALARMBOX || ent->s.eType == ET_ITEM || ent->s.eType == ET_MG42 ) {
+		return qtrue;
+	}
+
+	if ( ent->isProp && strstr( ent->classname, "chair" ) ) {
+		return qtrue;
+	}
+
+	return qfalse;
+}
+
+static qboolean G_RayIntersectsActivationBounds( const vec3_t start, const vec3_t dir, const vec3_t mins, const vec3_t maxs, float maxDist, float *enterDist ) {
+	float tmin = 0.0f;
+	float tmax = maxDist;
+	int i;
+
+	for ( i = 0; i < 3; i++ ) {
+		float t1, t2;
+
+		if ( fabs( dir[i] ) < 0.000001f ) {
+			if ( start[i] < mins[i] || start[i] > maxs[i] ) {
+				return qfalse;
+			}
+			continue;
+		}
+
+		t1 = ( mins[i] - start[i] ) / dir[i];
+		t2 = ( maxs[i] - start[i] ) / dir[i];
+		if ( t1 > t2 ) {
+			float temp = t1;
+			t1 = t2;
+			t2 = temp;
+		}
+		if ( t1 > tmin ) {
+			tmin = t1;
+		}
+		if ( t2 < tmax ) {
+			tmax = t2;
+		}
+		if ( tmin > tmax ) {
+			return qfalse;
+		}
+	}
+
+	if ( tmin < 0.0f ) {
+		tmin = 0.0f;
+	}
+	if ( tmin > maxDist ) {
+		return qfalse;
+	}
+
+	*enterDist = tmin;
+	return qtrue;
+}
+
+static qboolean G_InvisibleUserViewAngleOK( gentity_t *inv, const vec3_t eye, const vec3_t forward, float defaultAngle ) {
+	vec3_t center, dir;
+	float angle = inv->useAngle > 0.0f ? inv->useAngle : defaultAngle;
+	float dist;
+
+	if ( angle <= 0.0f ) {
+		return qtrue;
+	}
+
+	VectorAdd( inv->r.absmin, inv->r.absmax, center );
+	VectorScale( center, 0.5f, center );
+	VectorSubtract( center, eye, dir );
+	dist = VectorNormalize( dir );
+	if ( dist <= 1.0f ) {
+		return qtrue;
+	}
+
+	return DotProduct( forward, dir ) >= cos( angle * M_PI / 180.0f );
+}
+
+static qboolean G_InvisibleUserUseDistance( gentity_t *player, gentity_t *inv, const vec3_t eye, const vec3_t forward, float maxDist, float *outDist ) {
+	vec3_t center, dir;
+	float dist;
+
+	if ( inv->useRadius > 0.0f ) {
+		VectorAdd( inv->r.absmin, inv->r.absmax, center );
+		VectorScale( center, 0.5f, center );
+		VectorSubtract( center, eye, dir );
+		dist = VectorNormalize( dir );
+		if ( dist > inv->useRadius || dist > maxDist ) {
+			return qfalse;
+		}
+		if ( !G_InvisibleUserViewAngleOK( inv, eye, forward, 60.0f ) ) {
+			return qfalse;
+		}
+		*outDist = dist;
+		return qtrue;
+	}
+
+	{
+		vec3_t pmin, pmax;
+		VectorAdd( player->client->ps.origin, player->client->ps.mins, pmin );
+		VectorAdd( player->client->ps.origin, player->client->ps.maxs, pmax );
+		if ( BoundsIntersect( pmin, pmax, inv->r.absmin, inv->r.absmax ) ) {
+			if ( !G_InvisibleUserViewAngleOK( inv, eye, forward, 0.0f ) ) {
+				return qfalse;
+			}
+			*outDist = 0.0f;
+			return qtrue;
+		}
+	}
+
+	if ( G_RayIntersectsActivationBounds( eye, forward, inv->r.absmin, inv->r.absmax, maxDist, &dist ) ) {
+		if ( !G_InvisibleUserViewAngleOK( inv, eye, forward, 0.0f ) ) {
+			return qfalse;
+		}
+		*outDist = dist;
+		return qtrue;
+	}
+
+	return qfalse;
+}
+
+qboolean G_FindActivationTarget( gentity_t *ent, activationTarget_t *target ) {
+	vec3_t forward, right, up, offset, end;
+	trace_t tr;
+	float solidDist = ACTIVATE_RANGE;
+	float bestDist = ACTIVATE_RANGE + 1.0f;
+	gentity_t *best = NULL;
+	int i;
+
+	if ( !ent || !ent->client || !target ) {
+		return qfalse;
+	}
+
+	target->useEnt = NULL;
+	target->dist = 0.0f;
+
+	AngleVectors( ent->client->ps.viewangles, forward, right, up );
+	CalcMuzzlePointForActivate( ent, forward, right, up, offset );
+	VectorMA( offset, ACTIVATE_RANGE, forward, end );
+
+	trap_Trace( &tr, offset, NULL, NULL, end, ent->s.number, ( CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_ITEM ) );
+	if ( tr.fraction < 1.0f ) {
+		gentity_t *hit = &g_entities[tr.entityNum];
+		solidDist = tr.fraction * ACTIVATE_RANGE;
+		if ( G_IsActivationEntity( hit ) ) {
+			best = hit;
+			bestDist = solidDist;
+		}
+	}
+
+	for ( i = 0; i < level.num_entities; i++ ) {
+		gentity_t *inv = &g_entities[i];
+		float dist;
+
+		if ( !inv->inuse || !inv->r.linked || !inv->classname || Q_stricmp( inv->classname, "func_invisible_user" ) ) {
+			continue;
+		}
+		if ( !G_InvisibleUserUseDistance( ent, inv, offset, forward, solidDist, &dist ) ) {
+			continue;
+		}
+		if ( dist < bestDist ) {
+			best = inv;
+			bestDist = dist;
+		}
+	}
+
+	if ( !best ) {
+		return qfalse;
+	}
+
+	target->useEnt = best;
+	target->dist = bestDist;
+	return qtrue;
+}
 /*
 ==============
 G_CheckForCursorHints
@@ -599,6 +788,8 @@ void G_CheckForCursorHints( gentity_t *ent ) {
 	playerState_t *ps;
 	int hintType, hintDist, hintVal;
 	qboolean zooming, indirectHit;      // indirectHit means the checkent was not the ent hit by the trace (checkEnt!=traceEnt)
+	activationTarget_t activation;
+	qboolean hasActivation;
 	int trace_contents;                 // DHM - Nerve
 
 	if ( !ent->client ) {
@@ -649,19 +840,20 @@ void G_CheckForCursorHints( gentity_t *ent ) {
 	hintType    = ps->serverCursorHint      = HINT_NONE;
 	hintVal     = ps->serverCursorHintVal   = 0;
 
-	if ( zooming ) {
-		dist        = tr->fraction * CH_MAX_DIST_ZOOM;
-		hintDist    = CH_MAX_DIST_ZOOM;
+	hintDist = zooming ? CH_MAX_DIST_ZOOM : CH_MAX_DIST;
+	hasActivation = G_FindActivationTarget( ent, &activation );
+	if ( hasActivation ) {
+		dist = activation.dist;
+		traceEnt = activation.useEnt;
+		tr->entityNum = traceEnt->s.number;
+		tr->fraction = dist / hintDist;
 	} else {
-		dist        = tr->fraction * CH_MAX_DIST;
-		hintDist    = CH_MAX_DIST;
+		dist = tr->fraction * hintDist;
+		if ( tr->fraction == 1 ) {
+			return;
+		}
+		traceEnt = &g_entities[tr->entityNum];
 	}
-
-	if ( tr->fraction == 1 ) {
-		return;
-	}
-
-	traceEnt = &g_entities[tr->entityNum];
 
 
 	//
@@ -772,7 +964,7 @@ void G_CheckForCursorHints( gentity_t *ent ) {
 
 		if ( checkEnt ) {
 			if ( checkEnt->s.eType == ET_GENERAL ) {
-				if ( G_CanShowExitHint( ent, traceEnt ) ) {
+				if ( G_CanShowExitHint( ent, checkEnt ) ) {
 					hintDist = CH_EXIT_DIST;
 
 					if ( G_SendMissionStats() ) {  // update the 'time' in the exit stats
@@ -920,7 +1112,7 @@ void G_CheckForCursorHints( gentity_t *ent ) {
 					{
 						hintDist = CH_ACTIVATE_DIST;
 						hintType = HINT_BUILD;
-						hintVal = tr->entityNum + 1;
+						hintVal = checkEnt->s.number + 1;
 					}
 					else if (!Q_stricmp(checkEnt->classname, "props_flamebarrel"))
 					{
