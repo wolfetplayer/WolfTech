@@ -1152,7 +1152,12 @@ qboolean 	G_ScriptAction_SurvivalWarp( gentity_t *ent, char *params ) {
 	}
 
 	wave = atoi( token );
-	if ( wave < 1 ) {
+	if ( token[0] == '+' ) {
+		wave = svParams.waveCount + atoi( token + 1 );
+		if ( atoi( token + 1 ) < 1 ) {
+			G_Error( "Scripting: survival_warp requires a positive wave number\n" );
+		}
+	} else if ( wave < 1 ) {
 		G_Error( "Scripting: survival_warp requires a positive wave number\n" );
 	}
 
