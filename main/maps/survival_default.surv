@@ -2,7 +2,7 @@ prepare_time                          15
 intermission_time                     15
 friendly_spawn_time                   15
 initial_killcount_req                 5
-player_scale_per_extra_pct            0
+player_scale_per_extra_pct            34
 wave_eliteguard                       3
 wave_trench                           4
 wave_blackguard                       5
