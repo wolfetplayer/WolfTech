@@ -32,7 +32,7 @@ game_manager
 	exfil_start
 	{
 	  survival_timed
-	  survival_warp 20
+	  survival_warp +15
 	}
 	
 	exfil_complete
