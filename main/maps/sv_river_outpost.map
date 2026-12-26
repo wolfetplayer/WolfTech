@@ -33122,9 +33122,9 @@ wt_roof/mroof_m01a
 // entity 168
 {
 "classname" "misc_gamemodel"
-"origin" "-764.17 1376.54 185.025"
+"origin" "-764.181 1376.52 185.209"
 "model" "models/weapons/explosives/grenade/grenade_3rd.md3"
-"angles" "0.386834 163.056 88.8022"
+"angles" "2.16581 162.983 84.6945"
 "modelscale" "1.2"
 }
 // entity 169
@@ -33136,30 +33136,6 @@ wt_roof/mroof_m01a
 "angle" "-90"
 }
 // entity 170
-{
-"classname" "misc_gamemodel"
-"origin" "-786.03 1377.07 185.025"
-"model" "models/weapons/explosives/grenade/grenade_3rd.md3"
-"angles" "0.386834 -139.993 88.8022"
-"modelscale" "1.2"
-}
-// entity 171
-{
-"classname" "misc_gamemodel"
-"origin" "-775.08 1376.53 185.025"
-"model" "models/weapons/explosives/grenade/grenade_3rd.md3"
-"angles" "0.386834 -169.628 88.8022"
-"modelscale" "1.2"
-}
-// entity 172
-{
-"classname" "misc_gamemodel"
-"origin" "-760.17 1376.54 185.025"
-"model" "models/weapons/explosives/grenade/grenade_3rd.md3"
-"angles" "0.386834 163.056 88.8022"
-"modelscale" "1.2"
-}
-// entity 173
 {
 "classname" "trigger_objective_info"
 "stringname" "buy_grenades"
@@ -33174,7 +33150,7 @@ wt_roof/mroof_m01a
 ( -701 1331 219 ) ( -801 1331 219 ) ( -701 1331 235 ) common/trigger 38 47.9850769043 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 174
+// entity 171
 {
 "classname" "trigger_objective_info"
 "stringname" "buy_armor"
@@ -33189,7 +33165,7 @@ wt_roof/mroof_m01a
 ( -972 1334 193 ) ( -1072 1334 193 ) ( -972 1334 209 ) common/trigger 40 53.9931640625 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 175
+// entity 172
 {
 "classname" "target_buy"
 "origin" "-1043 1392 262"
@@ -33197,7 +33173,7 @@ wt_roof/mroof_m01a
 "buy_item" "item_armor_body_hang"
 "angle" "-90"
 }
-// entity 176
+// entity 173
 {
 "classname" "func_invisible_user"
 "target" "buy_armor"
@@ -33213,7 +33189,7 @@ wt_roof/mroof_m01a
 ( -1084 1402 181 ) ( -936 1402 181 ) ( -1084 1402 183 ) common/trigger 20 33.9985351562 -0 0.5 0.5 134217728 0 0
 }
 }
-// entity 177
+// entity 174
 {
 "classname" "func_group"
 // brush 0
@@ -33244,7 +33220,7 @@ wt_roof/mroof_m01a
 ( 41.9927451095 -978.2228072856 119.1692504883 ) ( -15.2242894781 -1052.8030170524 119.1692504883 ) ( -25.5811355403 -926.3809852559 79.392364502 ) wt_rock/rock_grayvar 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 178
+// entity 175
 {
 "classname" "target_script_trigger"
 "targetname" "t24"
@@ -33253,7 +33229,7 @@ wt_roof/mroof_m01a
 "target" "player_using_radio"
 "angle" "180"
 }
-// entity 179
+// entity 176
 {
 "classname" "func_invisible_user"
 "cursorhint" "hint_activate"
@@ -33270,7 +33246,7 @@ wt_roof/mroof_m01a
 ( -136 -39 346 ) ( -136 -39 316 ) ( -136 -9 316 ) common/trigger 6 38.9995117188 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 180
+// entity 177
 {
 "classname" "script_mover"
 "scriptname" "radio"
@@ -33285,7 +33261,7 @@ wt_roof/mroof_m01a
 ( -105 509 246 ) ( -105 477 246 ) ( -129 477 246 ) common/nodraw 57.594543457 114.2817382812 -180 0.1562499553 0.2187499404 134217728 0 0
 }
 }
-// entity 181
+// entity 178
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
@@ -33293,7 +33269,7 @@ wt_roof/mroof_m01a
 "modelscale" "3"
 "angle" "22.9828"
 }
-// entity 182
+// entity 179
 {
 "classname" "func_group"
 // brush 0
@@ -33306,21 +33282,21 @@ wt_roof/mroof_m01a
 ( 1304.5220938027 1184.4295644164 112 ) ( 1256.6497378647 1164.1259303689 112 ) ( 1275.3915539086 1119.9360633492 112 ) common/clipweap 25.1242675781 26.111328125 22.9827823639 0.5 0.5 134217728 5 0
 }
 }
-// entity 183
+// entity 180
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "origin" "-413.079 1426.48 199"
 "angle" "-176.202"
 }
-// entity 184
+// entity 181
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "origin" "-525.056 594.814 167"
 "angle" "59.9621"
 }
-// entity 185
+// entity 182
 {
 "classname" "func_group"
 // brush 0
@@ -33405,7 +33381,7 @@ wt_roof/mroof_m01a
 ( -1053 291 213 ) ( -1053 291 341 ) ( -1053 331 341 ) wood/wood_m16 127.9999084473 203.9996948242 -89.9999923706 -0.4999993145 0.4999993145 134217728 0 0
 }
 }
-// entity 186
+// entity 183
 {
 "classname" "func_invisible_user"
 "spawnflags" "8"
@@ -33423,7 +33399,7 @@ wt_roof/mroof_m01a
 ( -1511 401 236 ) ( -1482 401 236 ) ( -1511 401 251 ) common/trigger 58 34 -0 0.5 0.5 134217728 0 0
 }
 }
-// entity 187
+// entity 184
 {
 "classname" "target_script_trigger"
 "origin" "-1464 425 333"
@@ -33432,7 +33408,7 @@ wt_roof/mroof_m01a
 "target" "reinforce"
 "angle" "-90"
 }
-// entity 188
+// entity 185
 {
 "classname" "trigger_objective_info"
 "stringname" "buy_reinforce"
@@ -33448,7 +33424,7 @@ wt_roof/mroof_m01a
 ( -1419 343 258 ) ( -1519 343 258 ) ( -1419 343 274 ) common/trigger 16 34.0025634766 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 189
+// entity 186
 {
 "classname" "target_speaker"
 "origin" "-1467 452 332"
@@ -33456,35 +33432,35 @@ wt_roof/mroof_m01a
 "spawnflags" "4"
 "noise" "sound/misc/a-backup.wav"
 }
-// entity 190
+// entity 187
 {
 "classname" "target_kill"
 "origin" "-1487 496 292"
 "target" "reinforce_call_custom"
 "targetname" "kill_reinforce1"
 }
-// entity 191
+// entity 188
 {
 "classname" "target_kill"
 "origin" "-1487 474 292"
 "target" "reinforce_info"
 "targetname" "kill_reinforce2"
 }
-// entity 192
+// entity 189
 {
 "classname" "target_relay"
 "origin" "-1467 474 292"
 "targetname" "kill_reinforce2_relay"
 "target" "kill_reinforce2"
 }
-// entity 193
+// entity 190
 {
 "classname" "target_relay"
 "origin" "-1467 496 292"
 "targetname" "kill_reinforce1_relay"
 "target" "kill_reinforce1"
 }
-// entity 194
+// entity 191
 {
 "classname" "func_invisible_user"
 "target" "mine_field_2"
@@ -33501,7 +33477,7 @@ wt_roof/mroof_m01a
 ( -214 -1373 197 ) ( -198 -1373 197 ) ( -198 -1377 197 ) common/trigger 4 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 195
+// entity 192
 {
 "classname" "trigger_objective_info"
 "target" "trigger_trap1"
@@ -33516,7 +33492,7 @@ wt_roof/mroof_m01a
 ( -201 -1331 241 ) ( -185 -1331 241 ) ( -185 -1335 241 ) common/trigger 63.8828125 16.0095214844 -89.9999923706 0.0156249758 0.0624999031 134217728 0 0
 }
 }
-// entity 196
+// entity 193
 {
 "classname" "func_invisible_user"
 "target" "mine_field_1"
@@ -33533,7 +33509,7 @@ wt_roof/mroof_m01a
 ( -84 1285 214 ) ( -68 1285 214 ) ( -68 1281 214 ) common/trigger 60 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 197
+// entity 194
 {
 "classname" "trigger_objective_info"
 "target" "trigger_trap2"
@@ -33548,7 +33524,7 @@ wt_roof/mroof_m01a
 ( -80 1293 241 ) ( -64 1293 241 ) ( -64 1289 241 ) common/trigger 0.1640625 32.0173339844 -89.9999923706 0.0156249749 0.0624998994 134217728 0 0
 }
 }
-// entity 198
+// entity 195
 {
 "classname" "misc_model"
 "angle" "-177.91"
@@ -33556,7 +33532,7 @@ wt_roof/mroof_m01a
 "origin" "-1434.66 -11.7695 392"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 199
+// entity 196
 {
 "classname" "func_group"
 // brush 0
@@ -33569,7 +33545,7 @@ wt_roof/mroof_m01a
 ( -1447.3297870159 -13.6470801234 878 ) ( -1432.681235075 -27.2639793754 878 ) ( -1432.681235075 -27.2639793754 374 ) common/clipweap 63.8552246094 43.9997558594 -180 0.3662137985 -0.5 0 5 0
 }
 }
-// entity 200
+// entity 197
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -33577,7 +33553,7 @@ wt_roof/mroof_m01a
 "origin" "-1337.39 -80.917 403"
 "angle" "42.0477"
 }
-// entity 201
+// entity 198
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
@@ -33585,7 +33561,7 @@ wt_roof/mroof_m01a
 "modelscale" "2.5"
 "angle" "-63.1901"
 }
-// entity 202
+// entity 199
 {
 "classname" "func_group"
 // brush 0
@@ -33598,7 +33574,7 @@ wt_roof/mroof_m01a
 ( -1717.4544793367 -1198.7450031638 323 ) ( -1740.9081641436 -1152.3346073031 323 ) ( -1783.7485295534 -1173.9841625094 323 ) common/clipweap 41.4772949219 28.9716796875 -63.1900672913 0.5 0.5 134217728 5 0
 }
 }
-// entity 203
+// entity 200
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
@@ -33606,7 +33582,7 @@ wt_roof/mroof_m01a
 "modelscale" "2.4"
 "angle" "-127.338"
 }
-// entity 204
+// entity 201
 {
 "classname" "func_group"
 // brush 0
@@ -33619,7 +33595,7 @@ wt_roof/mroof_m01a
 ( -1724.368777003 -1770.6024008164 408 ) ( -1692.8296731677 -1729.2588988729 408 ) ( -1730.9929057308 -1700.145879948 408 ) common/clipweap 12.771484375 61.8376464844 -127.3384017944 0.4999999702 0.4999999702 134217728 5 0
 }
 }
-// entity 205
+// entity 202
 {
 "classname" "misc_model"
 "angle" "83.8761"
@@ -33627,7 +33603,7 @@ wt_roof/mroof_m01a
 "origin" "-1241.33 1906.1 258"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 206
+// entity 203
 {
 "classname" "func_group"
 // brush 0
@@ -33640,7 +33616,7 @@ wt_roof/mroof_m01a
 ( -1241.3831885457 1918.9102555513 744 ) ( -1256.9532926679 1906.3574923277 744 ) ( -1256.9532926679 1906.3574923277 240 ) common/clipweap 37.1455078125 32 -0 0.3892526031 0.5 0 5 0
 }
 }
-// entity 207
+// entity 204
 {
 "classname" "misc_model"
 "angle" "83.8761"
@@ -33648,7 +33624,7 @@ wt_roof/mroof_m01a
 "origin" "-904.33 1925.1 308"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 208
+// entity 205
 {
 "classname" "func_group"
 // brush 0
@@ -33661,14 +33637,14 @@ wt_roof/mroof_m01a
 ( -904.3831885457 1937.9102555513 794 ) ( -919.9532926679 1925.3574923277 794 ) ( -919.9532926679 1925.3574923277 290 ) common/clipweap 62.2458496094 4 -0 0.3892526031 0.5 0 5 0
 }
 }
-// entity 209
+// entity 206
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "origin" "-1008.06 1921.81 315"
 "angle" "59.9621"
 }
-// entity 210
+// entity 207
 {
 "classname" "misc_model"
 "angle" "170.097"
@@ -33676,7 +33652,7 @@ wt_roof/mroof_m01a
 "origin" "-708.454 1772.98 271"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 211
+// entity 208
 {
 "classname" "func_group"
 // brush 0
@@ -33689,7 +33665,7 @@ wt_roof/mroof_m01a
 ( -699.6532823443 1798.7238238454 221 ) ( -729.1075894237 1778.0249400735 221 ) ( -708.4087056518 1748.5706329942 221 ) common/clipweap 52.45703125 51.900390625 35.0974617004 0.5 0.5 134217728 5 0
 }
 }
-// entity 212
+// entity 209
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
@@ -33697,7 +33673,7 @@ wt_roof/mroof_m01a
 "modelscale" "2"
 "angles" "0 42.5553 -6.58322"
 }
-// entity 213
+// entity 210
 {
 "classname" "func_group"
 // brush 0
@@ -33710,19 +33686,19 @@ wt_roof/mroof_m01a
 ( -951.4279230768 -1922.9608690388 324.8556479365 ) ( -989.7324486906 -1958.12851497 324.8556479365 ) ( -957.4840521011 -1993.2534003712 330.3586717993 ) common/clipweap 26.6918945312 59.63671875 42.5552520752 0.5 0.4967031777 134217728 5 0
 }
 }
-// entity 214
+// entity 211
 {
 "classname" "misc_model"
 "origin" "-1727 -1853 432"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 }
-// entity 215
+// entity 212
 {
 "classname" "misc_model"
 "origin" "-1448 -501 423"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 }
-// entity 216
+// entity 213
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
@@ -33730,7 +33706,7 @@ wt_roof/mroof_m01a
 "modelscale" "2"
 "angle" "-157.792"
 }
-// entity 217
+// entity 214
 {
 "classname" "func_group"
 // brush 0
@@ -33743,7 +33719,7 @@ wt_roof/mroof_m01a
 ( -1870.5312541376 -622.8144165885 432 ) ( -1822.3886664903 -603.1601110699 432 ) ( -1840.5311023536 -558.7207993954 432 ) common/clipweap 25.6474609375 11.2265625 -157.7921600342 0.5000000596 0.5000000596 134217728 5 0
 }
 }
-// entity 218
+// entity 215
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -33751,7 +33727,7 @@ wt_roof/mroof_m01a
 "origin" "-1958.39 -900.917 415"
 "angle" "42.0477"
 }
-// entity 219
+// entity 216
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -33759,7 +33735,7 @@ wt_roof/mroof_m01a
 "origin" "-1977.39 320.083 417"
 "angle" "42.0477"
 }
-// entity 220
+// entity 217
 {
 "classname" "misc_model"
 "angle" "-179.446"
@@ -33767,7 +33743,7 @@ wt_roof/mroof_m01a
 "origin" "1875.53 1605.83 290"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 221
+// entity 218
 {
 "classname" "func_group"
 // brush 0
@@ -33780,7 +33756,7 @@ wt_roof/mroof_m01a
 ( 1850.1031762362 1602.755186677 850 ) ( 1878.6597162485 1574.7458316088 850 ) ( 1878.6597162485 1574.7458316088 246 ) common/clipweap 54.9892578125 28.0012207031 -180 0.3569567502 -0.5 134217728 5 0
 }
 }
-// entity 222
+// entity 219
 {
 "classname" "misc_model"
 "angle" "170.097"
@@ -33788,7 +33764,7 @@ wt_roof/mroof_m01a
 "origin" "347.546 1939.98 293"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 223
+// entity 220
 {
 "classname" "func_group"
 // brush 0
@@ -33801,7 +33777,7 @@ wt_roof/mroof_m01a
 ( 356.3467176557 1965.7238238454 243 ) ( 326.8924105763 1945.0249400735 243 ) ( 347.5912943482 1915.5706329942 243 ) common/clipweap 52.4313964844 6.8364257812 35.0974617004 0.5 0.5 134217728 5 0
 }
 }
-// entity 224
+// entity 221
 {
 "classname" "misc_model"
 "modelscale" "2"
@@ -33809,7 +33785,7 @@ wt_roof/mroof_m01a
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 "angles" "1.24482 -126.044 -7.73822"
 }
-// entity 225
+// entity 222
 {
 "classname" "func_group"
 // brush 0
@@ -33822,7 +33798,7 @@ wt_roof/mroof_m01a
 ( -60.2173743824 1952.2229511091 331.7754993508 ) ( -54.752710991 1916.8633872727 327.7957104698 ) ( -19.338838401 1922.6598854457 324.9220070989 ) common/clipweap 18.7377929688 49.1595458984 98.7853164673 0.4969353974 0.4984045327 134217728 5 0
 }
 }
-// entity 226
+// entity 223
 {
 "classname" "misc_model"
 "angle" "10.1686"
@@ -33830,7 +33806,7 @@ wt_roof/mroof_m01a
 "origin" "-1947.17 1912.46 378"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 227
+// entity 224
 {
 "classname" "func_group"
 // brush 0
@@ -33843,7 +33819,7 @@ wt_roof/mroof_m01a
 ( -1934.8930627237 1916.1080527804 830 ) ( -1951.3097811424 1927.5313329568 830 ) ( -1951.3097811424 1927.5313329568 326 ) common/clipweap 27.5361328125 12 -0 0.4103235304 0.5 0 5 0
 }
 }
-// entity 228
+// entity 225
 {
 "classname" "misc_model"
 "angle" "83.8761"
@@ -33851,7 +33827,7 @@ wt_roof/mroof_m01a
 "origin" "316.67 -1895.9 130"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 229
+// entity 226
 {
 "classname" "func_group"
 // brush 0
@@ -33864,7 +33840,7 @@ wt_roof/mroof_m01a
 ( 316.6168114543 -1883.0897444487 616 ) ( 301.0467073321 -1895.6425076723 616 ) ( 301.0467073321 -1895.6425076723 112 ) common/clipweap 2.603515625 32 -0 0.3892526031 0.5 0 5 0
 }
 }
-// entity 230
+// entity 227
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
@@ -33872,7 +33848,7 @@ wt_roof/mroof_m01a
 "modelscale" "1.8"
 "angles" "0 -24.762 -6.58323"
 }
-// entity 231
+// entity 228
 {
 "classname" "func_group"
 // brush 0
@@ -33885,7 +33861,7 @@ wt_roof/mroof_m01a
 ( -661.9547182934 -1953.2117800836 308.8556479365 ) ( -709.1735790385 -1931.4315311283 308.8556479365 ) ( -729.1458600237 -1974.7307769974 314.3586717993 ) common/clipweap 5.9735107422 47.0068359375 -24.7620639801 0.5 0.4967032075 134217728 5 0
 }
 }
-// entity 232
+// entity 229
 {
 "classname" "misc_model"
 "angle" "-96.3695"
@@ -33893,7 +33869,7 @@ wt_roof/mroof_m01a
 "origin" "624.378 1911.63 287"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 233
+// entity 230
 {
 "classname" "func_group"
 "modelscale" "1.7"
@@ -33907,7 +33883,7 @@ wt_roof/mroof_m01a
 ( 598.1404686112 1918.8231248066 237 ) ( 620.6153144823 1890.70051062 237 ) ( 648.7379286689 1913.1753564911 237 ) common/clipweap 4.931640625 13.6352539062 128.6309204102 0.4999996722 0.4999996722 134217728 5 0
 }
 }
-// entity 234
+// entity 231
 {
 "classname" "misc_model"
 "origin" "1961.42 -1829.67 355.814"
@@ -33915,7 +33891,7 @@ wt_roof/mroof_m01a
 "angles" "-1.08797 128.847 -5.70865"
 "modelscale_vec" "-2 2 2"
 }
-// entity 235
+// entity 232
 {
 "classname" "func_group"
 // brush 0
@@ -33928,7 +33904,7 @@ wt_roof/mroof_m01a
 ( 1946.6180149068 -1813.272390958 353.56688155 ) ( 1913.5460167279 -1774.4108923637 854.9769190676 ) ( 1916.9179610997 -1806.1196867335 857.656897755 ) common/clipweap 42.6320800781 0.0415649414 175.1687927246 0.4972079992 -0.4989224672 134217728 5 0
 }
 }
-// entity 236
+// entity 233
 {
 "classname" "trigger_once"
 "target" "phone_ring"
@@ -33942,14 +33918,14 @@ wt_roof/mroof_m01a
 ( -1138 710 174 ) ( -1138 748 174 ) ( -1138 710 176 ) common/trigger 44 24 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 237
+// entity 234
 {
 "classname" "target_speaker"
 "origin" "-1515 383 245"
 "noise" "sound/scenaric/malta/old_phone_ring.wav"
 "targetname" "phone_ring"
 }
-// entity 238
+// entity 235
 {
 "classname" "func_group"
 // brush 0
@@ -33962,7 +33938,7 @@ wt_roof/mroof_m01a
 ( -361.9369630788 1541.4963605856 412 ) ( -361.9369630788 1541.4963605856 300 ) ( -357.4648464759 1541.4832391907 300 ) swf/metal_m02 8.775390625 173.7142944336 -0 -0.0349386148 0.4374999702 134217728 0 0
 }
 }
-// entity 239
+// entity 236
 {
 "classname" "func_group"
 // brush 0
@@ -33975,27 +33951,27 @@ wt_roof/mroof_m01a
 ( -493.9369630788 -1659.5036394144 388 ) ( -493.9369630788 -1659.5036394144 276 ) ( -489.4648464759 -1659.5167608093 276 ) swf/metal_m02 57.279296875 118.8571777344 0 0.0349386148 0.4374999702 134217728 0 0
 }
 }
-// entity 240
+// entity 237
 {
 "classname" "misc_model"
 "origin" "-361 -1835.03 308"
 "model" "models/mapobjects/hd_vanilla/lantern.md3"
 "angle" "-6.2619"
 }
-// entity 241
+// entity 238
 {
 "classname" "misc_model"
 "origin" "-244 1671.03 332"
 "model" "models/mapobjects/hd_vanilla/lantern.md3"
 "angle" "173.738"
 }
-// entity 242
+// entity 239
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_lights/Lamp.md3"
 "origin" "-205 -1393 128"
 }
-// entity 243
+// entity 240
 {
 "classname" "light"
 "_color" "0.900000 0.880000 1.000000"
@@ -34003,7 +33979,7 @@ wt_roof/mroof_m01a
 "origin" "-205 -1393 212"
 "fade" ".2"
 }
-// entity 244
+// entity 241
 {
 "classname" "light"
 "fade" "2.5"
@@ -34011,14 +33987,14 @@ wt_roof/mroof_m01a
 "light" "200"
 "_color" "1.000000 1.000000 1.000000"
 }
-// entity 245
+// entity 242
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_lights/Lamp.md3"
 "origin" "-76 1298 146"
 "angle" "180"
 }
-// entity 246
+// entity 243
 {
 "classname" "light"
 "_color" "0.900000 0.880000 1.000000"
@@ -34026,7 +34002,7 @@ wt_roof/mroof_m01a
 "origin" "-76 1297 230"
 "fade" ".2"
 }
-// entity 247
+// entity 244
 {
 "classname" "light"
 "fade" "2.5"
@@ -34034,14 +34010,14 @@ wt_roof/mroof_m01a
 "light" "200"
 "_color" "1.000000 1.000000 1.000000"
 }
-// entity 248
+// entity 245
 {
 "classname" "misc_model"
 "origin" "-418 786 178"
 "model" "models/mapobjects/wt_props/generator.md3"
 "angle" "180"
 }
-// entity 249
+// entity 246
 {
 "classname" "misc_model"
 "model" "models/mapobjects/bodyparts/deadnazi.md3"
@@ -34049,14 +34025,14 @@ wt_roof/mroof_m01a
 "origin" "-971.73 1452.78 182"
 "modelscale" "1.1"
 }
-// entity 250
+// entity 247
 {
 "classname" "misc_model"
 "model" "models/mapobjects/bodyparts/naziarm.md3"
 "angle" "135.806"
 "origin" "-1098.33 1304.92 152"
 }
-// entity 251
+// entity 248
 {
 "classname" "target_smoke"
 "origin" "-426 808 216"
@@ -34065,7 +34041,7 @@ wt_roof/mroof_m01a
 "delay" "500"
 "targetname" "kitchen_light"
 }
-// entity 252
+// entity 249
 {
 "classname" "func_explosive"
 "mass" "150"
@@ -34108,7 +34084,7 @@ wt_roof/mroof_m01a
 ( -473 534.0268192179 232.1512548538 ) ( -457 534.0268192179 232.1512548538 ) ( -473 534.0190660769 234.1512398639 ) common/clipmonster 53.4621582031 256.171875 90 0.1093743294 0.0039062444 134217728 0 0
 }
 }
-// entity 253
+// entity 250
 {
 "classname" "misc_model"
 "origin" "-461.992 624.125 236"
@@ -34116,7 +34092,7 @@ wt_roof/mroof_m01a
 "modelscale" "0.8"
 "angle" "85.7509"
 }
-// entity 254
+// entity 251
 {
 "classname" "misc_model"
 "origin" "-461.992 624.125 243"
@@ -34124,7 +34100,7 @@ wt_roof/mroof_m01a
 "modelscale" "0.8"
 "angle" "85.7509"
 }
-// entity 255
+// entity 252
 {
 "classname" "misc_gamemodel"
 "origin" "-677.257 -1138.69 223.103"
@@ -34132,21 +34108,21 @@ wt_roof/mroof_m01a
 "modelscale" "1.3"
 "angles" "0.487851 -64.9648 0.357851"
 }
-// entity 256
+// entity 253
 {
 "classname" "misc_model"
 "origin" "-1255 305 212"
 "model" "models/mapobjects/malta/metal_locker_gray.md3"
 "modelscale" "1.1"
 }
-// entity 257
+// entity 254
 {
 "classname" "corona"
 "origin" "-1039 -1448 299"
 "_color" "1.000000 0.792157 0.584314"
 "scale" "0.8"
 }
-// entity 258
+// entity 255
 {
 "classname" "light"
 "_color" "1.000000 0.921569 0.843137"
@@ -34154,14 +34130,14 @@ wt_roof/mroof_m01a
 "light" "55"
 "origin" "-1039 -1448 280"
 }
-// entity 259
+// entity 256
 {
 "classname" "lightJunior"
 "_color" "1.000000 0.921569 0.843137"
 "light" "200"
 "origin" "-1039 -1448 255"
 }
-// entity 260
+// entity 257
 {
 "classname" "func_group"
 // brush 0
@@ -34174,7 +34150,7 @@ wt_roof/mroof_m01a
 ( -1517.982925659 -1147.4283224629 310 ) ( -1357.931468382 -1469.89308809 310 ) ( -820.4901923367 -1203.1406592951 310 ) metal_misc/ametal_m03 1.8286132812 27.693359375 116.3969802856 0.499999851 0.499999851 134217728 0 0
 }
 }
-// entity 261
+// entity 258
 {
 "classname" "light"
 "origin" "-838.56 -1177.97 290"
@@ -34182,7 +34158,7 @@ wt_roof/mroof_m01a
 "_color" "1.000000 0.907025 0.620000"
 "fade" ".2"
 }
-// entity 262
+// entity 259
 {
 "classname" "light"
 "_color" "1.000000 1.000000 1.000000"
@@ -34190,21 +34166,21 @@ wt_roof/mroof_m01a
 "origin" "-838.56 -1177.97 298"
 "fade" "2"
 }
-// entity 263
+// entity 260
 {
 "classname" "misc_model"
 "model" "models/mapobjects/light/cagelighta.md3"
 "origin" "-838.56 -1177.97 310"
 "angle" "117.48"
 }
-// entity 264
+// entity 261
 {
 "classname" "light"
 "_color" "1.000000 0.955959 0.820000"
 "light" "60"
 "origin" "-838.56 -1177.97 222"
 }
-// entity 265
+// entity 262
 {
 "classname" "light"
 "fade" ".2"
@@ -34212,7 +34188,7 @@ wt_roof/mroof_m01a
 "light" "63"
 "_color" "1.000000 0.955959 0.820000"
 }
-// entity 266
+// entity 263
 {
 "classname" "func_static"
 "targetname" "door1"
@@ -34235,7 +34211,7 @@ wt_roof/mroof_m01a
 ( -1122 -1310 240 ) ( -1122 -1294 240 ) ( -1122 -1310 256 ) common/nodraw 28 36 0 0.5 0.5 0 0 0
 }
 }
-// entity 267
+// entity 264
 {
 "classname" "func_invisible_user"
 "spawnflags" "16"
@@ -34253,7 +34229,7 @@ wt_roof/mroof_m01a
 ( -1153 -1320 231 ) ( -1153 -1314 231 ) ( -1153 -1320 233 ) common/trigger 0 4 0 0.5 0.5 0 0 0
 }
 }
-// entity 268
+// entity 265
 {
 "classname" "trigger_objective_info"
 "stringname" "secret_door"
@@ -34268,14 +34244,14 @@ wt_roof/mroof_m01a
 ( -1152 -1320 236 ) ( -1152 -1312 236 ) ( -1152 -1320 264 ) common/trigger 60 36 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 269
+// entity 266
 {
 "classname" "misc_model"
 "model" "models/mapobjects/light/cagelighta.md3"
 "origin" "-843.44 1386.97 280"
 "angle" "-62.5202"
 }
-// entity 270
+// entity 267
 {
 "classname" "misc_model"
 "origin" "-1297.27 465.26 243.626"
@@ -34283,7 +34259,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "0.7 1.1 1.1"
 "angles" "-1.29961 -118.641 -89.7071"
 }
-// entity 271
+// entity 268
 {
 "classname" "func_invisible_user"
 "target" "buy_mp40"
@@ -34299,7 +34275,7 @@ wt_roof/mroof_m01a
 ( -910 417 270 ) ( -910 269 270 ) ( -910 417 272 ) common/trigger 46.0003662109 32.0028686523 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 272
+// entity 269
 {
 "classname" "misc_gamemodel"
 "origin" "-929.91 402.088 244.687"
@@ -34307,7 +34283,7 @@ wt_roof/mroof_m01a
 "modelscale" "1.2"
 "angles" "-0.194268 -67.6349 -88.3328"
 }
-// entity 273
+// entity 270
 {
 "classname" "target_buy"
 "origin" "-920 393 330"
@@ -34315,7 +34291,7 @@ wt_roof/mroof_m01a
 "buy_item" "weapon_mp40"
 "angle" "180"
 }
-// entity 274
+// entity 271
 {
 "classname" "trigger_objective_info"
 "stringname" "buy_mp40"
@@ -34331,27 +34307,27 @@ wt_roof/mroof_m01a
 ( -953 470 282 ) ( -953 370 282 ) ( -953 470 298 ) common/trigger 32.0003662109 39.9934082031 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 275
+// entity 272
 {
 "classname" "misc_model"
 "origin" "975 798 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 }
-// entity 276
+// entity 273
 {
 "classname" "misc_model"
 "modelscale" "1.5"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "origin" "863 710 128"
 }
-// entity 277
+// entity 274
 {
 "classname" "misc_model"
 "origin" "1034 909 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-90"
 }
-// entity 278
+// entity 275
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34359,7 +34335,7 @@ wt_roof/mroof_m01a
 "origin" "962 957 128"
 "angle" "-90"
 }
-// entity 279
+// entity 276
 {
 "classname" "misc_model"
 "origin" "1093 834 131"
@@ -34367,7 +34343,7 @@ wt_roof/mroof_m01a
 "angle" "180"
 "modelscale" "1.4"
 }
-// entity 280
+// entity 277
 {
 "classname" "misc_model"
 "modelscale" "1.9"
@@ -34375,14 +34351,14 @@ wt_roof/mroof_m01a
 "origin" "933 1450 128"
 "angle" "180"
 }
-// entity 281
+// entity 278
 {
 "classname" "misc_model"
 "origin" "1050 755 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "90"
 }
-// entity 282
+// entity 279
 {
 "classname" "misc_model"
 "modelscale" "1.85"
@@ -34390,56 +34366,56 @@ wt_roof/mroof_m01a
 "origin" "1122 707 128"
 "angle" "90"
 }
-// entity 283
+// entity 280
 {
 "classname" "misc_model"
 "modelscale" "1.7"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "origin" "1027 846 128"
 }
-// entity 284
+// entity 281
 {
 "classname" "misc_model"
 "modelscale" "1.5"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "origin" "911 1318 128"
 }
-// entity 285
+// entity 282
 {
 "classname" "misc_model"
 "modelscale" "1.5"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "origin" "1007 666 128"
 }
-// entity 286
+// entity 283
 {
 "classname" "misc_model"
 "origin" "911 878 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "modelscale" "0.85"
 }
-// entity 287
+// entity 284
 {
 "classname" "misc_model"
 "origin" "895 806 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "modelscale" "0.7"
 }
-// entity 288
+// entity 285
 {
 "classname" "misc_model"
 "origin" "927 570 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "modelscale" "1.25"
 }
-// entity 289
+// entity 286
 {
 "classname" "misc_model"
 "origin" "1256.69 377.577 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "122.506"
 }
-// entity 290
+// entity 287
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34447,14 +34423,14 @@ wt_roof/mroof_m01a
 "origin" "1567.21 383.789 140"
 "angle" "122.506"
 }
-// entity 291
+// entity 288
 {
 "classname" "misc_model"
 "origin" "1117.88 -120.357 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "122.506"
 }
-// entity 292
+// entity 289
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34462,14 +34438,14 @@ wt_roof/mroof_m01a
 "origin" "1236.4 197.855 119"
 "angle" "122.506"
 }
-// entity 293
+// entity 290
 {
 "classname" "misc_model"
 "origin" "1024.56 189.749 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "32.5062"
 }
-// entity 294
+// entity 291
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34477,7 +34453,7 @@ wt_roof/mroof_m01a
 "origin" "958.78 55.234 128"
 "angle" "32.5062"
 }
-// entity 295
+// entity 292
 {
 "classname" "misc_model"
 "origin" "1056.11 279.81 131"
@@ -34485,7 +34461,7 @@ wt_roof/mroof_m01a
 "modelscale" "1.4"
 "angle" "-57.4938"
 }
-// entity 296
+// entity 293
 {
 "classname" "misc_model"
 "modelscale" "1.9"
@@ -34493,14 +34469,14 @@ wt_roof/mroof_m01a
 "origin" "969.59 281.598 128"
 "angle" "-57.4938"
 }
-// entity 297
+// entity 294
 {
 "classname" "misc_model"
 "origin" "1145.84 286.001 126"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-147.494"
 }
-// entity 298
+// entity 295
 {
 "classname" "misc_model"
 "modelscale" "1.85"
@@ -34508,7 +34484,7 @@ wt_roof/mroof_m01a
 "origin" "1147.63 372.515 128"
 "angle" "-147.494"
 }
-// entity 299
+// entity 296
 {
 "classname" "misc_model"
 "modelscale" "1.7"
@@ -34516,7 +34492,7 @@ wt_roof/mroof_m01a
 "origin" "1081.46 217.701 128"
 "angle" "122.506"
 }
-// entity 300
+// entity 297
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34524,7 +34500,7 @@ wt_roof/mroof_m01a
 "origin" "929.62 173.124 128"
 "angle" "122.506"
 }
-// entity 301
+// entity 298
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34532,7 +34508,7 @@ wt_roof/mroof_m01a
 "origin" "1244 297.565 128"
 "angle" "122.506"
 }
-// entity 302
+// entity 299
 {
 "classname" "misc_model"
 "origin" "1052.81 -57.322 131"
@@ -34540,7 +34516,7 @@ wt_roof/mroof_m01a
 "modelscale" "0.85"
 "angle" "122.506"
 }
-// entity 303
+// entity 300
 {
 "classname" "misc_model"
 "origin" "1202.13 15.877 129"
@@ -34548,7 +34524,7 @@ wt_roof/mroof_m01a
 "modelscale" "0.7"
 "angle" "122.506"
 }
-// entity 304
+// entity 301
 {
 "classname" "misc_model"
 "origin" "1251.96 77.688 131"
@@ -34556,14 +34532,14 @@ wt_roof/mroof_m01a
 "modelscale" "1.25"
 "angle" "122.506"
 }
-// entity 305
+// entity 302
 {
 "classname" "misc_model"
 "origin" "1277.6 -229.138 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-77.6465"
 }
-// entity 306
+// entity 303
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34571,7 +34547,7 @@ wt_roof/mroof_m01a
 "origin" "1197 -197.654 119"
 "angle" "-77.6465"
 }
-// entity 307
+// entity 304
 {
 "classname" "misc_model"
 "modelscale" "1.4"
@@ -34579,14 +34555,14 @@ wt_roof/mroof_m01a
 "origin" "1330.9 -4.5301 115"
 "angle" "-54.1707"
 }
-// entity 308
+// entity 305
 {
 "classname" "misc_model"
 "origin" "1304.79 -706.673 147"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "43.5606"
 }
-// entity 309
+// entity 306
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34594,7 +34570,7 @@ wt_roof/mroof_m01a
 "origin" "1491.23 -531.815 144"
 "angle" "43.5606"
 }
-// entity 310
+// entity 307
 {
 "classname" "misc_model"
 "origin" "1551.92 -191.581 131"
@@ -34602,7 +34578,7 @@ wt_roof/mroof_m01a
 "angle" "102.354"
 "modelscale" "1.4"
 }
-// entity 311
+// entity 308
 {
 "classname" "misc_model"
 "modelscale" "1.9"
@@ -34610,14 +34586,14 @@ wt_roof/mroof_m01a
 "origin" "1185.99 -487.327 118"
 "angle" "-46.4394"
 }
-// entity 312
+// entity 309
 {
 "classname" "misc_model"
 "origin" "1465.55 -102.478 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "12.3535"
 }
-// entity 313
+// entity 310
 {
 "classname" "misc_model"
 "modelscale" "1.85"
@@ -34625,7 +34601,7 @@ wt_roof/mroof_m01a
 "origin" "1434.06 -247.08 128"
 "angle" "12.3535"
 }
-// entity 314
+// entity 311
 {
 "classname" "misc_model"
 "modelscale" "1.45"
@@ -34633,7 +34609,7 @@ wt_roof/mroof_m01a
 "origin" "1376.85 -580.431 128"
 "angle" "29.8756"
 }
-// entity 315
+// entity 312
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34641,7 +34617,7 @@ wt_roof/mroof_m01a
 "origin" "1241.78 -631.317 144"
 "angle" "133.561"
 }
-// entity 316
+// entity 313
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34649,7 +34625,7 @@ wt_roof/mroof_m01a
 "origin" "1369.41 -143.514 128"
 "angle" "-77.6465"
 }
-// entity 317
+// entity 314
 {
 "classname" "misc_model"
 "origin" "1434.2 139.844 131"
@@ -34657,7 +34633,7 @@ wt_roof/mroof_m01a
 "modelscale" "0.7"
 "angle" "-77.6465"
 }
-// entity 318
+// entity 315
 {
 "classname" "misc_model"
 "origin" "1258.51 -85.9052 126"
@@ -34665,27 +34641,27 @@ wt_roof/mroof_m01a
 "modelscale" "1.25"
 "angle" "-77.6465"
 }
-// entity 319
+// entity 316
 {
 "classname" "misc_model"
 "modelscale" "1.2"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "origin" "895 454 128"
 }
-// entity 320
+// entity 317
 {
 "classname" "misc_model"
 "origin" "1151 622 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 }
-// entity 321
+// entity 318
 {
 "classname" "misc_model"
 "origin" "1156.69 521.577 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "122.506"
 }
-// entity 322
+// entity 319
 {
 "classname" "misc_model"
 "origin" "1370.51 90.0948 131"
@@ -34693,20 +34669,20 @@ wt_roof/mroof_m01a
 "modelscale" "1.25"
 "angle" "-77.6465"
 }
-// entity 323
+// entity 320
 {
 "classname" "misc_model"
 "origin" "1295 1230 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 }
-// entity 324
+// entity 321
 {
 "classname" "misc_model"
 "origin" "1354 1341 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-90"
 }
-// entity 325
+// entity 322
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34714,7 +34690,7 @@ wt_roof/mroof_m01a
 "origin" "1282 1389 128"
 "angle" "-90"
 }
-// entity 326
+// entity 323
 {
 "classname" "misc_model"
 "origin" "1413 1266 131"
@@ -34722,7 +34698,7 @@ wt_roof/mroof_m01a
 "angle" "180"
 "modelscale" "1.4"
 }
-// entity 327
+// entity 324
 {
 "classname" "misc_model"
 "modelscale" "1.85"
@@ -34730,28 +34706,28 @@ wt_roof/mroof_m01a
 "origin" "1538 1235 128"
 "angle" "90"
 }
-// entity 328
+// entity 325
 {
 "classname" "misc_model"
 "modelscale" "1.7"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "origin" "1347 1278 128"
 }
-// entity 329
+// entity 326
 {
 "classname" "misc_model"
 "origin" "1231 1310 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "modelscale" "0.85"
 }
-// entity 330
+// entity 327
 {
 "classname" "misc_model"
 "origin" "1215 1238 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "modelscale" "0.7"
 }
-// entity 331
+// entity 328
 {
 "classname" "misc_model"
 "angle" "-49.612"
@@ -34759,7 +34735,7 @@ wt_roof/mroof_m01a
 "origin" "1904.52 903.23 170"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 332
+// entity 329
 {
 "classname" "misc_model"
 "angle" "-49.612"
@@ -34767,7 +34743,7 @@ wt_roof/mroof_m01a
 "origin" "1920.52 103.23 202"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 333
+// entity 330
 {
 "classname" "misc_model"
 "angle" "72.263"
@@ -34775,7 +34751,7 @@ wt_roof/mroof_m01a
 "origin" "1773.41 1360.67 178"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 334
+// entity 331
 {
 "classname" "misc_model"
 "angle" "-81.8033"
@@ -34783,7 +34759,7 @@ wt_roof/mroof_m01a
 "origin" "1800.12 527.85 170"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 335
+// entity 332
 {
 "classname" "misc_model"
 "modelscale" "1.85"
@@ -34791,14 +34767,14 @@ wt_roof/mroof_m01a
 "origin" "1170 1523 144"
 "angle" "90"
 }
-// entity 336
+// entity 333
 {
 "classname" "misc_model"
 "origin" "1716.69 1017.58 142"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "122.506"
 }
-// entity 337
+// entity 334
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34806,7 +34782,7 @@ wt_roof/mroof_m01a
 "origin" "1803.21 1015.79 144"
 "angle" "122.506"
 }
-// entity 338
+// entity 335
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34814,14 +34790,14 @@ wt_roof/mroof_m01a
 "origin" "1740 889.565 144"
 "angle" "122.506"
 }
-// entity 339
+// entity 336
 {
 "classname" "misc_model"
 "origin" "1923.5 747.985 163"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-77.6465"
 }
-// entity 340
+// entity 337
 {
 "classname" "misc_model"
 "origin" "1818.2 795.844 147"
@@ -34829,27 +34805,27 @@ wt_roof/mroof_m01a
 "modelscale" "0.7"
 "angle" "-77.6465"
 }
-// entity 341
+// entity 338
 {
 "classname" "misc_model"
 "origin" "1631 1198 147"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 }
-// entity 342
+// entity 339
 {
 "classname" "misc_model"
 "origin" "1572.69 1129.58 147"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "122.506"
 }
-// entity 343
+// entity 340
 {
 "classname" "misc_model"
 "origin" "1648.73 1433.98 163"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "116.164"
 }
-// entity 344
+// entity 341
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -34857,7 +34833,7 @@ wt_roof/mroof_m01a
 "origin" "1670.52 1342.64 144"
 "angle" "116.164"
 }
-// entity 345
+// entity 342
 {
 "classname" "misc_model"
 "origin" "1562.7 1395.28 147"
@@ -34865,7 +34841,7 @@ wt_roof/mroof_m01a
 "modelscale" "1.4"
 "angle" "26.1637"
 }
-// entity 346
+// entity 343
 {
 "classname" "misc_model"
 "modelscale" "1.85"
@@ -34873,7 +34849,7 @@ wt_roof/mroof_m01a
 "origin" "1448.68 1480.48 128"
 "angle" "-63.8363"
 }
-// entity 347
+// entity 344
 {
 "classname" "misc_model"
 "modelscale" "1.7"
@@ -34881,21 +34857,21 @@ wt_roof/mroof_m01a
 "origin" "1531.23 1493.61 144"
 "angle" "-153.836"
 }
-// entity 348
+// entity 345
 {
 "classname" "misc_model"
 "origin" "1456.61 1327.68 147"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-153.836"
 }
-// entity 349
+// entity 346
 {
 "classname" "misc_model"
 "model" "models/mapobjects/light/camplt45.md3"
 "origin" "1580 -912 462"
 "angle" "225"
 }
-// entity 350
+// entity 347
 {
 "classname" "func_group"
 // brush 0
@@ -35022,14 +34998,14 @@ wt_roof/mroof_m01a
 ( 1665 -1372 249 ) ( 1601 -1372 249 ) ( 1601 -1308 249 ) common/caulk 29.9963378906 63.9965820312 0 0.4999994636 0.4999994636 134217728 0 0
 }
 }
-// entity 351
+// entity 348
 {
 "classname" "misc_model"
 "model" "models/mapobjects/light/cagelighta.md3"
 "origin" "1588 -1344 229"
 "angle" "90"
 }
-// entity 352
+// entity 349
 {
 "classname" "light"
 "_color" "0.900000 0.880000 1.000000"
@@ -35037,7 +35013,7 @@ wt_roof/mroof_m01a
 "origin" "1588 -1344 217"
 "fade" ".2"
 }
-// entity 353
+// entity 350
 {
 "classname" "light"
 "fade" "2.5"
@@ -35045,28 +35021,28 @@ wt_roof/mroof_m01a
 "light" "200"
 "_color" "1.000000 1.000000 1.000000"
 }
-// entity 354
+// entity 351
 {
 "classname" "misc_model"
 "origin" "908.88 -1045.64 129"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-6.0442"
 }
-// entity 355
+// entity 352
 {
 "classname" "misc_model"
 "origin" "911 -894 129"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-90"
 }
-// entity 356
+// entity 353
 {
 "classname" "misc_model"
 "origin" "973 -958 129"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-90"
 }
-// entity 357
+// entity 354
 {
 "classname" "misc_model"
 "origin" "996.54 -1040.6 129"
@@ -35074,7 +35050,7 @@ wt_roof/mroof_m01a
 "angle" "-53.8169"
 "modelscale" "0.7"
 }
-// entity 358
+// entity 355
 {
 "classname" "misc_model"
 "origin" "906 -965 129"
@@ -35082,7 +35058,7 @@ wt_roof/mroof_m01a
 "angle" "180"
 "modelscale" "0.65"
 }
-// entity 359
+// entity 356
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -35090,14 +35066,14 @@ wt_roof/mroof_m01a
 "origin" "1430 -831 128"
 "angle" "-90"
 }
-// entity 360
+// entity 357
 {
 "classname" "misc_model"
 "origin" "1133.75 -832.56 123"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-57.4938"
 }
-// entity 361
+// entity 358
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -35105,7 +35081,7 @@ wt_roof/mroof_m01a
 "origin" "999.23 -766.78 128"
 "angle" "-57.4938"
 }
-// entity 362
+// entity 359
 {
 "classname" "misc_model"
 "origin" "1223.81 -864.11 131"
@@ -35113,7 +35089,7 @@ wt_roof/mroof_m01a
 "modelscale" "1.4"
 "angle" "-147.494"
 }
-// entity 363
+// entity 360
 {
 "classname" "misc_model"
 "modelscale" "1.9"
@@ -35121,14 +35097,14 @@ wt_roof/mroof_m01a
 "origin" "1225.6 -777.59 128"
 "angle" "-147.494"
 }
-// entity 364
+// entity 361
 {
 "classname" "misc_model"
 "origin" "1230 -953.84 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "122.506"
 }
-// entity 365
+// entity 362
 {
 "classname" "misc_model"
 "modelscale" "1.85"
@@ -35136,7 +35112,7 @@ wt_roof/mroof_m01a
 "origin" "1012.52 -1411.63 128"
 "angle" "122.506"
 }
-// entity 366
+// entity 363
 {
 "classname" "misc_model"
 "modelscale" "1.7"
@@ -35144,7 +35120,7 @@ wt_roof/mroof_m01a
 "origin" "1161.7 -889.46 128"
 "angle" "32.506"
 }
-// entity 367
+// entity 364
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -35152,7 +35128,7 @@ wt_roof/mroof_m01a
 "origin" "1117.12 -737.62 119"
 "angle" "32.506"
 }
-// entity 368
+// entity 365
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -35160,21 +35136,21 @@ wt_roof/mroof_m01a
 "origin" "937.56 -1508 128"
 "angle" "32.506"
 }
-// entity 369
+// entity 366
 {
 "classname" "misc_model"
 "origin" "1350.58 -934.69 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "32.506"
 }
-// entity 370
+// entity 367
 {
 "classname" "misc_model"
 "origin" "1205.6 -1733.14 143"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-77.6465"
 }
-// entity 371
+// entity 368
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -35182,21 +35158,21 @@ wt_roof/mroof_m01a
 "origin" "1125 -1701.65 128"
 "angle" "-77.6465"
 }
-// entity 372
+// entity 369
 {
 "classname" "misc_model"
 "origin" "1111.5 -1408.02 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-77.6465"
 }
-// entity 373
+// entity 370
 {
 "classname" "misc_model"
 "origin" "1572.56 -1477.9 163"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "-167.646"
 }
-// entity 374
+// entity 371
 {
 "classname" "misc_model"
 "origin" "1479.92 -1695.58 163"
@@ -35204,7 +35180,7 @@ wt_roof/mroof_m01a
 "angle" "102.354"
 "modelscale" "1.4"
 }
-// entity 375
+// entity 372
 {
 "classname" "misc_model"
 "modelscale" "1.9"
@@ -35212,14 +35188,14 @@ wt_roof/mroof_m01a
 "origin" "1552.52 -1727.06 156"
 "angle" "102.354"
 }
-// entity 376
+// entity 373
 {
 "classname" "misc_model"
 "origin" "1393.55 -1606.48 131"
 "model" "models/mapobjects/wt_foliage/bush.md3"
 "angle" "12.3535"
 }
-// entity 377
+// entity 374
 {
 "classname" "misc_model"
 "modelscale" "1.85"
@@ -35227,7 +35203,7 @@ wt_roof/mroof_m01a
 "origin" "1362.06 -1751.08 144"
 "angle" "12.3535"
 }
-// entity 378
+// entity 375
 {
 "classname" "misc_model"
 "modelscale" "1.45"
@@ -35235,7 +35211,7 @@ wt_roof/mroof_m01a
 "origin" "1453.52 -1548.54 176"
 "angle" "178.669"
 }
-// entity 379
+// entity 376
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -35243,7 +35219,7 @@ wt_roof/mroof_m01a
 "origin" "1587.41 -1575 176"
 "angle" "-77.6465"
 }
-// entity 380
+// entity 377
 {
 "classname" "misc_model"
 "modelscale" "1.5"
@@ -35251,7 +35227,7 @@ wt_roof/mroof_m01a
 "origin" "1297.41 -1647.51 160"
 "angle" "-77.6465"
 }
-// entity 381
+// entity 378
 {
 "classname" "misc_model"
 "origin" "1483.96 -1444.38 131"
@@ -35259,7 +35235,7 @@ wt_roof/mroof_m01a
 "modelscale" "0.85"
 "angle" "-77.6465"
 }
-// entity 382
+// entity 379
 {
 "classname" "func_group"
 // brush 0
@@ -35930,7 +35906,7 @@ wt_roof/mroof_m01a
 ( -1240 -1155 228 ) ( -1241 -1155 226 ) ( -1240 -1155 226 ) props/tram_s5 16.8828125 56.31640625 -180 0.0351600014 -0.0351600014 134217728 0 0
 }
 }
-// entity 383
+// entity 380
 {
 "classname" "func_group"
 // brush 0
@@ -36184,7 +36160,7 @@ wt_roof/mroof_m01a
 ( -1122.9975632429 -1302.5858194828 202 ) ( -1121.5857546329 -1304.0024338961 202 ) ( -1122.9975632429 -1302.5858194828 362 ) props/cable_m01 58.578125 36.0288085938 180 0.1000000015 -0.099999994 134217728 0 0
 }
 }
-// entity 384
+// entity 381
 {
 "classname" "func_group"
 // brush 0
@@ -36593,7 +36569,7 @@ wt_roof/mroof_m01a
 ( -1118 -1082 226 ) ( -1121 -1083 220 ) ( -1121 -1083 226 ) xlab_wall/XTRIM_C07 85.3359375 21.2958984375 -180 0.01171875 -0.0468749963 134217728 0 0
 }
 }
-// entity 385
+// entity 382
 {
 "classname" "func_explosive"
 "mass" "50"
@@ -36609,39 +36585,39 @@ wt_roof/mroof_m01a
 ( -1028.4144269078 -1297 291.5750394761 ) ( -964.4249513208 -1297 290.4143812842 ) ( -964.4249513208 -1299 290.4143812842 ) props/box_m01 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 386
+// entity 383
 {
 "classname" "corona"
 "origin" "-1176 -1180 317"
 "_color" "1.000000 0.925490 0.850980"
 }
-// entity 387
+// entity 384
 {
 "classname" "corona"
 "origin" "-936 -1180 317"
 "_color" "1.000000 0.925490 0.850980"
 }
-// entity 388
+// entity 385
 {
 "classname" "corona"
 "origin" "-1056 -1180 317"
 "_color" "1.000000 0.925490 0.850980"
 }
-// entity 389
+// entity 386
 {
 "classname" "info_ai_respawn"
 "origin" "1596 -1128 172"
 "aiteam" "2"
 "spawnflags" "2"
 }
-// entity 390
+// entity 387
 {
 "classname" "info_ai_respawn"
 "origin" "1482 618 168"
 "aiteam" "2"
 "spawnflags" "2"
 }
-// entity 391
+// entity 388
 {
 "classname" "func_invisible_user"
 "target" "buy_choice"
@@ -36658,7 +36634,7 @@ wt_roof/mroof_m01a
 ( -106 695 253 ) ( -106 547 253 ) ( -106 695 255 ) common/trigger 4 35.9790649414 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 392
+// entity 389
 {
 "classname" "target_buy"
 "origin" "-133 667 323"
@@ -36666,7 +36642,7 @@ wt_roof/mroof_m01a
 "buy_item" "perk_choice"
 "angle" "180"
 }
-// entity 393
+// entity 390
 {
 "classname" "misc_model"
 "origin" "-108.52 665.34 241.017"
@@ -36674,7 +36650,7 @@ wt_roof/mroof_m01a
 "angle" "-90"
 "modelscale" "1.3"
 }
-// entity 394
+// entity 391
 {
 "classname" "trigger_objective_info"
 "target" "buy_choice"
@@ -36689,49 +36665,49 @@ wt_roof/mroof_m01a
 ( -136 695 253 ) ( -136 547 253 ) ( -136 695 255 ) common/trigger 4 35.9786987305 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 395
+// entity 392
 {
 "classname" "misc_model"
 "origin" "-951 315 225"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "1.8 1.5 1.5"
 }
-// entity 396
+// entity 393
 {
 "classname" "misc_model"
 "origin" "-958 315 238"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "1.8 1.5 1.5"
 }
-// entity 397
+// entity 394
 {
 "classname" "misc_model"
 "origin" "-1114 315 225"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "1.8 1.5 1.5"
 }
-// entity 398
+// entity 395
 {
 "classname" "misc_model"
 "origin" "-941 648 211"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "2.5 2 2"
 }
-// entity 399
+// entity 396
 {
 "classname" "misc_model"
 "origin" "-941 648 228"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "2.5 2 2"
 }
-// entity 400
+// entity 397
 {
 "classname" "misc_model"
 "origin" "-941 648 245"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "2.5 2 2"
 }
-// entity 401
+// entity 398
 {
 "classname" "misc_model"
 "origin" "-398 1583 314"
@@ -36739,7 +36715,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "1.8 1.5 1.5"
 "angle" "-90"
 }
-// entity 402
+// entity 399
 {
 "classname" "misc_model"
 "origin" "-398 1590 327"
@@ -36747,7 +36723,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "1.8 1.5 1.5"
 "angle" "-90"
 }
-// entity 403
+// entity 400
 {
 "classname" "misc_model"
 "origin" "-1269 1499 151"
@@ -36755,7 +36731,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "2.5 2 2"
 "angle" "-90"
 }
-// entity 404
+// entity 401
 {
 "classname" "misc_model"
 "origin" "-1269 1499 168"
@@ -36763,7 +36739,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "2.5 2 2"
 "angle" "-90"
 }
-// entity 405
+// entity 402
 {
 "classname" "misc_model"
 "origin" "-1269 1499 185"
@@ -36771,7 +36747,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "2.5 2 2"
 "angle" "-90"
 }
-// entity 406
+// entity 403
 {
 "classname" "misc_model"
 "origin" "-1380 306 212"
@@ -36779,14 +36755,14 @@ wt_roof/mroof_m01a
 "angle" "90"
 "modelscale_vec" "1.5 1.25 1.25"
 }
-// entity 407
+// entity 404
 {
 "classname" "misc_model"
 "origin" "-1511 398 211"
 "model" "models/mapobjects/wt_furniture/filling_cabinet.md3"
 "modelscale_vec" "1.5 1.25 1.25"
 }
-// entity 408
+// entity 405
 {
 "classname" "misc_model"
 "origin" "-1516 402 305"
@@ -36794,7 +36770,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "1.5 1.25 1.25"
 "angles" "0 0 90"
 }
-// entity 409
+// entity 406
 {
 "classname" "misc_model"
 "origin" "-337.998 639.002 198"
@@ -36802,7 +36778,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "2 1.5 2"
 "angle" "-97.9402"
 }
-// entity 410
+// entity 407
 {
 "classname" "misc_model"
 "origin" "-229 639.001 198"
@@ -36810,7 +36786,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "2 1.5 2"
 "angle" "-90.1686"
 }
-// entity 411
+// entity 408
 {
 "classname" "misc_model"
 "origin" "-229 419.001 198"
@@ -36818,7 +36794,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "2 1.5 2"
 "angle" "-90.1686"
 }
-// entity 412
+// entity 409
 {
 "classname" "misc_model"
 "origin" "-403.22 348.227 205.641"
@@ -36826,7 +36802,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "2 1.5 2"
 "angles" "0.16846 -75.0058 87.5766"
 }
-// entity 413
+// entity 410
 {
 "classname" "misc_model"
 "origin" "-123 550 259"
@@ -36834,7 +36810,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "1.8 1.5 1.5"
 "angle" "-90"
 }
-// entity 414
+// entity 411
 {
 "classname" "misc_model"
 "origin" "-123.002 528.998 195"
@@ -36842,7 +36818,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "1.8 1.5 1.5"
 "angle" "-81.9862"
 }
-// entity 415
+// entity 412
 {
 "classname" "misc_model"
 "origin" "-920 393 213"
@@ -36850,7 +36826,7 @@ wt_roof/mroof_m01a
 "angle" "180"
 "modelscale_vec" "2.4 2 2.5"
 }
-// entity 416
+// entity 413
 {
 "classname" "misc_model"
 "origin" "-336 -1841 276"
@@ -36858,7 +36834,7 @@ wt_roof/mroof_m01a
 "angle" "90"
 "modelscale_vec" "2.4 2 2.5"
 }
-// entity 417
+// entity 414
 {
 "classname" "misc_model"
 "origin" "-270 1664 301"
@@ -36866,7 +36842,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "2.4 2 2.5"
 "angle" "-90"
 }
-// entity 418
+// entity 415
 {
 "classname" "misc_model"
 "origin" "-1024.98 -1335.04 188"
@@ -36874,7 +36850,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "2 -2 -2"
 "angle" "157.065"
 }
-// entity 419
+// entity 416
 {
 "classname" "misc_model"
 "origin" "-992.969 -1335.03 188"
@@ -36882,7 +36858,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "2 -2 -2"
 "angle" "-166.684"
 }
-// entity 420
+// entity 417
 {
 "classname" "misc_model"
 "origin" "-777 1385 153"
@@ -36890,7 +36866,7 @@ wt_roof/mroof_m01a
 "modelscale_vec" "2.4 2 2.5"
 "angle" "-90"
 }
-// entity 421
+// entity 418
 {
 "classname" "misc_model"
 "origin" "-1050 1385 152"
@@ -36898,87 +36874,87 @@ wt_roof/mroof_m01a
 "modelscale_vec" "2.4 2 2.5"
 "angle" "-90"
 }
-// entity 422
+// entity 419
 {
 "classname" "misc_model"
 "spawnflags" "16"
 "origin" "-278 518 245"
 "model" "models/mapobjects/wt_lights/Lampshade_no_chain.md3"
 }
-// entity 423
+// entity 420
 {
 "classname" "misc_model"
 "spawnflags" "16"
 "origin" "-1422 384 238"
 "model" "models/mapobjects/wt_lights/Lampshade_no_chain.md3"
 }
-// entity 424
+// entity 421
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_lights/Lamp.md3"
 "origin" "-1027.94 383.97 242"
 "angle" "-62.5202"
 }
-// entity 425
+// entity 422
 {
 "classname" "misc_model"
 "spawnflags" "16"
 "origin" "-1028 384 238"
 "model" "models/mapobjects/wt_lights/Lampshade_no_chain.md3"
 }
-// entity 426
+// entity 423
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_lights/Lamp.md3"
 "origin" "-1027.94 581.97 242"
 "angle" "-62.5202"
 }
-// entity 427
+// entity 424
 {
 "classname" "misc_model"
 "spawnflags" "16"
 "origin" "-1028 582 238"
 "model" "models/mapobjects/wt_lights/Lampshade_no_chain.md3"
 }
-// entity 428
+// entity 425
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_lights/Lamp.md3"
 "origin" "-1038.94 -1449.03 220"
 "angle" "-62.5202"
 }
-// entity 429
+// entity 426
 {
 "classname" "misc_model"
 "spawnflags" "16"
 "origin" "-1039 -1449 220"
 "model" "models/mapobjects/wt_lights/Lampshade_no_chain.md3"
 }
-// entity 430
+// entity 427
 {
 "classname" "coop_spawnpoint"
 "origin" "-964 955 194"
 "spawnflags" "3"
 }
-// entity 431
+// entity 428
 {
 "classname" "coop_spawnpoint"
 "origin" "-1072 951 194"
 "spawnflags" "3"
 }
-// entity 432
+// entity 429
 {
 "classname" "coop_spawnpoint"
 "origin" "-1072 1059 194"
 "spawnflags" "3"
 }
-// entity 433
+// entity 430
 {
 "classname" "coop_spawnpoint"
 "origin" "-954 1059 194"
 "spawnflags" "3"
 }
-// entity 434
+// entity 431
 {
 "classname" "func_group"
 // brush 0
@@ -36991,7 +36967,7 @@ wt_roof/mroof_m01a
 ( -417 1496 299 ) ( -417 1496 427 ) ( -377 1496 427 ) common/clipmonster 79.9998168945 311.9984130859 -89.9999923706 -0.499999702 0.499999702 134217728 0 0
 }
 }
-// entity 435
+// entity 432
 {
 "classname" "misc_model"
 "origin" "-1208 -1116 190"
@@ -36999,7 +36975,7 @@ wt_roof/mroof_m01a
 "angle" "-90"
 "modelscale" "0.7"
 }
-// entity 436
+// entity 433
 {
 "classname" "misc_model"
 "origin" "-894.428 -1571.85 143"
@@ -37007,49 +36983,49 @@ wt_roof/mroof_m01a
 "modelscale" "1.6"
 "angle" "-61.8227"
 }
-// entity 437
+// entity 434
 {
 "classname" "misc_model"
 "origin" "-1040 -1570 146.5"
 "model" "models/mapobjects/wt_props/ammo_box.md3"
 "angle" "90"
 }
-// entity 438
+// entity 435
 {
 "classname" "misc_model"
 "origin" "-1046 -1570 182.5"
 "model" "models/mapobjects/wt_props/ammo_box.md3"
 "angle" "61.924"
 }
-// entity 439
+// entity 436
 {
 "classname" "misc_model"
 "origin" "-1030 -1570 164.375"
 "model" "models/mapobjects/wt_props/ammo_box.md3"
 "angle" "90"
 }
-// entity 440
+// entity 437
 {
 "classname" "misc_model"
 "origin" "-1047 -1570 164.375"
 "model" "models/mapobjects/wt_props/ammo_box.md3"
 "angle" "107.614"
 }
-// entity 441
+// entity 438
 {
 "classname" "misc_model"
 "origin" "-1051 -1570 146.5"
 "model" "models/mapobjects/wt_props/ammo_box.md3"
 "angle" "90"
 }
-// entity 442
+// entity 439
 {
 "classname" "misc_model"
 "origin" "-1030 -1570 182.5"
 "model" "models/mapobjects/wt_props/ammo_box.md3"
 "angle" "90"
 }
-// entity 443
+// entity 440
 {
 "classname" "misc_model"
 "origin" "-687.874 -1096.22 174.711"
@@ -37057,7 +37033,7 @@ wt_roof/mroof_m01a
 "modelscale" "0.5"
 "angles" "1.5161 -161.12 -3.8908"
 }
-// entity 444
+// entity 441
 {
 "classname" "misc_model"
 "origin" "1214.26 -1092.12 149.054"
@@ -37065,7 +37041,7 @@ wt_roof/mroof_m01a
 "modelscale" "0.5"
 "angles" "0.712406 -79.4908 0.458247"
 }
-// entity 445
+// entity 442
 {
 "classname" "misc_model"
 "origin" "-1050.85 1368.86 183"
@@ -37073,49 +37049,49 @@ wt_roof/mroof_m01a
 "modelscale" "1.3"
 "angles" "0 21.3067 -90"
 }
-// entity 446
+// entity 443
 {
 "classname" "misc_model"
 "origin" "-128 492 227"
 "model" "models/mapobjects/wt_props/radio.md3"
 "angle" "180"
 }
-// entity 447
+// entity 444
 {
 "classname" "misc_model"
 "origin" "-1192 -1545 143"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "1.8 1.5 1.5"
 }
-// entity 448
+// entity 445
 {
 "classname" "misc_model"
 "origin" "-1192 -1545 157"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "1.8 1.5 1.5"
 }
-// entity 449
+// entity 446
 {
 "classname" "misc_model"
 "origin" "-1192 -1567 143"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "1.8 1.5 1.5"
 }
-// entity 450
+// entity 447
 {
 "classname" "misc_model"
 "origin" "-1192 -1567 157"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "1.8 1.5 1.5"
 }
-// entity 451
+// entity 448
 {
 "classname" "misc_model"
 "origin" "-1234 -1545 143"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "1.8 1.5 1.5"
 }
-// entity 452
+// entity 449
 {
 "classname" "misc_model"
 "origin" "-1234 -1545 157"
@@ -37123,14 +37099,14 @@ wt_roof/mroof_m01a
 "modelscale_vec" "1.8 1.5 1.5"
 "angle" "-15.151"
 }
-// entity 453
+// entity 450
 {
 "classname" "misc_model"
 "origin" "-1234 -1569 143"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "1.8 1.5 1.5"
 }
-// entity 454
+// entity 451
 {
 "classname" "lightJunior"
 "origin" "-1210 -1451 184"
@@ -37138,7 +37114,7 @@ wt_roof/mroof_m01a
 "_color" "0.333333 1 1"
 "fade" "0.25"
 }
-// entity 455
+// entity 452
 {
 "classname" "dlight"
 "origin" "-1568 1026 200"
@@ -37146,7 +37122,7 @@ wt_roof/mroof_m01a
 "style" "6"
 "targetname" "kill_fire"
 }
-// entity 456
+// entity 453
 {
 "classname" "misc_model"
 "origin" "-1451.2 443.853 217"
@@ -37154,14 +37130,14 @@ wt_roof/mroof_m01a
 "modelscale" "1.5"
 "angle" "69.996"
 }
-// entity 457
+// entity 454
 {
 "classname" "misc_model"
 "origin" "-1391.23 507.389 226.353"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angles" "0 -19.124 -89.4389"
 }
-// entity 458
+// entity 455
 {
 "classname" "misc_model"
 "origin" "-369.853 437.901 201"
@@ -37169,7 +37145,7 @@ wt_roof/mroof_m01a
 "modelscale" "1.5"
 "angle" "42.3049"
 }
-// entity 459
+// entity 456
 {
 "classname" "misc_model"
 "origin" "-260.46 644.182 233.353"
@@ -37177,7 +37153,7 @@ wt_roof/mroof_m01a
 "angles" "0 116.084 -89.4389"
 "modelscale" "0.9"
 }
-// entity 460
+// entity 457
 {
 "classname" "ai_partisan"
 "origin" "-1415 -348 693"
@@ -37190,7 +37166,7 @@ wt_roof/mroof_m01a
 "aiteam" "1"
 "oneshot" "1"
 }
-// entity 461
+// entity 458
 {
 "classname" "ai_partisan"
 "origin" "-273 -1013 442"
@@ -37203,7 +37179,7 @@ wt_roof/mroof_m01a
 "aiteam" "1"
 "oneshot" "1"
 }
-// entity 462
+// entity 459
 {
 "classname" "ai_partisan"
 "origin" "985 1825 413"
@@ -37216,7 +37192,7 @@ wt_roof/mroof_m01a
 "aiteam" "1"
 "oneshot" "1"
 }
-// entity 463
+// entity 460
 {
 "classname" "ai_partisan"
 "origin" "-51 880 451"
@@ -37229,7 +37205,7 @@ wt_roof/mroof_m01a
 "aiteam" "1"
 "oneshot" "1"
 }
-// entity 464
+// entity 461
 {
 "classname" "ai_partisan"
 "origin" "1945 -192 637"
@@ -37242,39 +37218,39 @@ wt_roof/mroof_m01a
 "aiteam" "1"
 "oneshot" "1"
 }
-// entity 465
+// entity 462
 {
 "classname" "ai_marker"
 "origin" "-1414 -350 692"
 "targetname" "marker_def1"
 }
-// entity 466
+// entity 463
 {
 "classname" "ai_marker"
 "origin" "-52 880 450"
 "targetname" "marker_def4"
 }
-// entity 467
+// entity 464
 {
 "classname" "ai_marker"
 "origin" "-276 -1014 442"
 "targetname" "marker_def2"
 }
-// entity 468
+// entity 465
 {
 "classname" "ai_marker"
 "origin" "982 1826 412"
 "angle" "-90"
 "targetname" "marker_def3"
 }
-// entity 469
+// entity 466
 {
 "classname" "ai_marker"
 "origin" "1946 -190 636"
 "angle" "180"
 "targetname" "marker_def5"
 }
-// entity 470
+// entity 467
 {
 "classname" "func_invisible_user"
 "target" "buy_mp44"
@@ -37290,7 +37266,7 @@ wt_roof/mroof_m01a
 ( -295.775346119 1672.0112108234 358 ) ( -147.8026045151 1669.1710758824 358 ) ( -295.775346119 1672.0112108234 360 ) common/trigger 59.6598510742 16.0028686523 -0 0.4999079108 0.5 134217728 0 0
 }
 }
-// entity 471
+// entity 468
 {
 "classname" "misc_gamemodel"
 "origin" "-276.25 1657.82 333.687"
@@ -37298,7 +37274,7 @@ wt_roof/mroof_m01a
 "modelscale" "1.2"
 "angles" "-0.194268 21.2655 -88.3328"
 }
-// entity 472
+// entity 469
 {
 "classname" "target_buy"
 "origin" "-271.972 1661.55 418"
@@ -37306,7 +37282,7 @@ wt_roof/mroof_m01a
 "buy_item" "weapon_mp44"
 "angle" "-91.0996"
 }
-// entity 473
+// entity 470
 {
 "classname" "trigger_objective_info"
 "stringname" "buy_mp44"
@@ -37322,7 +37298,7 @@ wt_roof/mroof_m01a
 ( -349.5907590073 1630.0362058431 370 ) ( -249.6091768425 1628.1171957478 370 ) ( -349.5907590073 1630.0362058431 386 ) common/trigger 47.3103027344 23.9934082031 -0 0.4999079108 0.5 134217728 0 0
 }
 }
-// entity 474
+// entity 471
 {
 "classname" "func_invisible_user"
 "target" "buy_g43"
@@ -37338,7 +37314,7 @@ wt_roof/mroof_m01a
 ( -315 -1850 334 ) ( -463 -1850 334 ) ( -315 -1850 336 ) common/trigger 54.0003051758 32.0038452148 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 475
+// entity 472
 {
 "classname" "misc_gamemodel"
 "origin" "-329.91 -1832.09 310.687"
@@ -37346,7 +37322,7 @@ wt_roof/mroof_m01a
 "modelscale" "1.2"
 "angles" "-0.194268 -157.635 -88.3328"
 }
-// entity 476
+// entity 473
 {
 "classname" "target_buy"
 "origin" "-339 -1840 394"
@@ -37354,7 +37330,7 @@ wt_roof/mroof_m01a
 "buy_item" "weapon_g43"
 "angle" "90"
 }
-// entity 477
+// entity 474
 {
 "classname" "trigger_objective_info"
 "stringname" "buy_g43"
@@ -37370,42 +37346,42 @@ wt_roof/mroof_m01a
 ( -262 -1807 346 ) ( -362 -1807 346 ) ( -262 -1807 362 ) common/trigger 40.0003051758 39.9943847656 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 478
+// entity 475
 {
 "classname" "info_notnull"
 "origin" "928 1216 256"
 "angle" "-157.149"
 "targetname" "gameover_cam1"
 }
-// entity 479
+// entity 476
 {
 "classname" "info_notnull"
 "origin" "-896 -1520 224"
 "angle" "169.812"
 "targetname" "gameover_cam2"
 }
-// entity 480
+// entity 477
 {
 "classname" "info_notnull"
 "origin" "-432 704 288"
 "angle" "-43.8006"
 "targetname" "gameover_cam3"
 }
-// entity 481
+// entity 478
 {
 "classname" "item_powerup_random"
 "origin" "-1244 -1199 250"
 "spawnflags" "11"
 "wait" "90"
 }
-// entity 482
+// entity 479
 {
 "classname" "corona"
 "origin" "-732 1388 312"
 "_color" "1.000000 0.792157 0.584314"
 "scale" "0.8"
 }
-// entity 483
+// entity 480
 {
 "classname" "light"
 "light" "25"
@@ -37413,7 +37389,7 @@ wt_roof/mroof_m01a
 "origin" "-732 1388 241"
 "fade" "0.2"
 }
-// entity 484
+// entity 481
 {
 "classname" "light"
 "_color" "1.000000 0.921569 0.843137"
@@ -37421,28 +37397,28 @@ wt_roof/mroof_m01a
 "light" "55"
 "origin" "-732 1388 297"
 }
-// entity 485
+// entity 482
 {
 "classname" "lightJunior"
 "_color" "1.000000 0.921569 0.843137"
 "light" "200"
 "origin" "-732 1388 288"
 }
-// entity 486
+// entity 483
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_lights/Lamp.md3"
 "origin" "-730.94 1387.97 232"
 "angle" "-62.5202"
 }
-// entity 487
+// entity 484
 {
 "classname" "misc_model"
 "spawnflags" "16"
 "origin" "-731 1388 228"
 "model" "models/mapobjects/wt_lights/Lampshade_no_chain.md3"
 }
-// entity 488
+// entity 485
 {
 "classname" "misc_model"
 "angle" "139.966"
@@ -37450,7 +37426,7 @@ wt_roof/mroof_m01a
 "origin" "-482.663 1922.58 420"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 489
+// entity 486
 {
 "classname" "func_group"
 // brush 0
@@ -37463,7 +37439,7 @@ wt_roof/mroof_m01a
 ( -493.3238783583 1929.686848548 906 ) ( -491.5925410126 1909.7619272193 906 ) ( -491.5925410126 1909.7619272193 402 ) common/clipweap 62.2458496094 4 -0 0.3892526031 0.5 0 5 0
 }
 }
-// entity 490
+// entity 487
 {
 "classname" "misc_model"
 "angle" "-164.69"
@@ -37471,7 +37447,7 @@ wt_roof/mroof_m01a
 "origin" "130.98 1869.64 314"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 491
+// entity 488
 {
 "classname" "func_group"
 // brush 0
@@ -37484,7 +37460,7 @@ wt_roof/mroof_m01a
 ( 119.0711471895 1864.9159983207 800 ) ( 136.4455104721 1855.0098632086 800 ) ( 136.4455104721 1855.0098632086 296 ) common/clipweap 62.2458496094 4 -0 0.3892526031 0.5 0 5 0
 }
 }
-// entity 492
+// entity 489
 {
 "classname" "misc_model"
 "angle" "135"
@@ -37492,7 +37468,7 @@ wt_roof/mroof_m01a
 "origin" "1892 1828 383"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 493
+// entity 490
 {
 "classname" "func_group"
 // brush 0
@@ -37505,7 +37481,7 @@ wt_roof/mroof_m01a
 ( 1872 1844 943 ) ( 1872 1804 943 ) ( 1872 1804 339 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 494
+// entity 491
 {
 "classname" "misc_model"
 "angle" "135"
@@ -37513,7 +37489,7 @@ wt_roof/mroof_m01a
 "origin" "1620 1648 219"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 495
+// entity 492
 {
 "classname" "func_group"
 // brush 0
@@ -37526,7 +37502,7 @@ wt_roof/mroof_m01a
 ( 1600 1664 779 ) ( 1600 1624 779 ) ( 1600 1624 175 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 496
+// entity 493
 {
 "classname" "misc_model"
 "angle" "135"
@@ -37534,7 +37510,7 @@ wt_roof/mroof_m01a
 "origin" "1350 1648 213"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 497
+// entity 494
 {
 "classname" "func_group"
 // brush 0
@@ -37547,7 +37523,7 @@ wt_roof/mroof_m01a
 ( 1330 1664 773 ) ( 1330 1624 773 ) ( 1330 1624 169 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 498
+// entity 495
 {
 "classname" "misc_model"
 "angle" "135"
@@ -37555,7 +37531,7 @@ wt_roof/mroof_m01a
 "origin" "1620 1840 325"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 499
+// entity 496
 {
 "classname" "func_group"
 // brush 0
@@ -37568,7 +37544,7 @@ wt_roof/mroof_m01a
 ( 1600 1856 885 ) ( 1600 1816 885 ) ( 1600 1816 281 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 500
+// entity 497
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37576,7 +37552,7 @@ wt_roof/mroof_m01a
 "origin" "1229.95 1903.45 359"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 501
+// entity 498
 {
 "classname" "func_group"
 // brush 0
@@ -37589,7 +37565,7 @@ wt_roof/mroof_m01a
 ( 1221.9645893574 1927.7869416475 919 ) ( 1200.0807535648 1894.3041445017 919 ) ( 1200.0807535648 1894.3041445017 315 ) common/clipweap 36 30 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 502
+// entity 499
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37597,7 +37573,7 @@ wt_roof/mroof_m01a
 "origin" "-1380.05 -1884.55 329"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 503
+// entity 500
 {
 "classname" "func_group"
 // brush 0
@@ -37610,7 +37586,7 @@ wt_roof/mroof_m01a
 ( -1388.0354106426 -1860.2130583525 889 ) ( -1409.9192464352 -1893.6958554983 889 ) ( -1409.9192464352 -1893.6958554983 285 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 504
+// entity 501
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37618,7 +37594,7 @@ wt_roof/mroof_m01a
 "origin" "-1672.05 -1450.55 297"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 505
+// entity 502
 {
 "classname" "func_group"
 // brush 0
@@ -37631,7 +37607,7 @@ wt_roof/mroof_m01a
 ( -1680.0354106426 -1426.2130583525 857 ) ( -1701.9192464352 -1459.6958554983 857 ) ( -1701.9192464352 -1459.6958554983 253 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 506
+// entity 503
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37639,7 +37615,7 @@ wt_roof/mroof_m01a
 "origin" "-1924.05 -754.55 421"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 507
+// entity 504
 {
 "classname" "func_group"
 // brush 0
@@ -37652,7 +37628,7 @@ wt_roof/mroof_m01a
 ( -1932.0354106426 -730.2130583525 981 ) ( -1953.9192464352 -763.6958554983 981 ) ( -1953.9192464352 -763.6958554983 377 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 508
+// entity 505
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37660,7 +37636,7 @@ wt_roof/mroof_m01a
 "origin" "-1938.05 -1092.55 415"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 509
+// entity 506
 {
 "classname" "func_group"
 // brush 0
@@ -37673,7 +37649,7 @@ wt_roof/mroof_m01a
 ( -1946.0354106426 -1068.2130583525 975 ) ( -1967.9192464352 -1101.6958554983 975 ) ( -1967.9192464352 -1101.6958554983 371 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 510
+// entity 507
 {
 "classname" "misc_model"
 "angle" "142.46"
@@ -37681,7 +37657,7 @@ wt_roof/mroof_m01a
 "origin" "-1186.31 -1920.47 331"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 511
+// entity 508
 {
 "classname" "func_group"
 // brush 0
@@ -37694,7 +37670,7 @@ wt_roof/mroof_m01a
 ( -1208.2124585466 -1907.1958679862 891 ) ( -1203.0191331345 -1946.8573024727 891 ) ( -1203.0191331345 -1946.8573024727 287 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 512
+// entity 509
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37702,7 +37678,7 @@ wt_roof/mroof_m01a
 "origin" "807.95 -1898.55 215"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 513
+// entity 510
 {
 "classname" "func_group"
 // brush 0
@@ -37715,7 +37691,7 @@ wt_roof/mroof_m01a
 ( 799.9645893574 -1874.2130583525 775 ) ( 778.0807535648 -1907.6958554983 775 ) ( 778.0807535648 -1907.6958554983 171 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 514
+// entity 511
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37723,7 +37699,7 @@ wt_roof/mroof_m01a
 "origin" "565.95 -1892.55 165"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 515
+// entity 512
 {
 "classname" "func_group"
 // brush 0
@@ -37736,7 +37712,7 @@ wt_roof/mroof_m01a
 ( 557.9645893574 -1868.2130583525 725 ) ( 536.0807535648 -1901.6958554983 725 ) ( 536.0807535648 -1901.6958554983 121 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 516
+// entity 513
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37744,7 +37720,7 @@ wt_roof/mroof_m01a
 "origin" "983.95 -1648.55 119"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 517
+// entity 514
 {
 "classname" "func_group"
 // brush 0
@@ -37757,7 +37733,7 @@ wt_roof/mroof_m01a
 ( 975.9645893574 -1624.2130583525 679 ) ( 954.0807535648 -1657.6958554983 679 ) ( 954.0807535648 -1657.6958554983 75 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 518
+// entity 515
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37765,7 +37741,7 @@ wt_roof/mroof_m01a
 "origin" "1105.95 -1924.55 201"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 519
+// entity 516
 {
 "classname" "func_group"
 // brush 0
@@ -37778,7 +37754,7 @@ wt_roof/mroof_m01a
 ( 1097.9645893574 -1900.2130583525 761 ) ( 1076.0807535648 -1933.6958554983 761 ) ( 1076.0807535648 -1933.6958554983 157 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 520
+// entity 517
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37786,7 +37762,7 @@ wt_roof/mroof_m01a
 "origin" "951.95 757.45 135"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 521
+// entity 518
 {
 "classname" "func_group"
 // brush 0
@@ -37799,7 +37775,7 @@ wt_roof/mroof_m01a
 ( 943.9645893574 781.7869416475 695 ) ( 922.0807535648 748.3041445017 695 ) ( 922.0807535648 748.3041445017 91 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 522
+// entity 519
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37807,7 +37783,7 @@ wt_roof/mroof_m01a
 "origin" "903.95 1401.45 149"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 523
+// entity 520
 {
 "classname" "func_group"
 // brush 0
@@ -37820,7 +37796,7 @@ wt_roof/mroof_m01a
 ( 895.9645893574 1425.7869416475 709 ) ( 874.0807535648 1392.3041445017 709 ) ( 874.0807535648 1392.3041445017 105 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 524
+// entity 521
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37828,7 +37804,7 @@ wt_roof/mroof_m01a
 "origin" "1861.95 331.45 197"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 525
+// entity 522
 {
 "classname" "func_group"
 // brush 0
@@ -37841,7 +37817,7 @@ wt_roof/mroof_m01a
 ( 1853.9645893574 355.7869416475 757 ) ( 1832.0807535648 322.3041445017 757 ) ( 1832.0807535648 322.3041445017 153 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 526
+// entity 523
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37849,7 +37825,7 @@ wt_roof/mroof_m01a
 "origin" "-1896.05 159.45 361"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 527
+// entity 524
 {
 "classname" "func_group"
 // brush 0
@@ -37862,7 +37838,7 @@ wt_roof/mroof_m01a
 ( -1904.0354106426 183.7869416475 921 ) ( -1925.9192464352 150.3041445017 921 ) ( -1925.9192464352 150.3041445017 317 ) common/clipweap 36 30 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 528
+// entity 525
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37870,7 +37846,7 @@ wt_roof/mroof_m01a
 "origin" "-1922.05 415.45 359"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 529
+// entity 526
 {
 "classname" "func_group"
 // brush 0
@@ -37883,7 +37859,7 @@ wt_roof/mroof_m01a
 ( -1930.0354106426 439.7869416475 919 ) ( -1951.9192464352 406.3041445017 919 ) ( -1951.9192464352 406.3041445017 315 ) common/clipweap 36 30 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 530
+// entity 527
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37891,7 +37867,7 @@ wt_roof/mroof_m01a
 "origin" "-1848.05 -82.55 399"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 531
+// entity 528
 {
 "classname" "func_group"
 // brush 0
@@ -37904,7 +37880,7 @@ wt_roof/mroof_m01a
 ( -1856.0354106426 -58.2130583525 959 ) ( -1877.9192464352 -91.6958554983 959 ) ( -1877.9192464352 -91.6958554983 355 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 532
+// entity 529
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37912,7 +37888,7 @@ wt_roof/mroof_m01a
 "origin" "-728.05 -1786.55 247"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 533
+// entity 530
 {
 "classname" "func_group"
 // brush 0
@@ -37925,7 +37901,7 @@ wt_roof/mroof_m01a
 ( -736.0354106426 -1762.2130583525 807 ) ( -757.9192464352 -1795.6958554983 807 ) ( -757.9192464352 -1795.6958554983 203 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 534
+// entity 531
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37933,7 +37909,7 @@ wt_roof/mroof_m01a
 "origin" "-854.05 207.45 151"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 535
+// entity 532
 {
 "classname" "func_group"
 // brush 0
@@ -37946,7 +37922,7 @@ wt_roof/mroof_m01a
 ( -862.0354106426 231.7869416475 711 ) ( -883.9192464352 198.3041445017 711 ) ( -883.9192464352 198.3041445017 107 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 536
+// entity 533
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37954,7 +37930,7 @@ wt_roof/mroof_m01a
 "origin" "-1176.05 117.45 189"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 537
+// entity 534
 {
 "classname" "func_group"
 // brush 0
@@ -37967,7 +37943,7 @@ wt_roof/mroof_m01a
 ( -1184.0354106426 141.7869416475 749 ) ( -1205.9192464352 108.3041445017 749 ) ( -1205.9192464352 108.3041445017 145 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 538
+// entity 535
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37975,7 +37951,7 @@ wt_roof/mroof_m01a
 "origin" "869.95 295.45 99"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 539
+// entity 536
 {
 "classname" "func_group"
 // brush 0
@@ -37988,7 +37964,7 @@ wt_roof/mroof_m01a
 ( 861.9645893574 319.7869416475 659 ) ( 840.0807535648 286.3041445017 659 ) ( 840.0807535648 286.3041445017 55 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 540
+// entity 537
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -37996,7 +37972,7 @@ wt_roof/mroof_m01a
 "origin" "939.95 -108.55 129"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 541
+// entity 538
 {
 "classname" "func_group"
 // brush 0
@@ -38009,7 +37985,7 @@ wt_roof/mroof_m01a
 ( 931.9645893574 -84.2130583525 689 ) ( 910.0807535648 -117.6958554983 689 ) ( 910.0807535648 -117.6958554983 85 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 542
+// entity 539
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -38017,7 +37993,7 @@ wt_roof/mroof_m01a
 "origin" "-232.05 1919.45 389"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 543
+// entity 540
 {
 "classname" "func_group"
 // brush 0
@@ -38030,7 +38006,7 @@ wt_roof/mroof_m01a
 ( -240.0354106426 1943.7869416475 949 ) ( -261.9192464352 1910.3041445017 949 ) ( -261.9192464352 1910.3041445017 345 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 544
+// entity 541
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -38038,7 +38014,7 @@ wt_roof/mroof_m01a
 "origin" "-1494.05 1817.45 273"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 545
+// entity 542
 {
 "classname" "func_group"
 // brush 0
@@ -38051,7 +38027,7 @@ wt_roof/mroof_m01a
 ( -1502.0354106426 1841.7869416475 833 ) ( -1523.9192464352 1808.3041445017 833 ) ( -1523.9192464352 1808.3041445017 229 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 546
+// entity 543
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -38059,7 +38035,7 @@ wt_roof/mroof_m01a
 "origin" "-1410.05 1469.45 129"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 547
+// entity 544
 {
 "classname" "func_group"
 // brush 0
@@ -38072,7 +38048,7 @@ wt_roof/mroof_m01a
 ( -1418.0354106426 1493.7869416475 689 ) ( -1439.9192464352 1460.3041445017 689 ) ( -1439.9192464352 1460.3041445017 85 ) common/clipweap 52 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 548
+// entity 545
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -38080,7 +38056,7 @@ wt_roof/mroof_m01a
 "origin" "1767.95 711.45 149"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 549
+// entity 546
 {
 "classname" "func_group"
 // brush 0
@@ -38093,7 +38069,7 @@ wt_roof/mroof_m01a
 ( 1759.9645893574 735.7869416475 709 ) ( 1738.0807535648 702.3041445017 709 ) ( 1738.0807535648 702.3041445017 105 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 550
+// entity 547
 {
 "classname" "misc_model"
 "angle" "101.832"
@@ -38101,7 +38077,7 @@ wt_roof/mroof_m01a
 "origin" "1831.95 1141.45 153"
 "model" "models/mapobjects/wt_foliage/tree_temperate.md3"
 }
-// entity 551
+// entity 548
 {
 "classname" "func_group"
 // brush 0
@@ -38114,25 +38090,25 @@ wt_roof/mroof_m01a
 ( 1823.9645893574 1165.7869416475 713 ) ( 1802.0807535648 1132.3041445017 713 ) ( 1802.0807535648 1132.3041445017 109 ) common/clipweap 36 62 0 0.5 0.5 134217728 5 0
 }
 }
-// entity 552
+// entity 549
 {
 "classname" "misc_foliage_kill"
 "origin" "-1556 1028 166"
 "radius" "256"
 }
-// entity 553
+// entity 550
 {
 "classname" "misc_foliage_kill"
 "origin" "-392 -1828 288"
 "radius" "128"
 }
-// entity 554
+// entity 551
 {
 "classname" "misc_foliage_kill"
 "origin" "-428 788 196"
 "radius" "100"
 }
-// entity 555
+// entity 552
 {
 "classname" "misc_landmine"
 "origin" "944 1184 130"
@@ -38140,7 +38116,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 556
+// entity 553
 {
 "classname" "misc_landmine"
 "origin" "944 1148 130"
@@ -38148,7 +38124,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 557
+// entity 554
 {
 "classname" "misc_landmine"
 "origin" "944 1110 130"
@@ -38156,7 +38132,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 558
+// entity 555
 {
 "classname" "misc_landmine"
 "origin" "944 1074 130"
@@ -38164,7 +38140,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 559
+// entity 556
 {
 "classname" "misc_landmine"
 "origin" "944 1038 130"
@@ -38172,7 +38148,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 560
+// entity 557
 {
 "classname" "misc_landmine"
 "origin" "944 1224 130"
@@ -38180,7 +38156,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 561
+// entity 558
 {
 "classname" "misc_landmine"
 "origin" "1002 1184 130"
@@ -38188,7 +38164,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 562
+// entity 559
 {
 "classname" "misc_landmine"
 "origin" "1002 1148 130"
@@ -38196,7 +38172,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 563
+// entity 560
 {
 "classname" "misc_landmine"
 "origin" "1002 1110 130"
@@ -38204,7 +38180,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 564
+// entity 561
 {
 "classname" "misc_landmine"
 "origin" "1002 1074 130"
@@ -38212,7 +38188,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 565
+// entity 562
 {
 "classname" "misc_landmine"
 "origin" "1002 1038 130"
@@ -38220,7 +38196,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 566
+// entity 563
 {
 "classname" "misc_landmine"
 "origin" "1002 1224 130"
@@ -38228,7 +38204,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 567
+// entity 564
 {
 "classname" "misc_landmine"
 "origin" "1056 1184 130"
@@ -38236,7 +38212,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 568
+// entity 565
 {
 "classname" "misc_landmine"
 "origin" "1056 1148 130"
@@ -38244,7 +38220,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 569
+// entity 566
 {
 "classname" "misc_landmine"
 "origin" "1056 1110 130"
@@ -38252,7 +38228,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 570
+// entity 567
 {
 "classname" "misc_landmine"
 "origin" "1056 1074 130"
@@ -38260,7 +38236,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 571
+// entity 568
 {
 "classname" "misc_landmine"
 "origin" "1056 1038 130"
@@ -38268,7 +38244,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 572
+// entity 569
 {
 "classname" "misc_landmine"
 "origin" "1056 1224 130"
@@ -38276,7 +38252,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_1"
 }
-// entity 573
+// entity 570
 {
 "classname" "misc_model"
 "origin" "-76.0484 1286.93 189.5"
@@ -38284,7 +38260,7 @@ wt_roof/mroof_m01a
 "angle" "179.712"
 "modelscale" "1.1"
 }
-// entity 574
+// entity 571
 {
 "classname" "misc_landmine"
 "origin" "930 -1117 129"
@@ -38292,7 +38268,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 575
+// entity 572
 {
 "classname" "misc_landmine"
 "origin" "930 -1164 129"
@@ -38300,7 +38276,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 576
+// entity 573
 {
 "classname" "misc_landmine"
 "origin" "930 -1211 129"
@@ -38308,7 +38284,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 577
+// entity 574
 {
 "classname" "misc_landmine"
 "origin" "930 -1255 129"
@@ -38316,7 +38292,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 578
+// entity 575
 {
 "classname" "misc_landmine"
 "origin" "930 -1302 129"
@@ -38324,7 +38300,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 579
+// entity 576
 {
 "classname" "misc_landmine"
 "origin" "984 -1302 129"
@@ -38332,7 +38308,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 580
+// entity 577
 {
 "classname" "misc_landmine"
 "origin" "984 -1257 129"
@@ -38340,7 +38316,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 581
+// entity 578
 {
 "classname" "misc_landmine"
 "origin" "984 -1209 129"
@@ -38348,7 +38324,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 582
+// entity 579
 {
 "classname" "misc_landmine"
 "origin" "984 -1163 129"
@@ -38356,7 +38332,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 583
+// entity 580
 {
 "classname" "misc_landmine"
 "origin" "984 -1105 129"
@@ -38364,7 +38340,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 584
+// entity 581
 {
 "classname" "misc_landmine"
 "origin" "1031 -1302 129"
@@ -38372,7 +38348,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 585
+// entity 582
 {
 "classname" "misc_landmine"
 "origin" "1031 -1267 129"
@@ -38380,7 +38356,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 586
+// entity 583
 {
 "classname" "misc_landmine"
 "origin" "1031 -1226 129"
@@ -38388,7 +38364,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 587
+// entity 584
 {
 "classname" "misc_landmine"
 "origin" "996 -1039 129"
@@ -38396,7 +38372,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 588
+// entity 585
 {
 "classname" "misc_landmine"
 "origin" "952 -1039 129"
@@ -38404,7 +38380,7 @@ wt_roof/mroof_m01a
 "wait" "0"
 "targetname" "mine_field_2"
 }
-// entity 589
+// entity 586
 {
 "classname" "misc_model"
 "origin" "-205.45 -1382.93 170.5"
@@ -38412,7 +38388,7 @@ wt_roof/mroof_m01a
 "angle" "-0.288002"
 "modelscale" "1.1"
 }
-// entity 590
+// entity 587
 {
 "classname" "func_constructible"
 "price" "150"
@@ -38428,7 +38404,7 @@ wt_roof/mroof_m01a
 ( -50 1573 349 ) ( -50 1577 349 ) ( -50 1577 301 ) common/trigger 76 23.9977416992 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 591
+// entity 588
 {
 "classname" "trigger_objective_info"
 "stringname" "buy_mg42_1"
@@ -38443,7 +38419,7 @@ wt_roof/mroof_m01a
 ( -92 1528 300 ) ( -92 1610 300 ) ( -92 1528 350 ) common/trigger 0 0 0 0.5 0.5 0 0 0
 }
 }
-// entity 592
+// entity 589
 {
 "classname" "func_constructible"
 "price" "150"
@@ -38459,7 +38435,7 @@ wt_roof/mroof_m01a
 ( -174 -1775 309 ) ( -174 -1769 309 ) ( -174 -1769 302 ) common/trigger 40 92.0003662109 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 593
+// entity 590
 {
 "classname" "trigger_objective_info"
 "target" "buy_mg42_2"
@@ -38474,7 +38450,7 @@ wt_roof/mroof_m01a
 ( -214 -1796 276 ) ( -214 -1736 276 ) ( -214 -1796 328 ) common/trigger 0 0 0 0.5 0.5 0 0 0
 }
 }
-// entity 594
+// entity 591
 {
 "classname" "func_group"
 // brush 0
@@ -38900,21 +38876,21 @@ wt_roof/mroof_m01a
 ( -369.0593470782 -1100.4401907697 300 ) ( -369.4083745629 -1096.455447413 300 ) ( -228.8952746242 -1096.1937155202 408 ) metal_misc/ametal_m03 104.0013427734 15.9996948242 -89.9999923706 0.4999996722 0.4999996722 134217728 0 0
 }
 }
-// entity 595
+// entity 592
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_lights/Lamp.md3"
 "origin" "-1287.94 383.97 240"
 "angle" "-62.5202"
 }
-// entity 596
+// entity 593
 {
 "classname" "misc_model"
 "model" "models/mapobjects/wt_lights/Lamp.md3"
 "origin" "-1421.94 383.97 240"
 "angle" "-62.5202"
 }
-// entity 597
+// entity 594
 {
 "classname" "func_constructible"
 "price" "100"
@@ -38931,7 +38907,7 @@ wt_roof/mroof_m01a
 ( -420 800 231 ) ( -416 800 231 ) ( -416 800 183 ) common/trigger 76 23.9977416992 180 0.5 -0.5 134217728 0 0
 }
 }
-// entity 598
+// entity 595
 {
 "classname" "corona"
 "origin" "-118 670 259"
@@ -38940,14 +38916,14 @@ wt_roof/mroof_m01a
 "spawnflags" "1"
 "targetname" "kitchen_light"
 }
-// entity 599
+// entity 596
 {
 "classname" "corona"
 "origin" "-1287 384 322"
 "_color" "1.000000 0.792157 0.584314"
 "scale" "1"
 }
-// entity 600
+// entity 597
 {
 "classname" "light"
 "light" "25"
@@ -38955,7 +38931,7 @@ wt_roof/mroof_m01a
 "origin" "-1287 384 251"
 "fade" "0.2"
 }
-// entity 601
+// entity 598
 {
 "classname" "light"
 "_color" "1.000000 0.921569 0.843137"
@@ -38963,21 +38939,21 @@ wt_roof/mroof_m01a
 "light" "55"
 "origin" "-1287 384 307"
 }
-// entity 602
+// entity 599
 {
 "classname" "lightJunior"
 "_color" "1.000000 0.921569 0.843137"
 "light" "200"
 "origin" "-1287 384 298"
 }
-// entity 603
+// entity 600
 {
 "classname" "corona"
 "origin" "-1422 384 322"
 "_color" "1.000000 0.792157 0.584314"
 "scale" "1"
 }
-// entity 604
+// entity 601
 {
 "classname" "light"
 "light" "25"
@@ -38985,7 +38961,7 @@ wt_roof/mroof_m01a
 "origin" "-1422 384 251"
 "fade" "0.2"
 }
-// entity 605
+// entity 602
 {
 "classname" "light"
 "_color" "1.000000 0.921569 0.843137"
@@ -38993,20 +38969,20 @@ wt_roof/mroof_m01a
 "light" "55"
 "origin" "-1422 384 307"
 }
-// entity 606
+// entity 603
 {
 "classname" "lightJunior"
 "_color" "1.000000 0.921569 0.843137"
 "light" "200"
 "origin" "-1422 384 298"
 }
-// entity 607
+// entity 604
 {
 "classname" "misc_model"
 "origin" "-1010 -1081 190"
 "model" "models/mapobjects/malta/med_sink.md3"
 }
-// entity 608
+// entity 605
 {
 "classname" "misc_model"
 "origin" "-935 -1073 190"
@@ -39014,14 +38990,14 @@ wt_roof/mroof_m01a
 "modelscale" "1.2"
 "angle" "180"
 }
-// entity 609
+// entity 606
 {
 "classname" "misc_model"
 "origin" "-921 -1286 191"
 "model" "models/mapobjects/malta/refrigerator.md3"
 "modelscale" "1.2"
 }
-// entity 610
+// entity 607
 {
 "classname" "misc_gamemodel"
 "origin" "-1216.44 -1063.56 232"
@@ -39030,7 +39006,7 @@ wt_roof/mroof_m01a
 "angle" "85.3747"
 "targetname" "exting1"
 }
-// entity 611
+// entity 608
 {
 "classname" "func_static"
 "targetname" "kill_fire"
@@ -39095,7 +39071,7 @@ sfx/xflame2_2250
 }
 }
 }
-// entity 612
+// entity 609
 {
 "classname" "func_invisible_user"
 "spawnflags" "24"
@@ -39128,7 +39104,7 @@ sfx/xflame2_2250
 ( -1208 -1070 190 ) ( -1208 -1064 190 ) ( -1208 -1070 386 ) common/trigger 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 613
+// entity 610
 {
 "classname" "func_static"
 "targetname" "exting1"
@@ -39142,7 +39118,7 @@ sfx/xflame2_2250
 ( -1224 -1068 232 ) ( -1224 -1060 232 ) ( -1224 -1068 264 ) common/clipweap 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 614
+// entity 611
 {
 "classname" "func_constructible"
 "spawnflags" "6"
@@ -39160,7 +39136,7 @@ sfx/xflame2_2250
 ( -1578 912 238 ) ( -1578 1152 238 ) ( -1578 912 286 ) common/trigger 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 615
+// entity 612
 {
 "classname" "func_door"
 "wait" "-1"
@@ -39180,7 +39156,7 @@ sfx/xflame2_2250
 ( -1596.0799773765 972.8799865913 334.2399935579 ) ( -1596.0799773765 1168.7199843216 334.2399935579 ) ( -1584.55997751 1168.7199843216 334.2399935579 ) common/WTF 26.6689453125 48.2090759277 0 0.1799999624 3.0600004196 0 0 0
 }
 }
-// entity 616
+// entity 613
 {
 "classname" "dlight"
 "origin" "-1682.23 953.19 202"
@@ -39190,7 +39166,7 @@ sfx/xflame2_2250
 "atten" "-2"
 "angle" "-18.603"
 }
-// entity 617
+// entity 614
 {
 "classname" "trigger_exfil"
 "wait" "60"
@@ -39205,7 +39181,7 @@ sfx/xflame2_2250
 ( -1856 912 64 ) ( -1856 1168 64 ) ( -1856 912 192 ) common/trigger 32 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 618
+// entity 615
 {
 "classname" "func_button"
 "targetname" "door1"
@@ -39227,14 +39203,14 @@ sfx/xflame2_2250
 ( -1143 -1311 240 ) ( -1143 -1313.8284270763 240 ) ( -1141 -1311 242 ) props/sign_m2dm 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 619
+// entity 616
 {
 "classname" "misc_model"
 "origin" "-1078 315 276"
 "model" "models/mapobjects/wt_crates/ammo_box.md3"
 "modelscale_vec" "1.8 1.5 1.5"
 }
-// entity 620
+// entity 617
 {
 "classname" "func_group"
 // brush 0
@@ -39660,7 +39636,7 @@ sfx/xflame2_2250
 ( 1898.9406529218 -266.4401907697 484 ) ( 1898.5916254371 -262.455447413 484 ) ( 2039.1047253758 -262.1937155202 592 ) metal_misc/ametal_m03 7.999206543 48.0026855469 -89.9999923706 0.4999995828 0.4999995828 134217728 0 0
 }
 }
-// entity 621
+// entity 618
 {
 "classname" "func_group"
 // brush 0
@@ -40086,21 +40062,21 @@ sfx/xflame2_2250
 ( -1509.0593470782 -426.4401907697 548 ) ( -1509.4083745629 -422.455447413 548 ) ( -1368.8952746242 -422.1937155202 656 ) metal_misc/ametal_m03 72.0001831055 15.9968261719 -89.9999923706 0.499999553 0.499999553 134217728 0 0
 }
 }
-// entity 622
+// entity 619
 {
 "classname" "target_speaker"
 "origin" "-1214 -1072 275"
 "noise" "sound/pickup/metal_pickup.wav"
 "targetname" "exting1"
 }
-// entity 623
+// entity 620
 {
 "classname" "target_speaker"
 "origin" "-1129 -1318 282"
 "noise" "sound/buttons/button_press.wav"
 "targetname" "door1_button_sound"
 }
-// entity 624
+// entity 621
 {
 "classname" "misc_model"
 "origin" "-1517 482 212"
@@ -40108,147 +40084,147 @@ sfx/xflame2_2250
 "modelscale" "1.3"
 "angle" "-90"
 }
-// entity 625
+// entity 622
 {
 "classname" "misc_model"
 "origin" "-1517.1 424.44 277"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 626
+// entity 623
 {
 "classname" "misc_model"
 "origin" "-1517.1 429.44 277"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 627
+// entity 624
 {
 "classname" "misc_model"
 "origin" "-1517.1 423.44 258"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 628
+// entity 625
 {
 "classname" "misc_model"
 "origin" "-1517.1 519.44 239"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 629
+// entity 626
 {
 "classname" "misc_model"
 "origin" "-1517.1 514.44 239"
 "model" "models/mapobjects/wt_props/book3.md3"
 "angle" "-177.377"
 }
-// entity 630
+// entity 627
 {
 "classname" "misc_model"
 "origin" "-1517.1 509.44 239"
 "model" "models/mapobjects/wt_props/book4.md3"
 "angle" "-177.377"
 }
-// entity 631
+// entity 628
 {
 "classname" "misc_model"
 "origin" "-1519.61 490.61 227.44"
 "model" "models/mapobjects/wt_props/book4.md3"
 "angles" "2.62259 -151.102 -90"
 }
-// entity 632
+// entity 629
 {
 "classname" "misc_model"
 "origin" "-1517.1 505.44 258"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 633
+// entity 630
 {
 "classname" "misc_model"
 "origin" "-1517.1 510.44 258"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 634
+// entity 631
 {
 "classname" "misc_model"
 "origin" "-1517.1 515.44 258"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 635
+// entity 632
 {
 "classname" "misc_model"
 "origin" "-1517.1 500.44 258"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 636
+// entity 633
 {
 "classname" "misc_model"
 "origin" "-1517.1 495.44 258"
 "model" "models/mapobjects/wt_props/book4.md3"
 "angle" "-177.377"
 }
-// entity 637
+// entity 634
 {
 "classname" "misc_model"
 "origin" "-1517.1 426.44 296"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 638
+// entity 635
 {
 "classname" "misc_model"
 "origin" "-1517.1 431.44 296"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 639
+// entity 636
 {
 "classname" "misc_model"
 "origin" "-1517.1 438.25 294.204"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angles" "0.43848 -177.414 -9.6181"
 }
-// entity 640
+// entity 637
 {
 "classname" "misc_model"
 "origin" "-1517.1 439.44 258"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 641
+// entity 638
 {
 "classname" "misc_model"
 "origin" "-1517.1 444.44 258"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 642
+// entity 639
 {
 "classname" "misc_model"
 "origin" "-1517.1 449.44 258"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 643
+// entity 640
 {
 "classname" "misc_model"
 "origin" "-1517.1 434.44 258"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 644
+// entity 641
 {
 "classname" "misc_model"
 "origin" "-1517.1 429.44 258"
 "model" "models/mapobjects/wt_props/book4.md3"
 "angle" "-177.377"
 }
-// entity 645
+// entity 642
 {
 "classname" "misc_model"
 "origin" "-1515.88 481.49 273.5"
@@ -40256,7 +40232,7 @@ sfx/xflame2_2250
 "modelscale" "0.8"
 "angle" "-4.2491"
 }
-// entity 646
+// entity 643
 {
 "classname" "misc_model"
 "origin" "-1517.38 486.99 273.5"
@@ -40264,35 +40240,35 @@ sfx/xflame2_2250
 "modelscale" "0.8"
 "angle" "31.195"
 }
-// entity 647
+// entity 644
 {
 "classname" "misc_model"
 "origin" "-1517.1 514.44 276.5"
 "model" "models/mapobjects/wt_props/book2.md3"
 "angle" "-177.377"
 }
-// entity 648
+// entity 645
 {
 "classname" "misc_model"
 "origin" "-1517.1 519.44 276.5"
 "model" "models/mapobjects/wt_props/book1.md3"
 "angle" "-177.377"
 }
-// entity 649
+// entity 646
 {
 "classname" "misc_model"
 "origin" "-1458.93 488.61 203.44"
 "model" "models/mapobjects/wt_props/book4.md3"
 "angles" "2.62259 -116.084 -90"
 }
-// entity 650
+// entity 647
 {
 "classname" "misc_model"
 "origin" "-1488.69 500.895 203.44"
 "model" "models/mapobjects/wt_props/book4.md3"
 "angles" "2.62259 -31.754 -90"
 }
-// entity 651
+// entity 648
 {
 "classname" "func_explosive"
 "spawnflags" "20"
@@ -40309,7 +40285,7 @@ sfx/xflame2_2250
 ( -1213 472 365 ) ( -1211 472 365 ) ( -1211 472 173 ) props/board_c03 12.0004882812 244.0009765625 180 0.25 -0.25 0 0 0
 }
 }
-// entity 652
+// entity 649
 {
 "classname" "misc_model"
 "origin" "-908.428 -1571.85 143"
@@ -40317,7 +40293,7 @@ sfx/xflame2_2250
 "modelscale" "1.6"
 "angle" "-61.8227"
 }
-// entity 653
+// entity 650
 {
 "classname" "misc_model"
 "origin" "-924.428 -1571.85 143"
@@ -40325,7 +40301,7 @@ sfx/xflame2_2250
 "modelscale" "1.6"
 "angle" "-61.8227"
 }
-// entity 654
+// entity 651
 {
 "classname" "misc_model"
 "origin" "-960.428 -1571.85 143"
@@ -40333,7 +40309,7 @@ sfx/xflame2_2250
 "modelscale" "1.6"
 "angle" "-61.8227"
 }
-// entity 655
+// entity 652
 {
 "classname" "misc_model"
 "origin" "-976.428 -1571.85 143"
@@ -40341,7 +40317,7 @@ sfx/xflame2_2250
 "modelscale" "1.6"
 "angle" "-61.8227"
 }
-// entity 656
+// entity 653
 {
 "classname" "misc_model"
 "origin" "-992.428 -1571.85 143"
@@ -40349,7 +40325,7 @@ sfx/xflame2_2250
 "modelscale" "1.6"
 "angle" "-61.8227"
 }
-// entity 657
+// entity 654
 {
 "classname" "misc_gamemodel"
 "origin" "-1242 -1453 144"
@@ -40357,12 +40333,12 @@ sfx/xflame2_2250
 "modelscale" "0.6"
 "angle" "90"
 }
-// entity 658
+// entity 655
 {
 "classname" "props_skyportal"
 "origin" "-2868 4047 179"
 }
-// entity 659
+// entity 656
 {
 "classname" "func_group"
 // brush 0
@@ -43566,7 +43542,7 @@ sfx/xflame2_2250
 ( -2637.5637 4020.595 214.7102 ) ( -2637.5637 4020.595 216.5309 ) ( -2637.1086 4020.595 214.7102 ) castle_wall/castle_c17 17567.3828125 1436.5098876953 -0 0.0379312001 0.0379312001 134217728 0 0
 }
 }
-// entity 660
+// entity 657
 {
 "classname" "func_group"
 "_terraingen_size" "448 448 39.2"
@@ -44355,7 +44331,7 @@ sfx/xflame2_2250
 ( -2684 4288 122.3999938965 ) ( -2684 4288 186.3999938965 ) ( -2620 4224 122.3999938965 ) common/caulk 0 0 0 0.03125 0.03125 134217728 0 0
 }
 }
-// entity 661
+// entity 658
 {
 "classname" "func_group"
 // brush 0
@@ -44998,7 +44974,7 @@ sfx/xflame2_2250
 ( -2934.862 4045.51 171.539 ) ( -2934.862 4045.51 192.678 ) ( -2933.369 4045.648 171.539 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 662
+// entity 659
 {
 "classname" "func_group"
 // brush 0
@@ -45496,7 +45472,7 @@ sfx/xflame2_2250
 ( -2778.5 3980.8 179.087 ) ( -2778.5 3980.8 182.587 ) ( -2778.5 3981.05 179.087 ) castle_wall/castle_d01 0 0 0 0.0350000001 0.0350000001 134217728 0 0
 }
 }
-// entity 663
+// entity 660
 {
 "classname" "func_group"
 // brush 0
@@ -46154,7 +46130,7 @@ sfx/xflame2_2250
 ( -3025.5 4231.6 263.481 ) ( -3025.5 4231.6 264.181 ) ( -3025.5 4232.4 263.481 ) metal_misc/ametal_m01 0 0 0 0.0625 0.0625 134217728 0 0
 }
 }
-// entity 664
+// entity 661
 {
 "classname" "func_group"
 // brush 0
@@ -46347,7 +46323,7 @@ sfx/xflame2_2250
 ( -2747.707 3984.399 164.385 ) ( -2746.6 3983.387 164.385 ) ( -2747.707 3984.399 181.402 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 665
+// entity 662
 {
 "classname" "func_group"
 // brush 0
@@ -46355,7 +46331,7 @@ sfx/xflame2_2250
 ( -2681.9999856949 3960.1999043226 269.5999965668 ) ( -2681.9999856949 3960.1999043226 185.5999979973 ) ( -2681.9999856949 4147.7999011278 185.5999979973 ) wt_vista/tree_pineline01 925.6640625 234.0002441406 0 0.0546667092 0.0666666627 134217728 0 0
 ( -2680.7999858856 4142.5999013186 185.5999979973 ) ( -2680.7999858856 3977.3999041319 185.5999979973 ) ( -2680.7999858856 3977.3999041319 269.5999965668 ) common/nodraw 20 0 0 0.5 0.5 134217728 0 0
 ( -2681.9999856949 3960.1999043226 215.5999979973 ) ( -2670.7999858856 3971.3999041319 215.5999979973 ) ( -2670.7999858856 4136.5999013186 215.5999979973 ) common/nodraw 23.9997558594 44 0 0.5 0.5 134217728 0 0
-( -2683.9999856949 4147.7999011278 255.5999965668 ) ( -2672.7999858856 4136.5999013186 255.5999965668 ) ( -2672.7999858856 3971.3999041319 255.5999965668 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2683.9999856949 4147.7999011278 245.5999965668 ) ( -2672.7999858856 4136.5999013186 245.5999965668 ) ( -2672.7999858856 3971.3999041319 245.5999965668 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2684 4146 249.5999908447 ) ( -2684 4146 261.5999908447 ) ( -2696 4146 249.5999908447 ) common/nodraw 23.9997558594 0 -0 0.5 0.5 134217728 0 0
 ( -2670 4080 255.5999908447 ) ( -2682 4080 255.5999908447 ) ( -2670 4080 267.5999908447 ) common/nodraw 23.9997558594 0 -0 0.5 0.5 134217728 0 0
 }
@@ -46364,7 +46340,7 @@ sfx/xflame2_2250
 ( -2681.9999856949 4033.212082507 283.9489297585 ) ( -2681.9999856949 4022.924358068 200.5812937824 ) ( -2681.9999856949 4209.1120784147 177.6053758688 ) wt_vista/tree_pineline01 781.640625 26.55078125 -7.0348348618 0.0546667129 0.0666666627 134217728 0 0
 ( -2680.7999858856 4201.9963936179 178.9770724606 ) ( -2680.7999858856 4038.0400428649 199.2095971905 ) ( -2680.7999858856 4048.3277673038 282.5772331667 ) common/nodraw 4.2529296875 52.3400878906 -7.0348348618 0.5 0.5 134217728 0 0
 ( -2681.9999856949 4026.5985454302 230.3554499952 ) ( -2670.7999858856 4037.7142302271 228.9837534033 ) ( -2670.7999858856 4201.6705809801 208.7512286734 ) common/nodraw 23.9997558594 45.8837890625 0 0.5 0.4962359369 134217728 0 0
-( -2683.9999856949 4217.6851820846 247.0784056122 ) ( -2672.7999858856 4206.5694972879 248.4501022041 ) ( -2672.7999858856 4042.6131465348 268.682626934 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2683.9999856949 4217.6851820846 243.0784056122 ) ( -2672.7999858856 4206.5694972879 244.4501022041 ) ( -2672.7999858856 4042.6131465348 264.682626934 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2684 4215.1639926665 241.3440078232 ) ( -2684 4216.6336676114 253.2536703083 ) ( -2696 4215.1639926665 241.3440078232 ) common/nodraw 23.9997558594 51.1493530273 -0 0.5 0.4962359369 134217728 0 0
 ( -2676.7998046875 4146 256 ) ( -2636.7998046875 4146 256 ) ( -2676.7998046875 4146 216 ) common/nodraw 23.9997558594 0 -0 0.5 0.5 134217728 0 0
 }
@@ -46373,7 +46349,7 @@ sfx/xflame2_2250
 ( -2681.9999856949 3784.7069197944 289.0868394353 ) ( -2681.9999856949 3770.0087515286 206.3827683683 ) ( -2681.9999856949 3954.7145102448 173.5568592413 ) wt_vista/tree_pineline01 129.296875 193.02734375 -10.0773954391 0.0546667017 0.0666666627 134217728 0 0
 ( -2680.7999858856 3945.6873007693 175.51661501 ) ( -2680.7999858856 3783.0359610042 204.4230125996 ) ( -2680.7999858856 3797.73412927 287.1270836666 ) common/nodraw 12.931640625 10.5372314453 -10.0773954391 0.4999999702 0.4999999702 134217728 0 0
 ( -2681.9999856949 3775.2580974272 235.9199371096 ) ( -2670.7999858856 3786.2853069028 233.9601813408 ) ( -2670.7999858856 3948.9366466679 205.0537837513 ) common/nodraw 23.9997558594 48.4291992188 0 0.5 0.4922861457 134217728 0 0
-( -2683.9999856949 3966.962983758 242.476918229 ) ( -2672.7999858856 3955.9357742825 244.4366739978 ) ( -2672.7999858856 3793.2844345173 273.3430715873 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2687.9999856949 3962.962983758 238.476918229 ) ( -2676.7999858856 3951.9357742825 240.4366739978 ) ( -2676.7999858856 3789.2844345173 269.3430715873 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2684 3969.1409807994 236.8844223004 ) ( -2684 3971.2407191588 248.6992897969 ) ( -2696 3969.1409807994 236.8844223004 ) common/nodraw 23.9997558594 45.9925537109 -0 0.5 0.4922861457 134217728 0 0
 ( -2668 3845.8079583242 249.7909839135 ) ( -2680 3845.8079583242 249.7909839135 ) ( -2668 3847.9076966836 261.60585141 ) common/nodraw 23.9997558594 60.2101745605 -0 0.5 0.4922861457 134217728 0 0
 }
@@ -46382,7 +46358,7 @@ sfx/xflame2_2250
 ( -2681.9999856949 3816.1999043226 256.5999965668 ) ( -2681.9999856949 3816.1999043226 172.5999979973 ) ( -2681.9999856949 4003.7999011278 172.5999979973 ) wt_vista/tree_pineline01 1159.8125 39.0002441406 0 0.0546667092 0.0666666627 134217728 0 0
 ( -2680.7999858856 3996.5999013186 172.5999979973 ) ( -2680.7999858856 3831.3999041319 172.5999979973 ) ( -2680.7999858856 3831.3999041319 256.5999965668 ) common/nodraw 52 38 0 0.5 0.5 134217728 0 0
 ( -2681.9999856949 3816.1999043226 202.5999979973 ) ( -2670.7999858856 3827.3999041319 202.5999979973 ) ( -2670.7999858856 3992.5999013186 202.5999979973 ) common/nodraw 23.9997558594 12 0 0.5 0.5 134217728 0 0
-( -2683.9999856949 4003.7999011278 242.5999965668 ) ( -2672.7999858856 3992.5999013186 242.5999965668 ) ( -2672.7999858856 3827.3999041319 242.5999965668 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2683.9999856949 4003.7999011278 238.5999965668 ) ( -2672.7999858856 3992.5999013186 238.5999965668 ) ( -2672.7999858856 3827.3999041319 238.5999965668 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2684 4002 236.5999908447 ) ( -2684 4002 248.5999908447 ) ( -2696 4002 236.5999908447 ) common/nodraw 23.9997558594 38 -0 0.5 0.5 134217728 0 0
 ( -2676.7998046875 3970 243 ) ( -2636.1919250488 3970 243 ) ( -2676.7998046875 3963 203 ) common/nodraw 23.9997558594 0 -0 0.5 0.5 134217728 0 0
 }
@@ -46391,7 +46367,7 @@ sfx/xflame2_2250
 ( -2681.9999856949 4089.1999043226 263.5999965668 ) ( -2681.9999856949 4089.1999043226 179.5999979973 ) ( -2681.9999856949 4276.7999011278 179.5999979973 ) wt_vista/tree_pineline01 965.9140625 144.0002441406 0 0.0546667092 0.0666666627 134217728 0 0
 ( -2680.7999858856 4267.5999013186 179.5999979973 ) ( -2680.7999858856 4102.3999041319 179.5999979973 ) ( -2680.7999858856 4102.3999041319 263.5999965668 ) common/nodraw 18 52 0 0.5 0.5 134217728 0 0
 ( -2681.9999856949 4089.1999043226 209.5999979973 ) ( -2670.7999858856 4100.3999041319 209.5999979973 ) ( -2670.7999858856 4265.5999013186 209.5999979973 ) common/nodraw 23.9997558594 46 0 0.5 0.5 134217728 0 0
-( -2683.9999856949 4276.7999011278 249.5999965668 ) ( -2672.7999858856 4265.5999013186 249.5999965668 ) ( -2672.7999858856 4100.3999041319 249.5999965668 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2683.9999856949 4276.7999011278 245.5999965668 ) ( -2672.7999858856 4265.5999013186 245.5999965668 ) ( -2672.7999858856 4100.3999041319 245.5999965668 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2684 4286 243.5999908447 ) ( -2684 4286 255.5999908447 ) ( -2696 4286 243.5999908447 ) common/nodraw 23.9997558594 52 -0 0.5 0.5 134217728 0 0
 ( -2676.7998046875 4216 250 ) ( -2635.4960517883 4216 250 ) ( -2676.7998046875 4211 209 ) common/nodraw 23.9997558594 0 -0 0.5 0.5 134217728 0 0
 }
@@ -46400,7 +46376,7 @@ sfx/xflame2_2250
 ( -3010 3841 216.7521 ) ( -3010 4021.93 243.5712 ) ( -3010 4019 203.6787 ) wt_vista/tree_pineline01 -69782.9765625 8062.7866210938 -4.2006220818 0.0546667017 0.0666666999 134217728 0 0
 ( -3011.2 3841 216.7521 ) ( -3011.2 4019 203.6787 ) ( -3011.2 4021.93 243.5712 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3006 3841 216.7521 ) ( -3006 4019 203.6787 ) ( -3011.2 4019 203.6787 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -3006 3843.93 256.6447 ) ( -3011.2 4021.93 243.5712 ) ( -3006 4021.93 243.5712 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -3006 3845.93 253.6447 ) ( -3011.2 4023.93 240.5712 ) ( -3006 4023.93 240.5712 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3006 3841 216.7521 ) ( -3011.2 3843.93 256.6447 ) ( -3006 3843.93 256.6447 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3006 4019 203.6787 ) ( -3006 4021.93 243.5712 ) ( -3011.2 4021.93 243.5712 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
@@ -46409,7 +46385,7 @@ sfx/xflame2_2250
 ( -3010 4016 203.7415 ) ( -3010 4107.2125 238.7498 ) ( -3010 4105 198.8111 ) wt_vista/tree_pineline01 -69918.4375 6955.1953125 -3.170814991 0.0546667017 0.0666666999 134217728 0 0
 ( -3011.2 4018 201.7415 ) ( -3011.2 4107 196.8111 ) ( -3011.2 4109.2125 236.7498 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3006 4018 201.7415 ) ( -3006 4107 196.8111 ) ( -3011.2 4107 196.8111 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -3006 4020.2125 241.6802 ) ( -3011.2 4109.2125 236.7498 ) ( -3006 4109.2125 236.7498 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -3006 4022.2125 240.6802 ) ( -3011.2 4111.2125 235.7498 ) ( -3006 4111.2125 235.7498 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3006 4018 201.7415 ) ( -3011.2 4020.2125 241.6802 ) ( -3006 4020.2125 241.6802 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3006 4107 196.8111 ) ( -3006 4109.2125 236.7498 ) ( -3011.2 4109.2125 236.7498 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
@@ -46418,7 +46394,7 @@ sfx/xflame2_2250
 ( -3010 4106 203.25 ) ( -3010 4236.5868 257.9918 ) ( -3010 4241 218.236 ) wt_vista/tree_pineline01 -70157.890625 -3224.7048339844 6.3343248367 0.0546667017 0.0666666999 134217728 0 0
 ( -3011.2 4106 199.25 ) ( -3011.2 4241 214.236 ) ( -3011.2 4236.5868 253.9918 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3006 4106 199.25 ) ( -3006 4241 214.236 ) ( -3011.2 4241 214.236 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -3006 4101.5868 239.0058 ) ( -3011.2 4236.5868 253.9918 ) ( -3006 4236.5868 253.9918 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -3004 4102.5868 238.0058 ) ( -3009.2 4237.5868 252.9918 ) ( -3004 4237.5868 252.9918 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3006 4106 199.25 ) ( -3011.2 4101.5868 239.0058 ) ( -3006 4101.5868 239.0058 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3006 4241 214.236 ) ( -3006 4236.5868 253.9918 ) ( -3011.2 4236.5868 253.9918 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
@@ -46436,7 +46412,7 @@ sfx/xflame2_2250
 ( -3065 4226 220.7969 ) ( -2939.3279 4226 243.2025 ) ( -2945 4226 203.6067 ) wt_vista/tree_pineline01 56073.2109375 -2640.9279785156 -8.1522188187 0.0546667017 0.0666666999 134217728 0 0
 ( -3065 4227.2 218.7969 ) ( -2945 4227.2 201.6067 ) ( -2939.3279 4227.2 241.2025 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3065 4226 220.7969 ) ( -2945 4226 203.6067 ) ( -2945 4231.2 203.6067 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -3059.3279 4226 260.3927 ) ( -2939.3279 4231.2 243.2025 ) ( -2939.3279 4226 243.2025 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -3059.3279 4226 256.3927 ) ( -2939.3279 4231.2 239.2025 ) ( -2939.3279 4226 239.2025 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3065 4226 220.7969 ) ( -3059.3279 4231.2 260.3927 ) ( -3059.3279 4226 260.3927 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2945 4226 203.6067 ) ( -2939.3279 4226 243.2025 ) ( -2939.3279 4231.2 243.2025 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
@@ -46445,7 +46421,7 @@ sfx/xflame2_2250
 ( -2946 4226 201.3487 ) ( -2852.5254 4226 231.0788 ) ( -2857 4226 191.3299 ) wt_vista/tree_pineline01 56181.515625 -1342.0158691406 -6.4228048325 0.0546667017 0.0666666999 134217728 0 0
 ( -2950 4227.2 199.3487 ) ( -2861 4227.2 189.3299 ) ( -2856.5254 4227.2 229.0788 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2946 4226 201.3487 ) ( -2857 4226 191.3299 ) ( -2857 4231.2 191.3299 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -2941.5254 4226 241.0977 ) ( -2852.5254 4231.2 231.0788 ) ( -2852.5254 4226 231.0788 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2941.5254 4226 237.0977 ) ( -2852.5254 4231.2 227.0788 ) ( -2852.5254 4226 227.0788 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2946 4226 201.3487 ) ( -2941.5254 4231.2 241.0977 ) ( -2941.5254 4226 241.0977 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2857 4226 191.3299 ) ( -2852.5254 4226 231.0788 ) ( -2852.5254 4231.2 231.0788 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
@@ -46454,7 +46430,7 @@ sfx/xflame2_2250
 ( -2858 4226 191.3558 ) ( -2768.7817 4226 237.6724 ) ( -2766 4226 197.7692 ) wt_vista/tree_pineline01 55766.31640625 6444.6826171875 3.9877259731 0.0546667017 0.0666666999 134217728 0 0
 ( -2862 4227.2 191.3558 ) ( -2770 4227.2 197.7692 ) ( -2772.7817 4227.2 237.6724 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2858 4226 191.3558 ) ( -2766 4226 197.7692 ) ( -2766 4231.2 197.7692 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -2860.7817 4226 231.2589 ) ( -2768.7817 4231.2 237.6724 ) ( -2768.7817 4226 237.6724 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2860.7817 4226 227.2589 ) ( -2768.7817 4231.2 233.6724 ) ( -2768.7817 4226 233.6724 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2858 4226 191.3558 ) ( -2860.7817 4231.2 231.2589 ) ( -2860.7817 4226 231.2589 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2766 4226 197.7692 ) ( -2768.7817 4226 237.6724 ) ( -2768.7817 4231.2 237.6724 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
@@ -46463,7 +46439,7 @@ sfx/xflame2_2250
 ( -2767 4226 200.1875 ) ( -2672.3388 4226 248.2567 ) ( -2669 4226 208.3963 ) wt_vista/tree_pineline01 55676.390625 7056.7758789062 4.7880830765 0.0546667017 0.0666666999 134217728 0 0
 ( -2767 4227.2 198.1875 ) ( -2669 4227.2 206.3963 ) ( -2672.3388 4227.2 246.2567 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2767 4226 200.1875 ) ( -2669 4226 208.3963 ) ( -2669 4231.2 208.3963 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -2770.3388 4226 240.0479 ) ( -2672.3388 4231.2 248.2567 ) ( -2672.3388 4226 248.2567 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2770.3388 4226 236.0479 ) ( -2672.3388 4231.2 244.2567 ) ( -2672.3388 4226 244.2567 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2767 4226 200.1875 ) ( -2770.3388 4231.2 240.0479 ) ( -2770.3388 4226 240.0479 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2669 4226 208.3963 ) ( -2672.3388 4226 248.2567 ) ( -2672.3388 4231.2 248.2567 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
@@ -46481,7 +46457,7 @@ sfx/xflame2_2250
 ( -3065 3898 203.2187 ) ( -2930 3898 225.9339 ) ( -2936.6371 3898 265.3794 ) wt_vista/tree_pineline01 54679.08203125 11204.9677734375 9.5511379242 0.0546667017 0.0666666999 134217728 0 0
 ( -3065 3896.8 201.2187 ) ( -2936.6371 3896.8 263.3794 ) ( -2930 3896.8 223.9339 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3065 3902 201.2187 ) ( -2930 3896.8 223.9339 ) ( -2930 3902 223.9339 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -3071.6371 3902 240.6643 ) ( -2936.6371 3902 263.3794 ) ( -2936.6371 3896.8 263.3794 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -3071.6371 3902 238.6643 ) ( -2936.6371 3902 261.3794 ) ( -2936.6371 3896.8 261.3794 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -3065 3902 201.2187 ) ( -3071.6371 3902 240.6643 ) ( -3071.6371 3896.8 240.6643 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2930 3902 223.9339 ) ( -2936.6371 3896.8 263.3794 ) ( -2936.6371 3902 263.3794 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
@@ -46490,7 +46466,7 @@ sfx/xflame2_2250
 ( -2933 3898 223.7656 ) ( -2846 3898 215.7674 ) ( -2842.3381 3898 255.5995 ) wt_vista/tree_pineline01 56269.625 -82.4781036377 -5.2526159286 0.0546667017 0.0666666999 134217728 0 0
 ( -2931 3896.8 223.7656 ) ( -2840.3381 3896.8 255.5995 ) ( -2844 3896.8 215.7674 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2931 3902 223.7656 ) ( -2844 3896.8 215.7674 ) ( -2844 3902 215.7674 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -2927.3381 3902 263.5977 ) ( -2840.3381 3902 255.5995 ) ( -2840.3381 3896.8 255.5995 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2929.3381 3902 261.5977 ) ( -2842.3381 3902 253.5995 ) ( -2842.3381 3896.8 253.5995 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2931 3902 223.7656 ) ( -2927.3381 3902 263.5977 ) ( -2927.3381 3896.8 263.5977 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2844 3902 215.7674 ) ( -2840.3381 3896.8 255.5995 ) ( -2840.3381 3902 255.5995 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
@@ -46499,7 +46475,7 @@ sfx/xflame2_2250
 ( -2845 3898 213.4025 ) ( -2741 3898 203.7629 ) ( -2737.3083 3898 243.5922 ) wt_vista/tree_pineline01 56283.2109375 -151.2080993652 -5.2955069542 0.0546667017 0.0666666999 134217728 0 0
 ( -2845 3896.8 213.4025 ) ( -2737.3083 3896.8 243.5922 ) ( -2741 3896.8 203.7629 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2845 3902 213.4025 ) ( -2741 3896.8 203.7629 ) ( -2741 3902 203.7629 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -2841.3083 3902 253.2317 ) ( -2737.3083 3902 243.5922 ) ( -2737.3083 3896.8 243.5922 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2844.3083 3902 250.2317 ) ( -2740.3083 3902 240.5922 ) ( -2740.3083 3896.8 240.5922 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2845 3902 213.4025 ) ( -2841.3083 3902 253.2317 ) ( -2841.3083 3896.8 253.2317 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2741 3902 203.7629 ) ( -2737.3083 3896.8 243.5922 ) ( -2737.3083 3902 243.5922 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
@@ -46508,7 +46484,7 @@ sfx/xflame2_2250
 ( -2742 3898 206.3125 ) ( -2621 3898 216.625 ) ( -2624.3968 3898 256.4805 ) wt_vista/tree_pineline01 55669.828125 7176.2412109375 4.8713908195 0.0546667017 0.0666666999 134217728 0 0
 ( -2742 3896.8 206.3125 ) ( -2624.3968 3896.8 256.4805 ) ( -2621 3896.8 216.625 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2742 3902 206.3125 ) ( -2621 3896.8 216.625 ) ( -2621 3902 216.625 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -2745.3968 3902 246.168 ) ( -2624.3968 3902 256.4805 ) ( -2624.3968 3896.8 256.4805 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2745.3968 3902 242.168 ) ( -2624.3968 3902 252.4805 ) ( -2624.3968 3896.8 252.4805 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2742 3902 206.3125 ) ( -2745.3968 3902 246.168 ) ( -2745.3968 3896.8 246.168 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2621 3902 216.625 ) ( -2624.3968 3896.8 256.4805 ) ( -2624.3968 3902 256.4805 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
@@ -46518,7 +46494,7 @@ sfx/xflame2_2250
 ( -2602.8 4000 274 ) ( -2602.8 4000 200 ) ( -2602.8 3930 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2608 4000 274 ) ( -2608 4000 200 ) ( -2602.8 4000 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2602.8 3930 274 ) ( -2602.8 3930 200 ) ( -2608 3930 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -2608 3930 274 ) ( -2608 4000 274 ) ( -2602.8 4000 274 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2610 3928 268 ) ( -2610 3998 268 ) ( -2604.8 3998 268 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2608 4000 200 ) ( -2608 3930 200 ) ( -2602.8 3930 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
 // brush 19
@@ -46527,7 +46503,7 @@ sfx/xflame2_2250
 ( -2602.8 4066 277 ) ( -2602.8 4066 200 ) ( -2602.8 3999 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2608 4066 277 ) ( -2608 4066 200 ) ( -2602.8 4066 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2602.8 3999 277 ) ( -2602.8 3999 200 ) ( -2608 3999 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -2608 3999 277 ) ( -2608 4066 277 ) ( -2602.8 4066 277 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2608 3999 273 ) ( -2608 4066 273 ) ( -2602.8 4066 273 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2608 4066 200 ) ( -2608 3999 200 ) ( -2602.8 3999 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
 // brush 20
@@ -46536,11 +46512,11 @@ sfx/xflame2_2250
 ( -2602.8 4132 274 ) ( -2602.8 4132 200 ) ( -2602.8 4065 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2608 4132 274 ) ( -2608 4132 200 ) ( -2602.8 4132 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2602.8 4065 274 ) ( -2602.8 4065 200 ) ( -2608 4065 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
-( -2608 4065 274 ) ( -2608 4132 274 ) ( -2602.8 4132 274 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
+( -2608 4065 270 ) ( -2608 4132 270 ) ( -2602.8 4132 270 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 ( -2608 4132 200 ) ( -2608 4065 200 ) ( -2602.8 4065 200 ) common/nodraw 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 666
+// entity 663
 {
 "classname" "func_group"
 // brush 0
@@ -46580,147 +46556,147 @@ sfx/xflame2_2250
 ( -2620 4160 140 ) ( -2598 4160 140 ) ( -2620 4160 200 ) common/caulk 0 0 0 0.5 0.5 134217728 0 0
 }
 }
-// entity 667
+// entity 664
 {
 "classname" "ai_zombie_surv"
 "origin" "-226 333 -3372"
 "ainame" "zomb8"
 "spawnflags" "1"
 }
-// entity 668
+// entity 665
 {
 "classname" "ai_zombie_surv"
 "origin" "-226 539 -3372"
 "ainame" "zomb5"
 "spawnflags" "1"
 }
-// entity 669
+// entity 666
 {
 "classname" "ai_zombie_surv"
 "origin" "-323 412 -3372"
 "ainame" "zomb12"
 "spawnflags" "1"
 }
-// entity 670
+// entity 667
 {
 "classname" "ai_zombie_surv"
 "origin" "-323 481 -3372"
 "ainame" "zomb13"
 "spawnflags" "1"
 }
-// entity 671
+// entity 668
 {
 "classname" "ai_zombie_surv"
 "origin" "-323 614 -3372"
 "ainame" "zomb15"
 "spawnflags" "1"
 }
-// entity 672
+// entity 669
 {
 "classname" "ai_zombie_surv"
 "origin" "-226 255 -3372"
 "ainame" "zomb9"
 "spawnflags" "1"
 }
-// entity 673
+// entity 670
 {
 "classname" "ai_zombie_surv"
 "origin" "-226 597 -3372"
 "ainame" "zomb4"
 "spawnflags" "1"
 }
-// entity 674
+// entity 671
 {
 "classname" "ai_zombie_surv"
 "origin" "-226 408 -3372"
 "ainame" "zomb7"
 "spawnflags" "1"
 }
-// entity 675
+// entity 672
 {
 "classname" "ai_zombie_surv"
 "origin" "-323 540 -3372"
 "ainame" "zomb14"
 "spawnflags" "1"
 }
-// entity 676
+// entity 673
 {
 "classname" "ai_zombie_surv"
 "origin" "-323 255 -3372"
 "ainame" "zomb10"
 "spawnflags" "1"
 }
-// entity 677
+// entity 674
 {
 "classname" "ai_zombie_surv"
 "origin" "-226 721 -3372"
 "ainame" "zomb2"
 "spawnflags" "1"
 }
-// entity 678
+// entity 675
 {
 "classname" "ai_zombie_surv"
 "origin" "-226 779 -3372"
 "ainame" "zomb1"
 "spawnflags" "1"
 }
-// entity 679
+// entity 676
 {
 "classname" "ai_zombie_surv"
 "origin" "-226 473 -3372"
 "ainame" "zomb6"
 "spawnflags" "1"
 }
-// entity 680
+// entity 677
 {
 "classname" "ai_zombie_surv"
 "origin" "-226 659 -3372"
 "ainame" "zomb3"
 "spawnflags" "1"
 }
-// entity 681
+// entity 678
 {
 "classname" "ai_zombie_surv"
 "origin" "-323 336 -3372"
 "ainame" "zomb11"
 "spawnflags" "1"
 }
-// entity 682
+// entity 679
 {
 "classname" "ai_zombie_surv"
 "origin" "-323 670 -3372"
 "ainame" "zomb16"
 "spawnflags" "1"
 }
-// entity 683
+// entity 680
 {
 "classname" "ai_zombie_surv"
 "origin" "-323 732 -3372"
 "ainame" "zomb17"
 "spawnflags" "1"
 }
-// entity 684
+// entity 681
 {
 "classname" "ai_zombie_surv"
 "origin" "-417 732 -3372"
 "ainame" "zomb18"
 "spawnflags" "1"
 }
-// entity 685
+// entity 682
 {
 "classname" "ai_zombie_surv"
 "origin" "-417 670 -3372"
 "ainame" "zomb19"
 "spawnflags" "1"
 }
-// entity 686
+// entity 683
 {
 "classname" "ai_zombie_surv"
 "origin" "-417 588 -3372"
 "ainame" "zomb20"
 "spawnflags" "1"
 }
-// entity 687
+// entity 684
 {
 "classname" "ai_warzombie"
 "origin" "-478 749 -3372"
@@ -46729,7 +46705,7 @@ sfx/xflame2_2250
 "skin" "warrior/crypt1"
 "head" "crypt1"
 }
-// entity 688
+// entity 685
 {
 "classname" "ai_warzombie"
 "origin" "-478 661 -3372"
@@ -46738,7 +46714,7 @@ sfx/xflame2_2250
 "skin" "warrior/crypt2"
 "head" "crypt2"
 }
-// entity 689
+// entity 686
 {
 "classname" "ai_warzombie"
 "origin" "-478 591 -3372"
@@ -46747,7 +46723,7 @@ sfx/xflame2_2250
 "head" "crypt1"
 "skin" "warrior/crypt1"
 }
-// entity 690
+// entity 687
 {
 "classname" "ai_warzombie"
 "origin" "-478 513 -3372"
@@ -46756,7 +46732,7 @@ sfx/xflame2_2250
 "head" "crypt2"
 "spawnflags" "1"
 }
-// entity 691
+// entity 688
 {
 "classname" "ai_warzombie"
 "origin" "-478 419 -3372"
@@ -46765,7 +46741,7 @@ sfx/xflame2_2250
 "skin" "warrior/crypt2"
 "spawnflags" "1"
 }
-// entity 692
+// entity 689
 {
 "classname" "ai_warzombie"
 "origin" "-478 323 -3372"
@@ -46774,7 +46750,7 @@ sfx/xflame2_2250
 "skin" "warrior/crypt2"
 "spawnflags" "1"
 }
-// entity 693
+// entity 690
 {
 "classname" "ai_warzombie"
 "origin" "-478 251 -3372"
@@ -46783,56 +46759,56 @@ sfx/xflame2_2250
 "skin" "warrior/crypt2"
 "spawnflags" "1"
 }
-// entity 694
+// entity 691
 {
 "classname" "ai_zombie_surv"
 "origin" "-417 500 -3372"
 "ainame" "zomb21"
 "spawnflags" "1"
 }
-// entity 695
+// entity 692
 {
 "classname" "ai_zombie_surv"
 "origin" "-417 404 -3372"
 "ainame" "zomb22"
 "spawnflags" "1"
 }
-// entity 696
+// entity 693
 {
 "classname" "ai_zombie_surv"
 "origin" "-417 324 -3372"
 "ainame" "zomb23"
 "spawnflags" "1"
 }
-// entity 697
+// entity 694
 {
 "classname" "ai_zombie_surv"
 "origin" "-417 228 -3372"
 "ainame" "zomb24"
 "spawnflags" "1"
 }
-// entity 698
+// entity 695
 {
 "classname" "ai_zombie_surv"
 "origin" "-617 228 -3372"
 "ainame" "zomb25"
 "spawnflags" "1"
 }
-// entity 699
+// entity 696
 {
 "classname" "ai_zombie_flame"
 "origin" "-622 478 -3371"
 "ainame" "flame_zomb1"
 "spawnflags" "1"
 }
-// entity 700
+// entity 697
 {
 "classname" "ai_zombie_flame"
 "origin" "-622 535 -3371"
 "ainame" "flame_zomb2"
 "spawnflags" "1"
 }
-// entity 701
+// entity 698
 {
 "classname" "ai_loper_special"
 "origin" "-896 640 -3296"
@@ -46841,7 +46817,7 @@ sfx/xflame2_2250
 "targetname" "loper5"
 "aiteam" "2"
 }
-// entity 702
+// entity 699
 {
 "classname" "ai_loper_special"
 "origin" "-768 640 -3296"
@@ -46850,7 +46826,7 @@ sfx/xflame2_2250
 "targetname" "loper6"
 "aiteam" "2"
 }
-// entity 703
+// entity 700
 {
 "classname" "ai_loper_special"
 "origin" "-896 528 -3296"
@@ -46859,7 +46835,7 @@ sfx/xflame2_2250
 "targetname" "loper4"
 "aiteam" "2"
 }
-// entity 704
+// entity 701
 {
 "classname" "ai_loper_special"
 "origin" "-896 336 -3296"
@@ -46868,7 +46844,7 @@ sfx/xflame2_2250
 "targetname" "loper2"
 "aiteam" "2"
 }
-// entity 705
+// entity 702
 {
 "classname" "ai_loper_special"
 "origin" "-896 432 -3296"
@@ -46877,7 +46853,7 @@ sfx/xflame2_2250
 "targetname" "loper3"
 "aiteam" "2"
 }
-// entity 706
+// entity 703
 {
 "classname" "ai_loper_special"
 "origin" "-896 240 -3296"
@@ -46886,7 +46862,7 @@ sfx/xflame2_2250
 "targetname" "loper1"
 "aiteam" "2"
 }
-// entity 707
+// entity 704
 {
 "classname" "ai_loper_special"
 "origin" "-768 240 -3296"
@@ -46895,7 +46871,7 @@ sfx/xflame2_2250
 "targetname" "loper10"
 "aiteam" "2"
 }
-// entity 708
+// entity 705
 {
 "classname" "ai_loper_special"
 "origin" "-768 512 -3296"
@@ -46904,7 +46880,7 @@ sfx/xflame2_2250
 "targetname" "loper7"
 "aiteam" "2"
 }
-// entity 709
+// entity 706
 {
 "classname" "ai_loper_special"
 "origin" "-768 352 -3296"
@@ -46913,7 +46889,7 @@ sfx/xflame2_2250
 "targetname" "loper9"
 "aiteam" "2"
 }
-// entity 710
+// entity 707
 {
 "classname" "ai_loper_special"
 "origin" "-768 432 -3296"
@@ -46922,10 +46898,34 @@ sfx/xflame2_2250
 "targetname" "loper8"
 "aiteam" "2"
 }
-// entity 712
+// entity 708
 {
 "classname" "target_relay"
 "origin" "-1646 1026 200"
 "targetname" "exfil_close_door"
 "target" "kill_fire_door"
+}
+// entity 709
+{
+"classname" "misc_gamemodel"
+"origin" "-786.783 1377.14 185.209"
+"model" "models/weapons/explosives/grenade/grenade_3rd.md3"
+"angles" "2.16581 -133.777 84.6945"
+"modelscale" "1.2"
+}
+// entity 710
+{
+"classname" "misc_gamemodel"
+"origin" "-777.725 1376.54 185.209"
+"model" "models/weapons/explosives/grenade/grenade_3rd.md3"
+"angles" "2.16581 -161.121 84.6945"
+"modelscale" "1.2"
+}
+// entity 711
+{
+"classname" "misc_gamemodel"
+"origin" "-771.725 1376.54 185.209"
+"model" "models/weapons/explosives/grenade/grenade_3rd.md3"
+"angles" "2.16581 -161.121 84.6945"
+"modelscale" "1.2"
 }
