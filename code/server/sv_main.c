@@ -1204,8 +1204,7 @@ static qboolean SV_CheckPaused( void ) {
 		return qfalse;
 	}
 
-	// no pausing in coop games
-	if ( sv_gametype->integer <= GT_COOP ) {
+	if ( sv_gametype->integer <= GT_COOP && Cvar_VariableValue( "ui_lobbyType" ) != 2 ) {
 		return qfalse;
 	}
 
