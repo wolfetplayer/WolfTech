@@ -736,15 +736,6 @@ usercmd_t CL_CreateCmd( void ) {
 	// get basic movement from joystick
 	CL_JoystickMove( &cmd );
 
-	if ( cl.snap.ps.stats[STAT_GAMEOVER] == 2 ) {
-		cmd.forwardmove = 0;
-		cmd.rightmove = 0;
-		cmd.upmove = 0;
-		cmd.buttons = 0;
-		cmd.wbuttons = 0;
-		cmd.wolfkick = 0;
-	}
-
 	// check to make sure the angles haven't wrapped
 	if ( cl.viewangles[PITCH] - oldAngles[PITCH] > 90 ) {
 		cl.viewangles[PITCH] = oldAngles[PITCH] + 90;

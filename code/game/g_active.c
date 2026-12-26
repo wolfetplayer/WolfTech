@@ -1180,7 +1180,7 @@ void ClientThink_real( gentity_t *ent ) {
 	}
 
 	// survival outro: freeze living exfil survivors on the cameras (wipe victims are PM_DEAD already)
-	if ( g_gametype.integer == GT_COOP_SURVIVAL && client->ps.stats[STAT_GAMEOVER] &&
+	if ( g_gametype.integer == GT_COOP_SURVIVAL && client->ps.stats[STAT_GAMEOVER] == 1 &&
 		 client->ps.stats[STAT_HEALTH] > 0 ) {
 		ucmd->buttons = 0;
 		ucmd->forwardmove = 0;
@@ -1189,9 +1189,7 @@ void ClientThink_real( gentity_t *ent ) {
 		ucmd->wbuttons = 0;
 		ucmd->wolfkick = 0;
 		VectorClear( client->ps.velocity );
-		if ( client->ps.stats[STAT_GAMEOVER] == 1 ) {
-			client->ps.pm_type = PM_FREEZE;
-		}
+		client->ps.pm_type = PM_FREEZE;
 	}
 
 	// intro titles: freeze players while the mission intro plays (see g_intro.c)

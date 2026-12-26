@@ -2203,6 +2203,8 @@ void Cmd_Activate_f( gentity_t *ent ) {
 		return;
 	}
 
+	Survival_TryActivateExfil( ent );
+
 	if ( ent->client->pers.cmd.buttons & BUTTON_WALKING ) {
 		walking = qtrue;
 	}

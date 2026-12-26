@@ -64,6 +64,7 @@ gentity_t *SelectSpawnPoint_AI ( gentity_t *player, gentity_t *ent, vec3_t origi
 void AICast_TickSurvivalWave( void );
 void Survival_CheckWipe( void );
 void Survival_TickExfil( void );
+qboolean Survival_TryActivateExfil( gentity_t *ent );
 int Survival_CountActivePlayers( void );
 void Survival_SetTimedMode( qboolean enabled );
 void Survival_WarpToWave( int wave );
@@ -310,6 +311,8 @@ typedef struct svParams_s
 	qboolean exfilPaused;
 	int exfilPauseTime;
 	int exfilPausedMsgTime;
+	qboolean exfilActivatePressed;
+	int exfilEnemyMsgTime;
 	qboolean exfilNoCameras;
 
 	// Game-over sequence state, see gameOverPhase_t and Survival_TickGameOver().

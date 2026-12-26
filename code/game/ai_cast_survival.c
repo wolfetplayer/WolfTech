@@ -100,6 +100,8 @@ void AICast_InitSurvival(void) {
 	svParams.exfilPaused = qfalse;
 	svParams.exfilPauseTime = 0;
 	svParams.exfilPausedMsgTime = 0;
+	svParams.exfilActivatePressed = qfalse;
+	svParams.exfilEnemyMsgTime = 0;
 	svParams.exfilNoCameras = qfalse;
 
     // Special wave defaults
@@ -1562,6 +1564,75 @@ static qboolean Survival_PlayerHasItem( gentity_t *cl, gitem_t *item ) {
 	}
 }
 
+static qboolean Survival_IsExfilEnemy( gentity_t *ent ) {
+	if ( !ent->inuse || !ent->client ) {
+		return qfalse;
+	}
+	if ( !( ent->r.svFlags & SVF_CASTAI ) ) {
+		return qfalse;
+	}
+	if ( ent->aiTeam == AITEAM_ALLIES || ent->aiTeam == AITEAM_NEUTRAL ) {
+		return qfalse;
+	}
+	if ( ent->aiInactive || ent->health <= 0 ) {
+		return qfalse;
+	}
+	if ( ent->client->ps.eFlags & EF_DEAD ) {
+		return qfalse;
+	}
+	return qtrue;
+}
+
+static int Survival_CountEnemiesInExfilZone( void ) {
+	int i, j;
+	int count = 0;
+
+	for ( i = 0; i < level.num_entities; i++ ) {
+		gentity_t *zone = &g_entities[i];
+
+		if ( !zone->inuse || !zone->r.linked || !zone->touch || !zone->classname ) {
+			continue;
+		}
+		if ( Q_stricmp( zone->classname, "trigger_exfil" ) ) {
+			continue;
+		}
+
+		for ( j = 0; j < level.num_entities; j++ ) {
+			gentity_t *ent = &g_entities[j];
+			vec3_t mins, maxs;
+
+			if ( !Survival_IsExfilEnemy( ent ) ) {
+				continue;
+			}
+			VectorAdd( ent->r.currentOrigin, ent->r.mins, mins );
+			VectorAdd( ent->r.currentOrigin, ent->r.maxs, maxs );
+			if ( BoundsIntersect( mins, maxs, zone->r.absmin, zone->r.absmax ) ) {
+				count++;
+			}
+		}
+	}
+
+	return count;
+}
+
+qboolean Survival_TryActivateExfil( gentity_t *ent ) {
+	if ( g_gametype.integer != GT_COOP_SURVIVAL ) {
+		return qfalse;
+	}
+	if ( svParams.endingType != ENDING_NONE || svParams.gameOverPhase != GAMEOVER_PHASE_NONE ) {
+		return qfalse;
+	}
+	if ( !svParams.exfilNeedActivation || svParams.exfilActive ) {
+		return qfalse;
+	}
+	if ( !ent || !ent->client || !Survival_ExfilPlayerHoldingZone( ent ) ) {
+		return qfalse;
+	}
+
+	svParams.exfilActivatePressed = qtrue;
+	return qtrue;
+}
+
 /*
 ============
 Survival_BuildExfilBanner
@@ -1644,13 +1715,17 @@ void Survival_TickExfil( void ) {
 	int i;
 	int inZone = 0;
 	int needed;
+	int enemiesInZone;
 	int elapsed, secLeft, secTotal;
 	qboolean itemPresent = qtrue;
+	qboolean activatePressed;
 	qboolean activated = ( svParams.exfilNeedActivation && svParams.exfilActive ) ? qtrue : qfalse;
 
 	if ( g_gametype.integer != GT_COOP_SURVIVAL ) {
 		return;
 	}
+	activatePressed = svParams.exfilActivatePressed;
+	svParams.exfilActivatePressed = qfalse;
 	if ( svParams.endingType != ENDING_NONE || svParams.gameOverPhase != GAMEOVER_PHASE_NONE ) {
 		return;
 	}
@@ -1682,6 +1757,23 @@ void Survival_TickExfil( void ) {
 	if ( needed < 1 ) {
 		needed = 1;
 	}
+
+	enemiesInZone = Survival_CountEnemiesInExfilZone();
+	if ( inZone > 0 && enemiesInZone > 0 ) {
+		if ( svParams.exfilActive && !svParams.exfilPaused ) {
+			svParams.exfilPaused = qtrue;
+			svParams.exfilPauseTime = level.time;
+			svParams.exfilPausedMsgTime = 0;
+			svParams.exfilCountdownShown = -1;
+		}
+		svParams.exfilWaitShown = -1;
+		if ( level.time >= svParams.exfilEnemyMsgTime ) {
+			trap_SendServerCommand( -1, va( "cp \"^1EXTRACTION BLOCKED\n^7Enemies in the extraction zone: ^1%i\n\"", enemiesInZone ) );
+			svParams.exfilEnemyMsgTime = level.time + 1000;
+		}
+		return;
+	}
+	svParams.exfilEnemyMsgTime = 0;
 
 	if ( svParams.exfilActive && svParams.exfilPauseOnLeave && inZone < needed ) {
 		if ( !svParams.exfilPaused ) {
@@ -1763,8 +1855,6 @@ void Survival_TickExfil( void ) {
 		svParams.exfilWaitShown = -1;
 
 		if ( svParams.exfilNeedActivation ) {
-			qboolean pressed = qfalse;
-
 			if ( level.time >= svParams.exfilPromptTime ) {
 				for ( i = 0; i < level.maxclients; i++ ) {
 					if ( Survival_ExfilPlayerHoldingZone( &g_entities[i] ) ) {
@@ -1774,19 +1864,7 @@ void Survival_TickExfil( void ) {
 				svParams.exfilPromptTime = level.time + 500;
 			}
 
-			for ( i = 0; i < level.maxclients; i++ ) {
-				gentity_t *cl = &g_entities[i];
-
-				if ( !Survival_ExfilPlayerHoldingZone( cl ) ) {
-					continue;
-				}
-				if ( cl->client->latched_buttons & BUTTON_ACTIVATE ) {
-					pressed = qtrue;
-					break;
-				}
-			}
-
-			if ( !pressed ) {
+			if ( !activatePressed ) {
 				return;
 			}
 		}
