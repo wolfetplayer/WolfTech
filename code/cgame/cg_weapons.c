@@ -631,7 +631,16 @@ void CG_PyroSmokeTrail( centity_t *ent, const weaponInfo_t *wi ) {
 							   0,
 							   0,
 							   cgs.media.smokePuffShader );
-		} else if ( !ent->currentState.otherEntityNum2 ) { // axis team, generate red smoke
+		} else if ( es->weapon == WP_AIRSTRIKE ) { // airstrike marker: saturated red
+			CG_SmokePuff( origin, dir,
+							   25 + rnd * 110, // width
+							   1.0, rnd * 0.15f, rnd * 0.15f, 0.65f,
+							   4800 + ( rand() % 2800 ), // duration was 2800+
+							   t,
+							   0,
+							   0,
+							   cgs.media.smokePuffShader );
+		} else if ( !ent->currentState.otherEntityNum2 ) { // blue smoke: team blue or artillery spotter
 			CG_SmokePuff( origin, dir,
 							   25 + rnd * 110, // width
 							   rnd * 0.5 + 0.5, rnd * 0.5 + 0.5, 1, 0.5,
@@ -640,7 +649,7 @@ void CG_PyroSmokeTrail( centity_t *ent, const weaponInfo_t *wi ) {
 							   0,
 							   0,
 							   cgs.media.smokePuffShader );
-		} else {
+		} else { // red smoke: team red
 			CG_SmokePuff( origin, dir,
 							   25 + rnd * 110, // width
 							   1.0, rnd * 0.5 + 0.5, rnd * 0.5 + 0.5, 0.5,
