@@ -10,7 +10,7 @@ weaponDef
 		weaponIcon			"icons/iconw_smokebomb_1"
 		weaponSelectedIcon	"icons/iconw_smokebomb_1_select"
 
-		missileModel		"models/weapons/explosives/smokegrenade/smokegrenade.md3"
+		missileModel		"models/weapons/explosives/smokegrenade/smokegrenade_ground.md3"
 		missileTrailFunc	"GrenadeTrail"		// GrenadeTrail | RocketTrail | PyroSmokeTrail
 
 		//ejectBrassFunc	""		// PistolEjectBrass | RifleEjectBrass | PanzerFaustEjectBrass
@@ -24,7 +24,7 @@ weaponDef
 		}
 
 		thirdPerson {
-			model			"models/weapons/explosives/smokegrenade/smokegrenade.md3"
+			model			"models/weapons/explosives/smokegrenade/smokegrenade_3rd.md3"
 		}
 	}
 }

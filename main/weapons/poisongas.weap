@@ -10,7 +10,7 @@ weaponDef
 		weaponIcon			"icons/iconw_gasgrenade_1"
 		weaponSelectedIcon	"icons/iconw_gasgrenade_1_select"
 
-		missileModel		"models/weapons/explosives/gasgrenade/gasgrenade.md3"
+		missileModel		"models/weapons/explosives/gasgrenade/gasgrenade_ground.md3"
 		missileTrailFunc	"GrenadeTrail"		// GrenadeTrail | RocketTrail | PyroSmokeTrail
 
 		//ejectBrassFunc	""		// PistolEjectBrass | RifleEjectBrass | PanzerFaustEjectBrass
@@ -24,7 +24,7 @@ weaponDef
 		}
 
 		thirdPerson {
-			model			"models/weapons/explosives/gasgrenade/gasgrenade.md3"
+			model			"models/weapons/explosives/gasgrenade/gasgrenade_3rd.md3"
 		}
 	}
 }

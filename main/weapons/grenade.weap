@@ -15,7 +15,7 @@ weaponDef
 		weaponIcon			"icons/iconw_grenade_1"
 		weaponSelectedIcon	"icons/iconw_grenade_1_select"
 
-		missileModel		"models/ammo/grenade1.md3"
+		missileModel		"models/weapons/explosives/grenade/grenade_ground.md3"
 		missileTrailFunc	"GrenadeTrail"		// GrenadeTrail | RocketTrail | PyroSmokeTrail
 		missileTrailTime	1000
 		missileTrailRadius	32

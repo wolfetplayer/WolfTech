@@ -26,7 +26,7 @@ weaponDef
 		weaponIcon			"icons/iconw_airstrike_1"
 		//weaponSelectedIcon	"icons/iconw_airstrike_1_select"	// unused - HUD uses a gold tint instead
 
-		missileModel		"models/weapons/explosives/airstrike/signal.md3"
+		missileModel		"models/weapons/explosives/airstrike/signal_ground.md3"
 		shellModel			"models/mapobjects/etl_plane/bomb.md3"
 		//missileSound		""
 		missileTrailFunc	"PyroSmokeTrail"						// supports "GrenadeTrail", "RocketTrail", "PyroSmokeTrail"
@@ -47,7 +47,7 @@ weaponDef
 		}
 
 		thirdPerson {
-			model			"models/weapons/explosives/airstrike/signal.md3"
+			model			"models/weapons/explosives/airstrike/signal_3rd.md3"
 			//flashmodel		""
 		}
 	}
