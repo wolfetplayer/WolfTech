@@ -295,6 +295,10 @@ static const survConfigKey_t survConfigKeys[] = {
 	{ "special_wave_count_initial",  &survCfg.specialWaveCountInitial },
 	{ "special_wave_count_increase", &survCfg.specialWaveCountIncrease },
 	{ "special_wave_count_max",      &survCfg.specialWaveCountMax },
+	{ "special_leak_start_wave",     &survCfg.specialLeakStartWave },
+	{ "special_leak_chance",         &survCfg.specialLeakChance },
+	{ "special_leak_max_count",      &survCfg.specialLeakMaxCount },
+	{ "special_leak_min_gap",        &survCfg.specialLeakMinGap },
 
 	{ "ghost_teleport_min_range",  &survCfg.ghostTeleportMinRange },
 	{ "ghost_teleport_max_range",  &survCfg.ghostTeleportMaxRange },
@@ -457,6 +461,10 @@ static void Surv_SetDefaults( void ) {
 	survCfg.specialWaveCountInitial = 3;
 	survCfg.specialWaveCountIncrease = 1;
 	survCfg.specialWaveCountMax = 8;
+	survCfg.specialLeakStartWave = 16;
+	survCfg.specialLeakChance = 33;
+	survCfg.specialLeakMaxCount = 4;
+	survCfg.specialLeakMinGap = 2;
 
 	survCfg.ghostTeleportMinRange = 200;
 	survCfg.ghostTeleportMaxRange = 900;

@@ -196,6 +196,10 @@ typedef struct survConfig_s
 	int specialWaveCountInitial;
 	int specialWaveCountIncrease;
 	int specialWaveCountMax;
+	int specialLeakStartWave;
+	int specialLeakChance;
+	int specialLeakMaxCount;
+	int specialLeakMinGap;
 
 	int ghostTeleportMinRange;
 	int ghostTeleportMaxRange;
@@ -289,6 +293,11 @@ typedef struct svParams_s
 	int specialWaveTypes[MAX_SPECIAL_WAVE_TYPES];  // AICharacters_t pool, mapper-configurable
 	int numSpecialWaveTypes;
 	int currentSpecialWaveType;                    // AICharacters_t featured in the active special wave
+	qboolean specialLeakActive;
+	int specialLeakType;
+	int specialLeakCount;
+	int specialLeaksSpawned;
+	int lastSpecialLeakWave;
 
 	qboolean waveGameOver;              // all players died mid-wave, game over triggered
 

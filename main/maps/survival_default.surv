@@ -64,6 +64,10 @@ special_wave_max_gap                  5
 special_wave_count_initial            3
 special_wave_count_increase           1
 special_wave_count_max                8
+special_leak_start_wave               16
+special_leak_chance                   33
+special_leak_max_count                4
+special_leak_min_gap                  2
 
 ghost_teleport_min_range              200
 ghost_teleport_max_range              900

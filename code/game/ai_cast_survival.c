@@ -43,6 +43,12 @@ If you have questions concerning this license or the applicable additional terms
 
 void reinforce( gentity_t *ent );      // g_client.c - brings a limboed client back into the game
 
+static qboolean AICast_IsSpecialLeakSpawn( gentity_t *ent ) {
+	return ( ent->aiTeam != 1 && !svParams.specialWaveActive && svParams.specialLeakActive &&
+		ent->aiCharacter == svParams.specialLeakType &&
+		svParams.specialLeaksSpawned < svParams.specialLeakCount ) ? qtrue : qfalse;
+}
+
 // Balance values below all come from survCfg (see g_survival.h / g_survival_config.c) - no more compile-time defines here.
 
 /*
@@ -110,6 +116,11 @@ void AICast_InitSurvival(void) {
     svParams.forceSpecialWaveNext = qfalse;
     svParams.numSpecialWaveTypes  = 0;
     svParams.currentSpecialWaveType = AICHAR_LOPER_SPECIAL;
+    svParams.specialLeakActive = qfalse;
+    svParams.specialLeakType = AICHAR_NONE;
+    svParams.specialLeakCount = 0;
+    svParams.specialLeaksSpawned = 0;
+    svParams.lastSpecialLeakWave = 0;
 
 	svParams.maxActiveAI[AICHAR_SOLDIER] = survCfg.initialSoldiers;
 	svParams.maxActiveAI[AICHAR_TRENCH] = survCfg.initialTrench;
@@ -183,10 +194,20 @@ void AIChar_AIScript_AlertEntity_Survival( gentity_t *ent ) {
 		return;
 	}
 
-	if (!svParams.specialWaveActive && ent->aiTeam != 1 && AICast_IsSpecialWaveChar(ent->aiCharacter))
+	if (!svParams.specialWaveActive && ent->aiTeam != 1 && AICast_IsSpecialWaveChar(ent->aiCharacter) && !AICast_IsSpecialLeakSpawn(ent))
 	{
 		if ( g_survivalDebug.integer && !( cs->aiFlags & AIFL_WAITINGTOSPAWN ) ) {
 			G_Printf( "^5[AI_SURVIVE][DEBUG] %s (char=%d ent=%d) waiting: special-wave-only type, no special wave active\n",
+				ent->aiName ? ent->aiName : "?", ent->aiCharacter, ent->s.number );
+		}
+		cs->aiFlags |= AIFL_WAITINGTOSPAWN;
+		return;
+	}
+
+	if ( svParams.specialLeakActive && ent->aiTeam != 1 && ent->aiCharacter != svParams.specialLeakType &&
+		 svParams.spawnedThisWave >= svParams.killCountRequirement - svParams.specialLeakCount ) {
+		if ( g_survivalDebug.integer && !( cs->aiFlags & AIFL_WAITINGTOSPAWN ) ) {
+			G_Printf( "^5[AI_SURVIVE][DEBUG] %s (char=%d ent=%d) waiting: normal spawn quota reached, leak slots reserved\n",
 				ent->aiName ? ent->aiName : "?", ent->aiCharacter, ent->s.number );
 		}
 		cs->aiFlags |= AIFL_WAITINGTOSPAWN;
@@ -280,6 +301,10 @@ void AIChar_AIScript_AlertEntity_Survival( gentity_t *ent ) {
 		svParams.spawnedThisWaveFriendly++;
 	} else { 
 		svParams.spawnedThisWave++;
+	}
+
+	if ( AICast_IsSpecialLeakSpawn(ent) ) {
+		svParams.specialLeaksSpawned++;
 	}
 
 	// make it think so we update animations/angles
@@ -425,6 +450,11 @@ void Survival_WarpToWave( int wave ) {
 	svParams.currentSpecialWaveType = AICHAR_LOPER_SPECIAL;
 	svParams.maxActiveAI[AICHAR_LOPER_SPECIAL] = 0;
 	svParams.maxActiveAI[AICHAR_ZOMBIE_GHOST] = 0;
+	svParams.specialLeakActive = qfalse;
+	svParams.specialLeakType = AICHAR_NONE;
+	svParams.specialLeakCount = 0;
+	svParams.specialLeaksSpawned = 0;
+	svParams.lastSpecialLeakWave = 0;
 
 	for ( i = 0; i < level.maxclients; i++ ) {
 		gentity_t *ent = &g_entities[i];
@@ -1429,6 +1459,36 @@ static AICharacters_t AICast_PickSpecialWaveType( void ) {
 		return AICHAR_LOPER_SPECIAL;
 	}
 	return (AICharacters_t)svParams.specialWaveTypes[rand() % svParams.numSpecialWaveTypes];
+}
+
+static void AICast_ClearSpecialWaveCaps( void ) {
+	int i;
+
+	for ( i = 0; i < NUM_CHARACTERS; i++ ) {
+		if ( AICast_IsSpecialWaveChar( i ) ) {
+			svParams.maxActiveAI[i] = 0;
+		}
+	}
+}
+
+static int AICast_RollSpecialLeakCount( void ) {
+	int wave = svParams.waveCount;
+	int count;
+
+	if ( g_specialWaves.integer == 0 || survCfg.specialLeakChance <= 0 || survCfg.specialLeakMaxCount <= 0 ) {
+		return 0;
+	}
+	if ( wave < survCfg.specialLeakStartWave ) {
+		return 0;
+	}
+	if ( svParams.lastSpecialLeakWave > 0 && wave - svParams.lastSpecialLeakWave <= survCfg.specialLeakMinGap ) {
+		return 0;
+	}
+	if ( ( rand() % 100 ) >= survCfg.specialLeakChance ) {
+		return 0;
+	}
+	count = 1 + rand() % survCfg.specialLeakMaxCount;
+	return count;
 }
 
 /*
@@ -2442,6 +2502,11 @@ if ( wave == 1 ) {
 	killReq = (int)( killReq * svParams.playerCountScale );
 
 	svParams.specialWaveActive = qfalse;
+	svParams.specialLeakActive = qfalse;
+	svParams.specialLeakType = AICHAR_NONE;
+	svParams.specialLeakCount = 0;
+	svParams.specialLeaksSpawned = 0;
+	AICast_ClearSpecialWaveCaps();
 	suppressSpecial = svParams.waveWarpPending;
 	svParams.waveWarpPending = qfalse;
 
@@ -2467,10 +2532,30 @@ if ( wave == 1 ) {
 
 		svParams.maxActiveAI[svParams.currentSpecialWaveType] = count;
 	} else {
+		int leakCount;
+
 		svParams.killCountRequirement = killReq;
 
 		if ( wave > 1 ) {
 			AICast_UpdateMaxActiveAI();
+		}
+
+		if ( !suppressSpecial ) {
+			leakCount = AICast_RollSpecialLeakCount();
+
+			if ( leakCount > 0 ) {
+				svParams.specialLeakActive = qtrue;
+				svParams.specialLeakType = AICast_PickSpecialWaveType();
+				svParams.specialLeakCount = leakCount;
+				svParams.lastSpecialLeakWave = wave;
+				svParams.maxActiveAI[svParams.specialLeakType] = leakCount;
+				svParams.killCountRequirement += leakCount;
+
+				if ( g_survivalDebug.integer ) {
+					G_Printf( "^5[AI_SURVIVE][DEBUG] wave %d: special leak type=%s count=%d\n",
+						wave, AICast_SurvCharDebugName( svParams.specialLeakType ), leakCount );
+				}
+			}
 		}
 	}
 
@@ -2613,8 +2698,13 @@ void AICast_SurvivalRespawn(gentity_t *ent, cast_state_t *cs) {
 		return;
 	}
 
-	if (!svParams.specialWaveActive && ent->aiTeam != 1 && AICast_IsSpecialWaveChar(ent->aiCharacter))
+	if (!svParams.specialWaveActive && ent->aiTeam != 1 && AICast_IsSpecialWaveChar(ent->aiCharacter) && !AICast_IsSpecialLeakSpawn(ent))
 	{
+		return;
+	}
+
+	if ( svParams.specialLeakActive && ent->aiTeam != 1 && ent->aiCharacter != svParams.specialLeakType &&
+		 svParams.spawnedThisWave >= svParams.killCountRequirement - svParams.specialLeakCount ) {
 		return;
 	}
 
@@ -2736,6 +2826,10 @@ void AICast_SurvivalRespawn(gentity_t *ent, cast_state_t *cs) {
 					AIFunc_IdleStart(cs);
 
 					svParams.spawnedThisWave++;
+				}
+
+				if ( AICast_IsSpecialLeakSpawn(ent) ) {
+					svParams.specialLeaksSpawned++;
 				}
 
 				if ( g_survivalDebug.integer ) {
