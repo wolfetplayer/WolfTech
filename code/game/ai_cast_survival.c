@@ -2474,6 +2474,24 @@ if ( wave == 1 ) {
 		}
 	}
 
+	if ( suppressSpecial ) {
+		for ( i = 0; i < level.num_entities; i++ ) {
+			gentity_t *ent = &g_entities[i];
+			cast_state_t *cs;
+
+			if ( !ent->inuse || !ent->client || !( ent->r.svFlags & SVF_CASTAI ) || ent->aiTeam == AITEAM_ALLIES || ent->oneshot ) {
+				continue;
+			}
+			if ( ent->health <= 0 || ( ent->client->ps.eFlags & EF_DEAD ) ) {
+				continue;
+			}
+
+			cs = AICast_GetCastState( ent->s.number );
+			BG_SetBehaviorForSurvival( ent->aiCharacter );
+			AICast_ApplySurvivalAttributes( ent, cs );
+		}
+	}
+
 	for ( i = 0; i < g_maxclients.integer; i++ ) {
 		gentity_t *cl = &g_entities[i];
 
