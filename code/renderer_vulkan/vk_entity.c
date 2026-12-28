@@ -888,6 +888,10 @@ static void BuildMDMSurfaceSkinBuffer( const mdmSurface_t *surf, entitySurfAnimB
 	free( staging ); free( bindPositions ); free( normals ); free( uvs ); free( tangents );
 }
 
+static qboolean EntityStageBlends( const shader_t *shader, const shaderStage_t *stage ) {
+	return stage->blendEnabled && shader->explicitlyDefined;
+}
+
 static void PrewarmEntityShaderPipelines( const shader_t *shaderPtr, qboolean isSkin ) {
 	VkCullModeFlags cull;
 	int combineMode, s;
@@ -912,17 +916,17 @@ static void PrewarmEntityShaderPipelines( const shader_t *shaderPtr, qboolean is
 		VkBool32 lightingDiffuse = stage->rgbGen == CGEN_LIGHTING_DIFFUSE;
 
 		if ( isSkin ) {
-			vk_getPipelineEntitySkin( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
+			vk_getPipelineEntitySkin( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend, cull,
 				stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse, stage->depthFunc );
 			if ( vk.bindless ) {
-				vk_getPipelineEntitySkinBindless( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
+				vk_getPipelineEntitySkinBindless( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend, cull,
 					stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse, stage->depthFunc );
 			}
 		} else {
-			vk_getPipelineEntityLerp( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
+			vk_getPipelineEntityLerp( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend, cull,
 				stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse, stage->depthFunc );
 			if ( vk.bindless ) {
-				vk_getPipelineEntityLerpBindless( stage->blendEnabled, stage->srcBlend, stage->dstBlend, cull,
+				vk_getPipelineEntityLerpBindless( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend, cull,
 					stage->alphaTestFunc, shaderPtr->polygonOffset, lightingDiffuse, stage->depthFunc );
 			}
 		}
@@ -1742,7 +1746,7 @@ static qboolean ShaderHasStageForPhase( const shader_t *shader, qboolean transpa
 	int s;
 
 	for ( s = 0; s < shader->numStages; s++ ) {
-		if ( (qboolean)shader->stages[s].blendEnabled == transparentPass ) {
+		if ( EntityStageBlends( shader, &shader->stages[s] ) == transparentPass ) {
 			return qtrue;
 		}
 	}
@@ -1872,7 +1876,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				VkDeviceSize dynOffset;
 				VkPipeline pipeline;
 
-				if ( (qboolean)stage->blendEnabled != transparentPass ) {
+				if ( (qboolean)EntityStageBlends( shaderPtr, stage ) != transparentPass ) {
 					continue;
 				}
 				if ( !stageImage || stageImage->vk_bindless_index < 0 ) {
@@ -1880,7 +1884,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				}
 
 				dynOffset = (VkDeviceSize)( s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite + (uint32_t)s * (uint32_t)numVerts ) * sizeof( vkEntityDynamicBindlessVert_t );
-				pipeline = vk_getPipelineEntityLerpBindless( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				pipeline = vk_getPipelineEntityLerpBindless( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend,
 					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
 					stage->rgbGen == CGEN_LIGHTING_DIFFUSE, stage->depthFunc );
 
@@ -1951,7 +1955,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			qboolean useEnvmapPipeline = gpuEnvmapActive;
 			qboolean useStaticPipeline = gpuEnvmapActive && staticPipelineAvailable && R_StageColorAlphaIsVertexInvariantForEntity( stage );
 
-			if ( (qboolean)stage->blendEnabled != transparentPass ) {
+			if ( (qboolean)EntityStageBlends( shaderPtr, stage ) != transparentPass ) {
 				continue;
 			}
 			if ( !stageImage || stageImage->vk_descriptor == VK_NULL_HANDLE ) {
@@ -1975,7 +1979,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				envPushData[40] = (float)stageColorOut[0] * ( 1.0f / 255.0f ); envPushData[41] = (float)stageColorOut[1] * ( 1.0f / 255.0f );
 				envPushData[42] = (float)stageColorOut[2] * ( 1.0f / 255.0f ); envPushData[43] = (float)stageColorOut[3] * ( 1.0f / 255.0f );
 
-				pipeline = vk_getPipelineEntityLerpEnvmapStatic( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				pipeline = vk_getPipelineEntityLerpEnvmapStatic( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend,
 					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
 					stage->rgbGen == CGEN_LIGHTING_DIFFUSE, stage->tcGen == TCGEN_ENVIRONMENT );
 
@@ -1994,7 +1998,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				envPushData[32] = affine[0]; envPushData[33] = affine[1]; envPushData[34] = affine[2]; envPushData[35] = affine[3];
 				envPushData[36] = affine[4]; envPushData[37] = affine[5]; envPushData[38] = 0.0f; envPushData[39] = 0.0f;
 
-				pipeline = vk_getPipelineEntityLerpEnvmap( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				pipeline = vk_getPipelineEntityLerpEnvmap( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend,
 					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
 					stage->rgbGen == CGEN_LIGHTING_DIFFUSE, stage->tcGen == TCGEN_ENVIRONMENT );
 
@@ -2010,7 +2014,7 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 					usingEnvmapLayout = qfalse;
 				}
 
-				pipeline = vk_getPipelineEntityLerp( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				pipeline = vk_getPipelineEntityLerp( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend,
 					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
 					stage->rgbGen == CGEN_LIGHTING_DIFFUSE, stage->depthFunc );
 
@@ -2259,7 +2263,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				VkDeviceSize dynOffset;
 				VkPipeline pipeline;
 
-				if ( (qboolean)stage->blendEnabled != transparentPass ) {
+				if ( (qboolean)EntityStageBlends( shaderPtr, stage ) != transparentPass ) {
 					continue;
 				}
 				if ( !stageImage || stageImage->vk_bindless_index < 0 ) {
@@ -2267,7 +2271,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 				}
 
 				dynOffset = (VkDeviceSize)( s_lerpBindlessVertRegionBase + s_lerpBindlessVertWrite + (uint32_t)s * (uint32_t)numVerts ) * sizeof( vkEntityDynamicBindlessVert_t );
-				pipeline = vk_getPipelineEntitySkinBindless( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+				pipeline = vk_getPipelineEntitySkinBindless( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend,
 					vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
 					stage->rgbGen == CGEN_LIGHTING_DIFFUSE, stage->depthFunc );
 
@@ -2308,7 +2312,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			VkDeviceSize dynOffset;
 			VkPipeline pipeline;
 
-			if ( (qboolean)stage->blendEnabled != transparentPass ) {
+			if ( (qboolean)EntityStageBlends( shaderPtr, stage ) != transparentPass ) {
 				continue;
 			}
 			if ( !stageImage || stageImage->vk_descriptor == VK_NULL_HANDLE ) {
@@ -2316,7 +2320,7 @@ static void DrawSkinSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			}
 
 			dynOffset = (VkDeviceSize)( s_lerpVertRegionBase + s_lerpVertWrite + (uint32_t)s * (uint32_t)numVerts ) * sizeof( vkEntityDynamicVert_t );
-			pipeline = vk_getPipelineEntitySkin( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+			pipeline = vk_getPipelineEntitySkin( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend,
 				vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
 				stage->rgbGen == CGEN_LIGHTING_DIFFUSE, stage->depthFunc );
 
@@ -2714,7 +2718,7 @@ static void DrawInstancedMD3Group( const refEntity_t *ent, const md3Header_t *md
 			VkDeviceSize offsets[3];
 			VkPipeline pipeline;
 
-			if ( (qboolean)stage->blendEnabled != transparentPass ) {
+			if ( (qboolean)EntityStageBlends( shaderPtr, stage ) != transparentPass ) {
 				continue;
 			}
 			if ( !stageImage || stageImage->vk_descriptor == VK_NULL_HANDLE ) {
@@ -2728,7 +2732,7 @@ static void DrawInstancedMD3Group( const refEntity_t *ent, const md3Header_t *md
 			offsets[1] = (VkDeviceSize)( s_lerpVertRegionBase + vertBase + (uint32_t)st * (uint32_t)surf->numVerts ) * sizeof( vkEntityDynamicVert_t );
 			offsets[2] = instOffset;
 
-			pipeline = vk_getPipelineEntityInstanced( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+			pipeline = vk_getPipelineEntityInstanced( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend,
 				vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset );
 			vk_bind_pipeline_cached( pipeline );
 			qvkCmdBindVertexBuffers( vk.command_buffer, 0, 3, buffers, offsets );
@@ -2789,7 +2793,7 @@ static void DrawInstancedMDCGroup( const refEntity_t *ent, const mdcHeader_t *md
 			VkDeviceSize offsets[3];
 			VkPipeline pipeline;
 
-			if ( (qboolean)stage->blendEnabled != transparentPass ) {
+			if ( (qboolean)EntityStageBlends( shaderPtr, stage ) != transparentPass ) {
 				continue;
 			}
 			if ( !stageImage || stageImage->vk_descriptor == VK_NULL_HANDLE ) {
@@ -2803,7 +2807,7 @@ static void DrawInstancedMDCGroup( const refEntity_t *ent, const mdcHeader_t *md
 			offsets[1] = (VkDeviceSize)( s_lerpVertRegionBase + vertBase + (uint32_t)st * (uint32_t)surf->numVerts ) * sizeof( vkEntityDynamicVert_t );
 			offsets[2] = instOffset;
 
-			pipeline = vk_getPipelineEntityInstanced( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+			pipeline = vk_getPipelineEntityInstanced( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend,
 				vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset );
 			vk_bind_pipeline_cached( pipeline );
 			qvkCmdBindVertexBuffers( vk.command_buffer, 0, 3, buffers, offsets );
@@ -3127,7 +3131,7 @@ static uint32_t DrawInstancedMDSGroup( const mdsHeader_t *mds, entityModelAnimDa
 			VkDeviceSize dynOffset;
 			VkPipeline pipeline;
 
-			if ( (qboolean)stage->blendEnabled != transparentPass ) {
+			if ( (qboolean)EntityStageBlends( shaderPtr, stage ) != transparentPass ) {
 				continue;
 			}
 			if ( !stageImage || stageImage->vk_bindless_index < 0 ) {
@@ -3136,7 +3140,7 @@ static uint32_t DrawInstancedMDSGroup( const mdsHeader_t *mds, entityModelAnimDa
 
 			dynOffset = (VkDeviceSize)( s_lerpBindlessVertRegionBase + vertBase + (uint32_t)st * (uint32_t)surf->numVerts ) * sizeof( vkEntityDynamicBindlessVert_t );
 
-			pipeline = vk_getPipelineEntitySkinBindlessInstanced( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+			pipeline = vk_getPipelineEntitySkinBindlessInstanced( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend,
 				vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
 				stage->rgbGen == CGEN_LIGHTING_DIFFUSE );
 
@@ -3224,7 +3228,7 @@ static uint32_t DrawInstancedMDMGroup( entityModelAnimData_t *animData,
 			VkDeviceSize dynOffset;
 			VkPipeline pipeline;
 
-			if ( (qboolean)stage->blendEnabled != transparentPass ) {
+			if ( (qboolean)EntityStageBlends( shaderPtr, stage ) != transparentPass ) {
 				continue;
 			}
 			if ( !stageImage || stageImage->vk_bindless_index < 0 ) {
@@ -3233,7 +3237,7 @@ static uint32_t DrawInstancedMDMGroup( entityModelAnimData_t *animData,
 
 			dynOffset = (VkDeviceSize)( s_lerpBindlessVertRegionBase + vertBase + (uint32_t)st * (uint32_t)surf->numVerts ) * sizeof( vkEntityDynamicBindlessVert_t );
 
-			pipeline = vk_getPipelineEntitySkinBindlessInstanced( stage->blendEnabled, stage->srcBlend, stage->dstBlend,
+			pipeline = vk_getPipelineEntitySkinBindlessInstanced( EntityStageBlends( shaderPtr, stage ), stage->srcBlend, stage->dstBlend,
 				vk_cullModeForShader( shaderPtr->cullType ), stage->alphaTestFunc, shaderPtr->polygonOffset,
 				stage->rgbGen == CGEN_LIGHTING_DIFFUSE );
 
@@ -3552,7 +3556,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 							(const byte *)surf + surf->ofsTriangles, s_baseScratch, animBuf, frameOffset, oldframeOffset,
 							push_data, localViewOrigin, &curDepthHack, gpuEnvmapActive, transparentPass );
 					}
-					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !shaderPtr->stages[0].blendEnabled ) {
+					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !EntityStageBlends( shaderPtr, &shaderPtr->stages[0] ) ) {
 						vk_shadows_add_surface( s_baseScratch[0].pos, sizeof( s_baseScratch[0] ), surf->numVerts,
 							(const byte *)surf + surf->ofsTriangles, surf->numTriangles );
 					}
@@ -3623,7 +3627,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 							(const byte *)surf + surf->ofsTriangles, s_baseScratch, animBuf, frameOffset, oldframeOffset,
 							push_data, localViewOrigin, &curDepthHack, gpuEnvmapActive, transparentPass );
 					}
-					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !shaderPtr->stages[0].blendEnabled ) {
+					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !EntityStageBlends( shaderPtr, &shaderPtr->stages[0] ) ) {
 						vk_shadows_add_surface( s_baseScratch[0].pos, sizeof( s_baseScratch[0] ), surf->numVerts,
 							(const byte *)surf + surf->ofsTriangles, surf->numTriangles );
 					}
@@ -3707,7 +3711,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 							trianglesPtr, s_baseScratch, &animData->surfaces[s],
 							push_data, localViewOrigin, boneUboDynOffset, &curDepthHack, transparentPass );
 					}
-					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !shaderPtr->stages[0].blendEnabled ) {
+					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !EntityStageBlends( shaderPtr, &shaderPtr->stages[0] ) ) {
 						vk_shadows_add_surface( s_baseScratch[0].pos, sizeof( s_baseScratch[0] ), renderCount,
 							trianglesPtr, renderTriangles );
 					}
@@ -3797,7 +3801,7 @@ void vk_entity_draw_all( const refEntity_t *entities, int numEntities, const flo
 							trianglesPtr, s_baseScratch, &animData->surfaces[s],
 							push_data, localViewOrigin, boneUboDynOffset, &curDepthHack, transparentPass );
 					}
-					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !shaderPtr->stages[0].blendEnabled ) {
+					if ( castsShadow && shaderPtr && shaderPtr->numStages >= 1 && !EntityStageBlends( shaderPtr, &shaderPtr->stages[0] ) ) {
 						vk_shadows_add_surface( s_baseScratch[0].pos, sizeof( s_baseScratch[0] ), renderCount,
 							trianglesPtr, renderTriangles );
 					}
