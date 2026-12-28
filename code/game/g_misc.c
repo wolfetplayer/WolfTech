@@ -2501,6 +2501,8 @@ void SP_mg42( gentity_t *self ) {
 	self->think = mg42_spawn;
 	self->nextthink = level.time + FRAMETIME;
 
+	G_ModelIndex( "models/mapobjects/weapons/mg42a.md3" );
+
 	snd_noammo = G_SoundIndex( "sound/weapons/noammo.wav" );
 	snd_mg42_overheat = G_SoundIndex( "sound/weapons/mg42/mg42_overheat.wav" );
 
