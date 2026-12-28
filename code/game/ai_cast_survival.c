@@ -409,6 +409,17 @@ void Survival_SetTimedMode( qboolean enabled ) {
 
 	svParams.timedMode = enabled;
 
+	// Mirror timed mode into every client's playerState so cgame can hide the wave HUD.
+	for ( i = 0; i < g_maxclients.integer; i++ ) {
+		gentity_t *ent = &g_entities[i];
+
+		if ( !ent->inuse || !ent->client ) {
+			continue;
+		}
+
+		ent->client->ps.persistant[PERS_TIMEDMODE] = enabled ? 1 : 0;
+	}
+
 	if ( enabled ) {
 		for ( i = 0; i < level.maxclients; i++ ) {
 			gentity_t *ent = &g_entities[i];

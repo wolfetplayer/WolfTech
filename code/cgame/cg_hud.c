@@ -1403,7 +1403,14 @@ void CG_DrawPlayerInfo( void ) {
 
 static void CG_DrawPlayerWaves( rectDef_t *rect, int font, float scale, vec4_t color, qhandle_t shader, int textStyle ) {
 	char num[16];
-	int value = cg.snap->ps.persistant[PERS_WAVES];
+	int value;
+
+	// Timed mode has no wave pacing to display; hide the whole counter (icon and number).
+	if ( cg.snap->ps.persistant[PERS_TIMEDMODE] ) {
+		return;
+	}
+
+	value = cg.snap->ps.persistant[PERS_WAVES];
 
 	if ( shader ) {
 		trap_R_SetColor( color );

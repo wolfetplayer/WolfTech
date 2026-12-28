@@ -446,7 +446,8 @@ typedef enum {
 
 	PERS_KILLS,
 	PERS_WAVES,
-	PERS_SPECIALWAVE                // nonzero while an uncounted loper special wave is running; see CG_DrawPlayerWaves
+	PERS_SPECIALWAVE,               // nonzero while an uncounted loper special wave is running; see CG_DrawPlayerWaves
+	PERS_TIMEDMODE                  // nonzero while survival timed mode is active; hides the wave counter
 
 } persEnum_t;
 

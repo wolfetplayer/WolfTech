@@ -28,6 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "g_local.h"
 #include "g_coop.h"
+#include "g_survival.h"
 
 void G_LoadAndParseMoveSpeeds( char *modelname );
 
@@ -1978,6 +1979,11 @@ void ClientSpawn( gentity_t *ent ) {
 		client->ps.persistant[PERS_WAVES] = 0;
 	}
 
+	// Late joiners / respawns must inherit timed mode, which hides the wave HUD.
+	if ( g_gametype.integer == GT_COOP_SURVIVAL ) {
+		client->ps.persistant[PERS_TIMEDMODE] = svParams.timedMode ? 1 : 0;
+	}
+
 	// freeze the players if needed
 	if ( g_freeze.integer && g_gametype.integer <= GT_COOP && !( ent->r.svFlags & SVF_CASTAI ) ) {
 		int frozen = 0;
@@ -2469,4 +2475,3 @@ qboolean G_IsClientInTeamState( gentity_t *entity, playerTeamStateState_t state 
 	client = entity->client;
 	return ( client->pers.teamState.state == state );
 }
-
