@@ -584,17 +584,22 @@ static qboolean G_IsActivationEntity( gentity_t *ent ) {
 
 	if ( !Q_stricmp( ent->classname, "func_door" ) ||
 		 !Q_stricmp( ent->classname, "func_door_rotating" ) ||
-		 !Q_stricmp( ent->classname, "func_button" ) ||
-		 !Q_stricmp( ent->classname, "misc_mg42" ) ||
-		 !Q_stricmp( ent->classname, "misc_flak" ) ) {
+		 !Q_stricmp( ent->classname, "func_button" ) ) {
 		return qtrue;
+	}
+
+
+	if ( !Q_stricmp( ent->classname, "misc_mg42" ) ||
+		 !Q_stricmp( ent->classname, "misc_flak" ) ||
+		 ent->s.eType == ET_MG42 ) {
+		return !ent->active && ent->takedamage;
 	}
 
 	if ( !Q_stricmp( ent->classname, "func_constructible" ) ) {
 		return !ent->active && !( ent->spawnflags & CONSTRUCTIBLE_START_LOCKED );
 	}
 
-	if ( ent->s.eType == ET_ALARMBOX || ent->s.eType == ET_ITEM || ent->s.eType == ET_MG42 ) {
+	if ( ent->s.eType == ET_ALARMBOX || ent->s.eType == ET_ITEM ) {
 		return qtrue;
 	}
 
@@ -603,6 +608,27 @@ static qboolean G_IsActivationEntity( gentity_t *ent ) {
 	}
 
 	return qfalse;
+}
+
+
+static qboolean G_UsesActivationVolume( gentity_t *ent ) {
+	if ( !ent || !ent->inuse || !ent->classname ) {
+		return qfalse;
+	}
+
+	if ( !Q_stricmp( ent->classname, "func_invisible_user" ) ) {
+		return qtrue;
+	}
+
+	if ( !( ent->r.contents & CONTENTS_TRIGGER ) ) {
+		return qfalse;
+	}
+
+	if ( ent->r.contents & ( CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_ITEM ) ) {
+		return qfalse;
+	}
+
+	return G_IsActivationEntity( ent );
 }
 
 static qboolean G_RayIntersectsActivationBounds( const vec3_t start, const vec3_t dir, const vec3_t mins, const vec3_t maxs, float maxDist, float *enterDist ) {
@@ -745,7 +771,10 @@ qboolean G_FindActivationTarget( gentity_t *ent, activationTarget_t *target ) {
 		gentity_t *inv = &g_entities[i];
 		float dist;
 
-		if ( !inv->inuse || !inv->r.linked || !inv->classname || Q_stricmp( inv->classname, "func_invisible_user" ) ) {
+		if ( !inv->inuse || !inv->r.linked || !inv->classname ) {
+			continue;
+		}
+		if ( !G_UsesActivationVolume( inv ) ) {
 			continue;
 		}
 		if ( !G_InvisibleUserUseDistance( ent, inv, offset, forward, solidDist, &dist ) ) {
