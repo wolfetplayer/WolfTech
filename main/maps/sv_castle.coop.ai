@@ -29,6 +29,11 @@ player
 		wait 8500
 		mu_play sound/music/survival_start
 	}
+	
+    trigger emp_picked_up
+    {
+    trigger game_manager emp_picked_up
+    }
 
 }
 

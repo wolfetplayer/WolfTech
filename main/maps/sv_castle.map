@@ -56021,6 +56021,7 @@ metal_misc/metal_m04dg
 {
 "classname" "holdable_emp"
 "origin" "2574 3132 -146"
+"target" "pickup_emp"
 }
 // entity 1071
 {
@@ -59262,4 +59263,28 @@ metal_misc/metal_m04dg
 "model" "models/weapons/explosives/grenade/grenade_3rd.md3"
 "angles" "-0.27358 -115.832 86.6349"
 "modelscale" "1.2"
+}
+// entity 1121
+{
+"classname" "target_script_trigger"
+"origin" "2528 3136 -32"
+"targetname" "pickup_emp"
+"ainame" "player"
+"target" "emp_picked_up"
+}
+// entity 1122
+{
+"classname" "trigger_exfil"
+"spawnflags" "11"
+"wait" "15"
+"targetname" "pickup_emp"
+// brush 0
+{
+( -592 384 416 ) ( -592 16 416 ) ( -800 384 416 ) common/trigger 0 0 0 0.5 0.5 0 0 0
+( -560 448 144 ) ( -768 448 144 ) ( -560 448 128 ) common/trigger 0 0 -0 0.5 0.5 0 0 0
+( -336 352 144 ) ( -336 352 128 ) ( -336 -16 144 ) common/trigger 0 0 0 0.5 0.5 0 0 0
+( -768 16 128 ) ( -560 16 128 ) ( -768 384 128 ) common/trigger 0 0 0 0.5 0.5 0 0 0
+( -768 16 128 ) ( -768 16 144 ) ( -560 16 128 ) common/trigger 0 0 -0 0.5 0.5 0 0 0
+( -768 16 128 ) ( -768 384 128 ) ( -768 16 144 ) common/trigger 0 0 0 0.5 0.5 0 0 0
+}
 }

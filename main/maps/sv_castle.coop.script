@@ -74,8 +74,6 @@ game_manager
 		alertentity v2
 		alertentity v3
 		alertentity v4
-		alertentity proto1
-		alertentity proto2
 		alertentity loper1
 		alertentity loper2
 		alertentity loper3
@@ -89,5 +87,13 @@ game_manager
 	    alertentity friendly1
 	    alertentity friendly2
 	}
+	
+    trigger emp_picked_up
+    {
+	alertentity proto1
+	alertentity proto2
+    survival_timed
+    survival_warp +10
+    }
 	
 }
