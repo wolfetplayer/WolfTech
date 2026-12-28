@@ -1578,6 +1578,7 @@ void Survival_CheckWipe( void ) {
 	svParams.waveGameOver = qtrue;
 	svParams.endingType = ENDING_WIPE;
 	svParams.exfilActive = qfalse;
+	svParams.waveInProgress = qfalse;   // no respawns/spawns while the game-over sequence runs
 	svParams.gameOverPhase = GAMEOVER_PHASE_LINGER;
 	svParams.gameOverPhaseTime = level.time;
 	svParams.gameOverCountdownShown = -1;
@@ -1751,6 +1752,7 @@ static void Survival_BeginExfilEnding( void ) {
 	svParams.endingType = ENDING_EXFIL;
 	svParams.exfilActive = qfalse;
 	svParams.waveGameOver = qtrue;
+	svParams.waveInProgress = qfalse;   // no respawns/spawns while the game-over sequence runs
 
 	svParams.gameOverPhase = GAMEOVER_PHASE_LINGER;
 	svParams.gameOverPhaseTime = level.time;

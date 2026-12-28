@@ -42,6 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "../botlib/botai.h"          //bot ai interface
 
 #include "ai_cast.h"
+#include "g_survival.h"
 
 /*
 The lowest level of Cast AI thinking.
@@ -906,6 +907,11 @@ void AICast_StartFrame( int time ) {
 	if ( level.intermissiontime ) {
 		return;
 	}
+
+	// survival outro (exfil/wipe): freeze all AI while the game-over camera sequence plays
+	if ( g_gametype.integer == GT_COOP_SURVIVAL && svParams.gameOverPhase != GAMEOVER_PHASE_NONE ) {
+		return;
+	}
 	//
 	// make sure the AAS gets updated
 	trap_BotLibStartFrame( (float) time / 1000 );
@@ -1038,6 +1044,11 @@ void AICast_StartServerFrame( int time ) {
 	}
 
 	if ( g_gametype.integer > GT_SINGLE_PLAYER ) {
+		return;
+	}
+
+	// survival outro (exfil/wipe): stop driving AI usercmds so they hold fire during the camera cycle
+	if ( g_gametype.integer == GT_COOP_SURVIVAL && svParams.gameOverPhase != GAMEOVER_PHASE_NONE ) {
 		return;
 	}
 
