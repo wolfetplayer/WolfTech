@@ -1,4 +1,4 @@
-// vk_entity.c -- CPU-skinned entity mesh rendering (MD3/MDC frame-morph, MDS/MDM bone-weighted), see vk_entity.h.
+﻿// vk_entity.c -- CPU-skinned entity mesh rendering (MD3/MDC frame-morph, MDS/MDM bone-weighted), see vk_entity.h.
 
 #include <string.h>
 #include <stdlib.h>
@@ -33,6 +33,7 @@
 #define DLIGHT_MINIMUM_RADIUS 16.0f
 
 // 4x the old single-scene budget: shared across every scene drawn in one real frame (sky-portal, main, view-weapon -- see CG_RenderViewWeapon), not just one.
+// The view weapon is drawn last, so anything that needlessly consumes this budget drops it first; see DrawLerpSurface's static-envmap path.
 #define ENTITY_MAX_VERTS ( 65536 * 4 )
 #define ENTITY_MAX_INDEXES ( 262144 * 4 )
 
@@ -1303,9 +1304,17 @@ static void WriteIndices( int numTriangles, const void *trianglesPtr, uint32_t i
 }
 
 // GPU vertex-lerp path (MD3/MDC, see vk_entity_register_model): position/normal/tangent come from the model's static per-surface buffer, so only color/uv are written here into the smaller vkEntityDynamicVert_t/vkEntityDynamicMTVert_t buffers -- deformVertexes/rgbGen/alphaGen/tcMod are still evaluated fresh every frame, same as every other per-frame-expanded system in this renderer (vk_world.c/vk_poly.c).
+static qboolean ReserveLerpSurfaceVerts( int numVerts, int numStages, uint32_t vertWrite ) {
+	return vertWrite + (uint32_t)numVerts * (uint32_t)numStages <= ENTITY_MAX_VERTS;
+}
+
+static qboolean ReserveLerpSurfaceIndices( int numTriangles, uint32_t idxWrite ) {
+	return idxWrite + (uint32_t)numTriangles * 3 <= ENTITY_MAX_INDEXES;
+}
+
 static qboolean ReserveLerpSurface( int numVerts, int numStages, int numTriangles, uint32_t vertWrite, uint32_t idxWrite ) {
-	return vertWrite + (uint32_t)numVerts * (uint32_t)numStages <= ENTITY_MAX_VERTS &&
-		   idxWrite + (uint32_t)numTriangles * 3 <= ENTITY_MAX_INDEXES;
+	return ReserveLerpSurfaceVerts( numVerts, numStages, vertWrite ) &&
+		   ReserveLerpSurfaceIndices( numTriangles, idxWrite );
 }
 
 static void ComputeFireRiseDirWorld( const refEntity_t *ent, vec3_t outDir ) {
@@ -1886,27 +1895,51 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 		return;
 	}
 
-	if ( !ReserveLerpSurface( numVerts, shaderPtr->numStages, numTriangles, s_lerpVertWrite, s_idxWrite ) ) {
-		static qboolean warned = qfalse;
-		if ( !warned ) {
-			ri.Printf( PRINT_WARNING, "vk_entity: GPU vertex-lerp scratch buffer full, dropping remaining entity surfaces this frame\n" );
-			warned = qtrue;
-		}
-		return;
-	}
-
 	{
 		int s;
-		uint32_t idxBase = s_idxWrite;
+		uint32_t idxBase;
 		qboolean usingEnvmapLayout = qfalse;
 		qboolean wireframeDrawn = qfalse;
-		qboolean staticPipelineAvailable = animBuf->uvBuffer != VK_NULL_HANDLE && vk_entity_lerp_envmap_static_vs != VK_NULL_HANDLE;
+		qboolean staticPipelineAvailable = gpuEnvmapActive && animBuf->uvBuffer != VK_NULL_HANDLE && vk_entity_lerp_envmap_static_vs != VK_NULL_HANDLE;
+		qboolean needDynamicVerts = qtrue;
 
-		vk_profile_cpu_zone_begin( VKPROF_ENTITY_STAGE_WRITE );
-		WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, ent, numVerts, baseVerts,
-			&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite], gpuEnvmapActive, staticPipelineAvailable );
-		vk_profile_cpu_zone_end( VKPROF_ENTITY_STAGE_WRITE );
-		vk_profile_add_count( VKPROF_COUNT_ENTITY_STAGE_VERTS, numVerts * shaderPtr->numStages );
+		if ( staticPipelineAvailable ) {
+			needDynamicVerts = qfalse;
+			for ( s = 0; s < shaderPtr->numStages; s++ ) {
+				if ( !R_StageColorAlphaIsVertexInvariantForEntity( &shaderPtr->stages[s] ) ) {
+					needDynamicVerts = qtrue;
+					break;
+				}
+			}
+		}
+
+		if ( needDynamicVerts && !ReserveLerpSurfaceVerts( numVerts, shaderPtr->numStages, s_lerpVertWrite ) ) {
+			static qboolean warned = qfalse;
+			if ( !warned ) {
+				ri.Printf( PRINT_WARNING, "vk_entity: GPU vertex-lerp scratch buffer full (verts %u + %d x %d stages > %d), shader '%s', dropping remaining entity surfaces this frame\n",
+					s_lerpVertWrite, numVerts, shaderPtr->numStages, ENTITY_MAX_VERTS, shaderPtr->name );
+				warned = qtrue;
+			}
+			return;
+		}
+		if ( !ReserveLerpSurfaceIndices( numTriangles, s_idxWrite ) ) {
+			static qboolean warned = qfalse;
+			if ( !warned ) {
+				ri.Printf( PRINT_WARNING, "vk_entity: entity index scratch buffer full (indices %u + %d > %d), shader '%s', dropping remaining entity surfaces this frame\n",
+					s_idxWrite, numTriangles * 3, ENTITY_MAX_INDEXES, shaderPtr->name );
+				warned = qtrue;
+			}
+			return;
+		}
+
+		idxBase = s_idxWrite;
+		if ( needDynamicVerts ) {
+			vk_profile_cpu_zone_begin( VKPROF_ENTITY_STAGE_WRITE );
+			WriteLerpStageVertices( shaderPtr, ent->shaderRGBA, ent->shaderTexCoord, localViewOrigin, ent, numVerts, baseVerts,
+				&s_lerpVertexMapped[s_lerpVertRegionBase + s_lerpVertWrite], gpuEnvmapActive, staticPipelineAvailable );
+			vk_profile_cpu_zone_end( VKPROF_ENTITY_STAGE_WRITE );
+			vk_profile_add_count( VKPROF_COUNT_ENTITY_STAGE_VERTS, numVerts * shaderPtr->numStages );
+		}
 		WriteIndices( numTriangles, trianglesPtr, s_idxRegionBase + idxBase );
 		qvkCmdBindIndexBuffer( vk.command_buffer, s_indexBuffer, (VkDeviceSize)( s_idxRegionBase + idxBase ) * sizeof( uint32_t ), VK_INDEX_TYPE_UINT32 );
 
@@ -1994,7 +2027,9 @@ static void DrawLerpSurface( const shader_t *shaderPtr, const refEntity_t *ent,
 			}
 		}
 
-		s_lerpVertWrite += (uint32_t)numVerts * (uint32_t)shaderPtr->numStages;
+		if ( needDynamicVerts ) {
+			s_lerpVertWrite += (uint32_t)numVerts * (uint32_t)shaderPtr->numStages;
+		}
 		s_idxWrite += (uint32_t)numTriangles * 3;
 	}
 }
