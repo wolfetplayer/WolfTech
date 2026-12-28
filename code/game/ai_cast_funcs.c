@@ -2249,8 +2249,10 @@ char *AIFunc_Hunt( cast_state_t *cs ) {
 		cs->movestateType = MSTYPE_TEMPORARY;
 	}
 
-	AICast_ProcessAttack( cs );
-	if ( !canAttack ) {
+	if ( canAttack ) {
+		AICast_ProcessAttack( cs );
+	} else {
+		AICast_ChooseWeapon( cs, qfalse );
 		AICast_IdleReload( cs );
 	}
 
