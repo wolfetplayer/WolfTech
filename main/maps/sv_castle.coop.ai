@@ -57,6 +57,9 @@ nazi10
 	respawn
 	{
 	resetscript
+	giveweaponfull weapon_mp40 weapon_mauserrifle
+	giveweapon weapon_grenadelauncher
+    setammo weapon_grenadelauncher 999
 	statetype alert
 	huntcast player
 	}
@@ -110,6 +113,9 @@ eg4
 	respawn
 	{
 	resetscript
+	giveweaponfull weapon_silencer weapon_sten
+	giveweapon weapon_grenadelauncher
+	setammo weapon_grenadelauncher 999
 	statetype alert
 	huntcast player
 	}
@@ -163,6 +169,10 @@ bg4
 	respawn
 	{
 	resetscript
+	giveweapon weapon_fg42
+	setammo weapon_fg42 full
+	giveweapon weapon_grenadelauncher
+	setammo weapon_grenadelauncher 999
 	statetype alert
 	huntcast player
 	}
@@ -216,6 +226,7 @@ v4
 	respawn
 	{
 	resetscript
+	giveweaponfull weapon_flamethrower weapon_venom
 	statetype alert
 	huntcast player
 	}
@@ -265,6 +276,8 @@ trench
 	respawn
 	{
 	resetscript
+	giveweapon weapon_grenadelauncher
+	setammo weapon_grenadelauncher 999
 	statetype alert
 	huntcast player
 	}
@@ -315,6 +328,7 @@ proto2
 	respawn
 	{
 		knockback off
+		giveweaponfull weapon_panzerfaust weapon_venom
 		statetype alert
 	    huntcast player
 	}
