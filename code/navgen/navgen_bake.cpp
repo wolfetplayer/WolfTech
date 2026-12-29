@@ -269,6 +269,51 @@ static void rcFilterGaps( rcContext *ctx, int walkableRadius, int walkableClimb,
 	}
 }
 
+static void NavGen_BuildBakeConfig( const navGenClass_t *cls, rcConfig &cfg ) {
+	const float cellSize = cls->radius / 3.0f;
+	const float cellHeight = 2.0f;
+
+	memset( &cfg, 0, sizeof( cfg ) );
+	cfg.cs = cellSize;
+	cfg.ch = cellHeight;
+	cfg.walkableSlopeAngle = 45.0f;
+	cfg.walkableHeight = (int)ceil( cls->height / cellHeight );
+	cfg.walkableClimb = (int)floor( cls->climb / cellHeight );
+	cfg.walkableRadius = (int)ceil( cls->radius / cellSize );
+	cfg.maxEdgeLen = 0;
+	cfg.maxSimplificationError = 1.3f;
+	cfg.minRegionArea = 8 * 8;
+	cfg.mergeRegionArea = 20 * 20;
+	cfg.maxVertsPerPoly = 6;
+	cfg.tileSize = NAVGEN_TILE_SIZE;
+	cfg.borderSize = cfg.walkableRadius * 2;
+	cfg.width = cfg.tileSize + cfg.borderSize * 2;
+	cfg.height = cfg.tileSize + cfg.borderSize * 2;
+	cfg.detailSampleDist = cfg.cs * 6.0f;
+	cfg.detailSampleMaxError = cfg.ch;
+}
+
+NavCacheHash_t NavGen_BakeConfigHash( const navGenClass_t *cls ) {
+	rcConfig cfg;
+	NavGen_BuildBakeConfig( cls, cfg );
+
+	const float floats[] = {
+		cfg.cs, cfg.ch, cfg.walkableSlopeAngle, cfg.maxSimplificationError,
+		cfg.detailSampleDist, cfg.detailSampleMaxError
+	};
+	const int ints[] = {
+		cfg.walkableHeight, cfg.walkableClimb, cfg.walkableRadius, cfg.maxEdgeLen,
+		cfg.minRegionArea, cfg.mergeRegionArea, cfg.maxVertsPerPoly, cfg.tileSize,
+		cfg.borderSize, cfg.width, cfg.height
+	};
+
+	NavCacheHash_t hash = NavCache_HashInit();
+	hash = NavCache_HashUpdate( hash, &NAVCACHE_GENERATOR_VERSION, sizeof( NAVCACHE_GENERATOR_VERSION ) );
+	hash = NavCache_HashUpdate( hash, floats, sizeof( floats ) );
+	hash = NavCache_HashUpdate( hash, ints, sizeof( ints ) );
+	return hash;
+}
+
 /*
 ========
 BakeTile
@@ -359,38 +404,18 @@ int NavGen_BakeClassToBuffer( const navGeom_t *geom, const navGenClass_t *cls, s
 	float bmin[3], bmax[3];
 	rcCalcBounds( geom->verts, geom->numVerts, bmin, bmax );
 
-	const float cellSize = cls->radius / 3.0f;
-	const float cellHeight = 2.0f;
-
 	rcConfig cfg;
-	memset( &cfg, 0, sizeof( cfg ) );
-	cfg.cs = cellSize;
-	cfg.ch = cellHeight;
-	cfg.walkableSlopeAngle = 45.0f;
-	cfg.walkableHeight = (int)ceil( cls->height / cellHeight );
-	cfg.walkableClimb = (int)floor( cls->climb / cellHeight );
-	cfg.walkableRadius = (int)ceil( cls->radius / cellSize );
-	cfg.maxEdgeLen = 0;
-	cfg.maxSimplificationError = 1.3f;
-	cfg.minRegionArea = 8 * 8;
-	cfg.mergeRegionArea = 20 * 20;
-	cfg.maxVertsPerPoly = 6;
-	cfg.tileSize = NAVGEN_TILE_SIZE;
-	cfg.borderSize = cfg.walkableRadius * 2;
-	cfg.width = cfg.tileSize + cfg.borderSize * 2;
-	cfg.height = cfg.tileSize + cfg.borderSize * 2;
-	cfg.detailSampleDist = cfg.cs * 6.0f;
-	cfg.detailSampleMaxError = cfg.ch;
+	NavGen_BuildBakeConfig( cls, cfg );
 	memcpy( cfg.bmin, bmin, sizeof( bmin ) );
 	memcpy( cfg.bmax, bmax, sizeof( bmax ) );
 
 	int gw, gh;
-	rcCalcGridSize( bmin, bmax, cellSize, &gw, &gh );
+	rcCalcGridSize( bmin, bmax, cfg.cs, &gw, &gh );
 	const int tw = ( gw + cfg.tileSize - 1 ) / cfg.tileSize;
 	const int th = ( gh + cfg.tileSize - 1 ) / cfg.tileSize;
 
 	printf( "  [%s] radius %.0f height %.0f: cellSize %.2f, grid %dx%d cells, %dx%d tiles\n",
-			cls->name, cls->radius, cls->height, cellSize, gw, gh, tw, th );
+			cls->name, cls->radius, cls->height, cfg.cs, gw, gh, tw, th );
 
 	rcContext ctx( false );
 	const float tcs = cfg.tileSize * cfg.cs;
@@ -442,8 +467,8 @@ int NavGen_BakeClassToBuffer( const navGeom_t *geom, const navGenClass_t *cls, s
 	NavCacheHeader header;
 	header.magic = NAVCACHE_MAGIC;
 	header.version = NAVCACHE_VERSION;
-	header.cellSize = cellSize;
-	header.cellHeight = cellHeight;
+	header.cellSize = cfg.cs;
+	header.cellHeight = cfg.ch;
 	header.orig[0] = bmin[0]; header.orig[1] = bmin[1]; header.orig[2] = bmin[2];
 	header.tileSize = cfg.tileSize;
 	header.tw = tw;
@@ -453,6 +478,13 @@ int NavGen_BakeClassToBuffer( const navGeom_t *geom, const navGenClass_t *cls, s
 	header.walkableRadius = cls->radius;
 	header.walkableClimb = cls->climb;
 	header.maxSimplificationError = cfg.maxSimplificationError;
+	header.bspHashLo = geom->bspHashLo;
+	header.bspHashHi = geom->bspHashHi;
+	header.bspSize = geom->bspSize;
+	NavCacheHash_t configHash = NavGen_BakeConfigHash( cls );
+	header.bakeConfigHashLo = configHash.lo;
+	header.bakeConfigHashHi = configHash.hi;
+	header.generatorVersion = NAVCACHE_GENERATOR_VERSION;
 
 	std::vector<NavGenTileBlob> tileBlobs( entries.size() );
 	for ( size_t i = 0; i < entries.size(); i++ ) {

@@ -10,6 +10,9 @@ typedef struct {
 	int numVerts;
 	int *tris;      // numTris * 3 vertex indices
 	int numTris;
+	unsigned int bspHashLo;
+	unsigned int bspHashHi;
+	unsigned int bspSize;
 } navGeom_t;
 
 // AABB and outward face normals of one SURF_LADDER brush, quake space.

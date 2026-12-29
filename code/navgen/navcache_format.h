@@ -4,7 +4,8 @@
 #define __NAVCACHE_FORMAT_H
 
 static const int NAVCACHE_MAGIC = ( 'N' << 24 ) | ( 'G' << 16 ) | ( 'C' << 8 ) | '1';
-static const int NAVCACHE_VERSION = 6;
+static const int NAVCACHE_VERSION = 7;
+static const unsigned int NAVCACHE_GENERATOR_VERSION = 1;
 
 struct NavCacheHeader {
 	int magic;
@@ -22,6 +23,12 @@ struct NavCacheHeader {
 	float maxSimplificationError;
 	// added in version 3: jump/step-across links Recast can't connect as ordinary floor (see NavCacheOffMeshConn).
 	int numOffMeshConns;
+	unsigned int bspHashLo;
+	unsigned int bspHashHi;
+	unsigned int bspSize;
+	unsigned int bakeConfigHashLo;
+	unsigned int bakeConfigHashHi;
+	unsigned int generatorVersion;
 };
 
 struct NavCacheTileEntry {

@@ -516,7 +516,7 @@ void SV_BotInitCvars( void ) {
 	Cvar_Get( "bot_rocketjump", "1", 0 );           //enable rocket jumping
 	Cvar_Get( "bot_minplayers", "0", 0 );      //minimum players in a team or the game
 
-	Cvar_Get( "nav_autobake", "0", 0 );         //bake a class's navcache on the fly if it's missing/stale
+	Cvar_Get( "nav_autobake", "1", 0 );         //bake a class's navcache on the fly if it's missing/stale
 }
 
 /*

@@ -5,6 +5,7 @@
 #include "navgen_bspformat.h"
 #include "navgen_winding.h"
 #include "navgen_patch.h"
+#include "navcache_hash.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -223,6 +224,11 @@ int NavGen_LoadGeometryFromMemory( const unsigned char *data, int size, navGeom_
 	outGeom->tris = (int *)malloc( tris.size() * sizeof( int ) );
 	memcpy( outGeom->tris, tris.data(), tris.size() * sizeof( int ) );
 
+	NavCacheHash_t bspHash = NavCache_HashBytes( data, (size_t)size );
+	outGeom->bspHashLo = bspHash.lo;
+	outGeom->bspHashHi = bspHash.hi;
+	outGeom->bspSize = (unsigned int)size;
+
 	return qtrue;
 }
 
@@ -270,6 +276,7 @@ void NavGen_FreeGeometry( navGeom_t *geom ) {
 	geom->verts = NULL;
 	geom->tris = NULL;
 	geom->numVerts = geom->numTris = 0;
+	geom->bspHashLo = geom->bspHashHi = geom->bspSize = 0;
 }
 
 /*

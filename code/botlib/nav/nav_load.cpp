@@ -3,6 +3,7 @@
 #include "nav_local.h"
 #include "nav_public.h"
 #include "../../navgen/navcache_format.h"
+#include "../../navgen/navcache_hash.h"
 #include "../../navgen/navgen_geom.h"
 #include "../../navgen/navgen_bake.h"
 
@@ -13,6 +14,12 @@
 
 // most a jump link may climb: jump apex (~46) plus the 18 unit step-up; anything higher is only a drop.
 static const float NAV_OFFMESH_MAX_JUMP_UP = 64.0f;
+
+struct NavBspSource_t {
+	const unsigned char *data;
+	long size;
+	NavCacheHash_t hash;
+};
 
 extern "C" {
 #include "../../qcommon/q_shared.h"
@@ -154,28 +161,22 @@ runs the full Recast pipeline synchronously, so it can stall a cold map load for
 that hasn't been baked yet.
 =================
 */
-static bool Nav_AutoBakeClass( const char *mapname, const navGenClass_t *cls, const char *qpath ) {
-	char bspPath[MAX_QPATH];
-	snprintf( bspPath, sizeof( bspPath ), "maps/%s.bsp", mapname );
-
-	void *bspBuf = NULL;
-	long bspLen = FS_ReadFile( bspPath, &bspBuf );
-	if ( bspLen <= 0 || !bspBuf ) {
-		Com_Printf( "Nav_AutoBakeClass: could not read %s\n", bspPath );
+static bool Nav_AutoBakeClass( const NavBspSource_t *bsp, const navGenClass_t *cls, const char *qpath ) {
+	if ( !bsp || !bsp->data || bsp->size <= 0 ) {
+		Com_Printf( "Nav_AutoBakeClass: no BSP data for class %s\n", cls->name );
 		return false;
 	}
 
 	navGeom_t geom;
 	memset( &geom, 0, sizeof( geom ) );
 	std::vector<navLadder_t> ladders;
-	bool geomOk = NavGen_LoadGeometryFromMemory( (const unsigned char *)bspBuf, (int)bspLen, &geom, &ladders ) != 0;
-	FS_FreeFile( bspBuf );
+	bool geomOk = NavGen_LoadGeometryFromMemory( bsp->data, (int)bsp->size, &geom, &ladders ) != 0;
 	if ( !geomOk ) {
-		Com_Printf( "Nav_AutoBakeClass: no walkable geometry extracted from %s\n", bspPath );
+		Com_Printf( "Nav_AutoBakeClass: no walkable geometry extracted for class %s\n", cls->name );
 		return false;
 	}
 
-	Com_Printf( "Nav_AutoBakeClass: no cached navmesh for class %s, baking %s now (this can take a while)...\n", cls->name, bspPath );
+	Com_Printf( "Nav_AutoBakeClass: no matching navmesh for class %s, baking %s now (this can take a while)...\n", cls->name, qpath );
 
 	std::vector<unsigned char> bytes;
 	bool bakeOk = NavGen_BakeClassToBuffer( &geom, cls, bytes, ladders ) != 0;
@@ -190,14 +191,30 @@ static bool Nav_AutoBakeClass( const char *mapname, const navGenClass_t *cls, co
 	return true;
 }
 
+static bool NavCacheHeaderMatches( const NavCacheHeader &header, const NavBspSource_t *bsp, NavCacheHash_t configHash ) {
+	if ( header.magic != NAVCACHE_MAGIC || header.version != NAVCACHE_VERSION ||
+		 header.generatorVersion != NAVCACHE_GENERATOR_VERSION ) {
+		return false;
+	}
+	if ( !bsp || !bsp->data || bsp->size <= 0 ) {
+		return false;
+	}
+	if ( header.bspSize != (unsigned int)bsp->size ||
+		 header.bspHashLo != bsp->hash.lo || header.bspHashHi != bsp->hash.hi ) {
+		return false;
+	}
+	return header.bakeConfigHashLo == configHash.lo && header.bakeConfigHashHi == configHash.hi;
+}
+
 /*
 ============
 Nav_LoadClass
 ============
 */
-static bool Nav_LoadClass( const char *mapname, int classIndex ) {
+static bool Nav_LoadClass( const char *mapname, int classIndex, const NavBspSource_t *bsp ) {
 	const navGenClass_t *cls = &navGenClasses[classIndex];
 	NavData_t *data = &navData[classIndex];
+	NavCacheHash_t configHash = NavGen_BakeConfigHash( cls );
 
 	char qpath[MAX_QPATH];
 	snprintf( qpath, sizeof( qpath ), "maps/nav/%s_%s.navcache", mapname, cls->name );
@@ -207,17 +224,28 @@ static bool Nav_LoadClass( const char *mapname, int classIndex ) {
 
 	bool needsBake = len <= 0 || !buf;
 	if ( !needsBake ) {
-		NavCacheHeader peek;
-		memcpy( &peek, buf, sizeof( peek ) );
-		needsBake = ( peek.magic != NAVCACHE_MAGIC || peek.version != NAVCACHE_VERSION );
+		if ( len < (long)sizeof( NavCacheHeader ) ) {
+			needsBake = true;
+		} else {
+			NavCacheHeader peek;
+			memcpy( &peek, buf, sizeof( peek ) );
+			needsBake = !NavCacheHeaderMatches( peek, bsp, configHash );
+		}
 	}
 
-	if ( needsBake && Cvar_VariableIntegerValue( "nav_autobake" ) ) {
+	if ( needsBake ) {
+		if ( !Cvar_VariableIntegerValue( "nav_autobake" ) ) {
+			Com_Printf( "Nav_LoadClass: %s has no matching navcache (missing, stale, or incompatible)\n", qpath );
+			if ( buf ) {
+				FS_FreeFile( buf );
+			}
+			return false;
+		}
 		if ( buf ) {
 			FS_FreeFile( buf );
 			buf = NULL;
 		}
-		if ( Nav_AutoBakeClass( mapname, cls, qpath ) ) {
+		if ( Nav_AutoBakeClass( bsp, cls, qpath ) ) {
 			len = FS_ReadFile( qpath, &buf );
 		}
 	}
@@ -232,8 +260,8 @@ static bool Nav_LoadClass( const char *mapname, int classIndex ) {
 	memcpy( &header, cursor, sizeof( header ) );
 	cursor += sizeof( header );
 
-	if ( header.magic != NAVCACHE_MAGIC || header.version != NAVCACHE_VERSION ) {
-		Com_Printf( "Nav_LoadClass: %s has an unrecognized/stale navcache format, re-run navgen\n", qpath );
+	if ( !NavCacheHeaderMatches( header, bsp, configHash ) ) {
+		Com_Printf( "Nav_LoadClass: %s has an unrecognized/stale navcache for this BSP or bake config, re-run navgen\n", qpath );
 		FS_FreeFile( buf );
 		return false;
 	}
@@ -398,6 +426,18 @@ void Nav_LoadMap( const char *mapname ) {
 	// every tracked handle points at a cache we're about to delete below.
 	Nav_ClearObstacles();
 
+	char bspPath[MAX_QPATH];
+	snprintf( bspPath, sizeof( bspPath ), "maps/%s.bsp", mapname );
+	void *bspBuf = NULL;
+	long bspLen = FS_ReadFile( bspPath, &bspBuf );
+	NavBspSource_t bsp;
+	bsp.data = ( bspLen > 0 && bspBuf ) ? (const unsigned char *)bspBuf : NULL;
+	bsp.size = bsp.data ? bspLen : 0;
+	bsp.hash = bsp.data ? NavCache_HashBytes( bsp.data, (size_t)bspLen ) : NavCache_HashInit();
+	if ( !bsp.data ) {
+		Com_Printf( "Nav_LoadMap: could not read %s; navmesh caches cannot be validated\n", bspPath );
+	}
+
 	for ( int i = 0; i < NAV_MAX_CLASSES; i++ ) {
 		NavData_t *data = &navData[i];
 		if ( data->crowd ) {
@@ -411,6 +451,9 @@ void Nav_LoadMap( const char *mapname ) {
 		delete data->meshProcess;
 		memset( data, 0, sizeof( *data ) );
 
-		Nav_LoadClass( mapname, i );
+		Nav_LoadClass( mapname, i, &bsp );
+	}
+	if ( bspBuf ) {
+		FS_FreeFile( bspBuf );
 	}
 }
