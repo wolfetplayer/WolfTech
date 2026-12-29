@@ -1549,7 +1549,8 @@ void G_RunMissile( gentity_t *ent ) {
 	// Ridah, make AI aware of this danger
 	// DHM - Nerve :: Only in single player
 	// misc_landmine (self-parented) is a deliberate trap -- don't let AI path around it
-	if ( g_gametype.integer <= GT_SINGLE_PLAYER && !( ent->s.weapon == WP_LANDMINE && ent->parent == ent ) ) {
+	if ( ( g_gametype.integer <= GT_SINGLE_PLAYER || g_gametype.integer == GT_COOP_SURVIVAL ) &&
+		 !( ent->s.weapon == WP_LANDMINE && ent->parent == ent ) ) {
 		AICast_CheckDangerousEntity( ent, DANGER_MISSILE, ent->splashRadius, 0.1, 1.0, qtrue );
 	}
 
@@ -2776,5 +2777,4 @@ gentity_t *fire_mortar( gentity_t *self, vec3_t start, vec3_t dir ) {
 
 	return bolt;
 }
-
 

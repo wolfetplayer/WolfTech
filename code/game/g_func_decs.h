@@ -1512,6 +1512,7 @@ extern char * AIFunc_ChaseGoalIdleStart ( cast_state_t * cs , int entitynum , fl
 extern char * AIFunc_ChaseGoalIdle ( cast_state_t * cs ) ;
 extern char * AIFunc_HuntStart ( cast_state_t * cs , int entitynum , qboolean huntAll ) ;
 extern char * AIFunc_Hunt ( cast_state_t * cs ) ;
+extern char * AIFunc_HuntTactical ( cast_state_t * cs ) ;
 extern char * AIFunc_InspectAudibleEventStart ( cast_state_t * cs , int entnum ) ;
 extern char * AIFunc_InspectAudibleEvent ( cast_state_t * cs ) ;
 extern char * AIFunc_InspectBulletImpactStart ( cast_state_t * cs ) ;
@@ -1582,6 +1583,7 @@ extern qboolean AICast_AllowFlameDamage ( int entNum ) ;
 extern qboolean AICast_HasFiredWeapon ( int entNum , int weapon ) ;
 extern void AICast_CheckDangerousEntity ( gentity_t * ent , int dangerFlags , float dangerDist , float tacticalLevel , float aggressionLevel , qboolean hurtFriendly ) ;
 extern int AICast_SafeMissileFire ( gentity_t * ent , int duration , int enemyNum , vec3_t enemyPos , int selfNum , vec3_t endPos ) ;
+extern qboolean AICast_UsesTacticalGrenades ( cast_state_t * cs ) ;
 extern qboolean AICast_WantToRetreat ( cast_state_t * cs ) ;
 extern float AICast_GetAccuracy ( int entnum ) ;
 extern qboolean AICast_StopAndAttack ( cast_state_t * cs ) ;

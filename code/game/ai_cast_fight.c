@@ -996,7 +996,7 @@ qboolean AICast_WeaponUsable( cast_state_t *cs, int weaponNum ) {
 			return qtrue;   // always usable
 			break;
 		case AICHAR_BLACKGUARD:
-			delay = 5000;
+			delay = 3500;
 			if ( dist < 0 || dist > BLACKGUARD_MELEE_RANGE ) {
 				return qfalse;
 			}
@@ -2109,29 +2109,27 @@ int AICast_SafeMissileFire( gentity_t *ent, int duration, int enemyNum, vec3_t e
 
 	// at end of life, so do radius damage
 	rval = ( Distance( org, enemyPos ) < ent->splashRadius ) && AICast_VisibleFromPos( org, ent->s.number, enemyPos, enemyNum, qfalse );
-	if ( rval ) {
-		// don't hurt ourselves
-		if ( Distance( org, g_entities[selfNum].r.currentOrigin ) < ent->splashRadius * 1.5 ) {
-			return -1;
+	// don't hurt ourselves
+	if ( Distance( org, g_entities[selfNum].r.currentOrigin ) < ent->splashRadius * 1.5 ) {
+		return -1;
+	}
+	// make sure we don't injure a friendly
+	for ( trav = g_entities; trav < g_entities + g_maxclients.integer; trav++ ) {
+		if ( !trav->inuse ) {
+			continue;
 		}
-		// make sure we don't injure a friendly
-		for ( trav = g_entities; trav < g_entities + g_maxclients.integer; trav++ ) {
-			if ( !trav->inuse ) {
-				continue;
-			}
-			if ( !trav->client ) {
-				continue;
-			}
-			if ( trav->health <= 0 ) {
-				continue;
-			}
-			if ( trav->s.number == selfNum ) {
-				continue;
-			}
-			if ( AICast_SameTeam( AICast_GetCastState( selfNum ), trav->s.number ) ) {
-				if ( Distance( org, trav->r.currentOrigin ) < ent->splashRadius ) {
-					return -1;
-				}
+		if ( !trav->client ) {
+			continue;
+		}
+		if ( trav->health <= 0 ) {
+			continue;
+		}
+		if ( trav->s.number == selfNum ) {
+			continue;
+		}
+		if ( AICast_SameTeam( AICast_GetCastState( selfNum ), trav->s.number ) ) {
+			if ( Distance( org, trav->r.currentOrigin ) < ent->splashRadius ) {
+				return -1;
 			}
 		}
 	}
@@ -2159,8 +2157,11 @@ void AICast_CheckDangerousEntity( gentity_t *ent, int dangerFlags, float dangerD
 	float dist;
 
 
-	if (g_gametype.integer == GT_COOP_SURVIVAL) {
-		return; // don't do this in survival mode
+	if ( g_gametype.integer == GT_COOP_SURVIVAL ) {
+		if ( !( dangerFlags & DANGER_MISSILE ) ||
+			 ( ent->s.weapon != WP_GRENADE_LAUNCHER && ent->s.weapon != WP_GRENADE_PINEAPPLE ) ) {
+			return;
+		}
 	}
 	//
 	//
@@ -2194,6 +2195,9 @@ void AICast_CheckDangerousEntity( gentity_t *ent, int dangerFlags, float dangerD
 		}
 		if ( !cs->bs ) {  // not an AI, they should look out for themselves
 			continue;
+		}
+		if ( g_gametype.integer == GT_COOP_SURVIVAL && !AICast_UsesTacticalGrenades( cs ) ) {
+			continue;   // only tactical humans react to grenades in survival
 		}
 		if ( cs->castScriptStatus.scriptNoSightTime >= level.time ) {
 			continue;       // absolutely no sight (or hear) information allowed

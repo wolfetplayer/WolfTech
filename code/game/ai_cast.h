@@ -315,6 +315,14 @@ typedef enum
 	MSTYPE_TEMPORARY,
 	MSTYPE_PERMANENT
 } movestateType_t;
+
+typedef enum
+{
+	HUNT_PHASE_APPROACH = 0,
+	HUNT_PHASE_ENGAGE,
+	HUNT_PHASE_COVER,
+	HUNT_PHASE_REPOSITION
+} huntPhase_t;
 //
 //
 typedef struct aicast_checkattack_cache_s
@@ -406,6 +414,13 @@ typedef struct cast_state_s
 	int huntSightTime;
 	int huntBlockedEnt;         // target we could not path to, skipped until huntBlockedTime
 	int huntBlockedTime;
+	huntPhase_t huntPhase;
+	int huntPhaseTime;
+	int huntNextCoverTime;
+	int huntNextSpotTime;
+	int huntNoAttackStart;
+	int huntMeleeTime;
+	vec3_t huntGoal;
 
 	int leaderNum;              // entnum of player we are following
 
@@ -650,6 +665,8 @@ char    *AIFunc_IdleStart( cast_state_t *cs );
 char    *AIFunc_ChaseGoalIdleStart( cast_state_t *cs, int entitynum, float reachdist );
 char    *AIFunc_ChaseGoalStart( cast_state_t *cs, int entitynum, float reachdist, qboolean slowApproach );
 char    *AIFunc_HuntStart( cast_state_t *cs, int entitynum, qboolean huntAll );
+char    *AIFunc_Hunt( cast_state_t *cs );
+char    *AIFunc_HuntTactical( cast_state_t *cs );
 char    *AIFunc_BattleChaseStart( cast_state_t *cs );
 char    *AIFunc_BattleStart( cast_state_t *cs );
 char    *AIFunc_DoorMarkerStart( cast_state_t *cs, int doornum, int markernum );
@@ -715,6 +732,7 @@ float   AICast_GetWeaponSoundRange( int weapon );
 qboolean AICast_StopAndAttack( cast_state_t *cs );
 qboolean AICast_WantToRetreat( cast_state_t *cs );
 int     AICast_SafeMissileFire( gentity_t *ent, int duration, int enemyNum, vec3_t enemyPos, int selfNum, vec3_t endPos );
+qboolean AICast_UsesTacticalGrenades( cast_state_t *cs );
 void    AIChar_AttackSound( cast_state_t *cs );
 qboolean AICast_GotEnoughAmmoForWeapon( cast_state_t *cs, int weapon );
 qboolean AICast_HostileEnemy( cast_state_t *cs, int enemynum );

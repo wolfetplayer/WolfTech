@@ -74,8 +74,13 @@ char *AIFunc_BattleChase( cast_state_t *cs );
 char *AIFunc_Battle( cast_state_t *cs );
 char *AIFunc_BattleRollStart( cast_state_t *cs, vec3_t vec );
 char *AIFunc_BattleDiveStart( cast_state_t *cs, vec3_t vec );
+char *AIFunc_HuntTactical( cast_state_t *cs );
 
 static bot_moveresult_t *moveresult;
+
+static qboolean AICast_InHunt( cast_state_t *cs ) {
+	return cs->aifunc == AIFunc_Hunt || cs->aifunc == AIFunc_HuntTactical;
+}
 
 /*
 ============
@@ -1932,6 +1937,59 @@ char *AIFunc_ChaseGoalStart( cast_state_t *cs, int entitynum, float reachdist, q
 #define HUNT_HOLD_SLACK     64
 #define HUNT_MELEE_DIST     40
 #define HUNT_MAX_HOLD_TIME  5000
+#define HUNT_TACTICAL_MAX_COVER     1
+#define HUNT_TACTICAL_GOAL_SPACING  96.0f
+#define HUNT_TACTICAL_GOAL_REACHED  24.0f
+#define HUNT_TACTICAL_MAX_HOLD_TIME 7000
+#define HUNT_TACTICAL_NO_ATTACK_TIME 2000
+#define HUNT_TACTICAL_MELEE_RUSH_TIME 2500
+#define HUNT_TACTICAL_MELEE_RUSH_RANGE 350.0f
+
+static qboolean AICast_IsTacticalHunter( cast_state_t *cs ) {
+	switch ( cs->aiCharacter ) {
+	case AICHAR_SOLDIER:
+	case AICHAR_TRENCH:
+	case AICHAR_ELITEGUARD:
+	case AICHAR_BLACKGUARD:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+qboolean AICast_UsesTacticalGrenades( cast_state_t *cs ) {
+	return ( g_gametype.integer == GT_COOP_SURVIVAL && AICast_IsTacticalHunter( cs ) );
+}
+
+/*
+============
+AICast_GrenadeKickSafe
+
+Requires enough time to reach the grenade, play the kick, and let it clear.
+============
+*/
+static qboolean AICast_GrenadeKickSafe( cast_state_t *cs, gentity_t *danger, vec3_t kickPos ) {
+	float dist, speed;
+	int remaining, travelTime;
+
+	if ( !danger || !danger->inuse ) {
+		return qfalse;
+	}
+
+	remaining = danger->nextthink - level.time;
+	if ( remaining <= 0 ) {
+		return qfalse;
+	}
+
+	speed = cs->attributes[RUNNING_SPEED] * 0.8f;
+	if ( speed < 1.0f ) {
+		speed = 1.0f;
+	}
+
+	dist = VectorDistance( cs->bs->origin, kickPos );
+	travelTime = (int)( dist / speed * 1000.0f );
+	return ( remaining > travelTime + 1500 );
+}
 
 /*
 ============
@@ -2037,8 +2095,8 @@ static float AICast_HuntHoldDist( cast_state_t *cs ) {
 ============
 AIFunc_Hunt
 
-Hunts living coop players: closes in along the nav route, stops to shoot once it has a shot inside its hold
-distance, and keeps pressing forward when it can't see them or has held too long.
+Primitive hunt for monsters: closes in along the nav route, stops to shoot once it has a shot inside
+its hold distance, and keeps pressing forward when it can't see them or has held too long.
 ============
 */
 char *AIFunc_Hunt( cast_state_t *cs ) {
@@ -2261,12 +2319,616 @@ char *AIFunc_Hunt( cast_state_t *cs ) {
 
 /*
 ============
+AICast_HuntTacticalCoverAvailable
+
+Keeps only one squad member in cover at a time; the rest stay on the pressure timer.
+============
+*/
+static qboolean AICast_HuntTacticalCoverAvailable( cast_state_t *cs ) {
+	int i, inCover = 0;
+
+	for ( i = 0; i < g_maxclients.integer; i++ ) {
+		gentity_t *other = &g_entities[i];
+		cast_state_t *ocs;
+
+		if ( i == cs->entityNum || !other->inuse || !other->client || other->health <= 0 ||
+			 !( other->r.svFlags & SVF_CASTAI ) ||
+			 other->aiTeam != g_entities[cs->entityNum].aiTeam ) {
+			continue;
+		}
+
+		ocs = AICast_GetCastState( i );
+		if ( !ocs || !ocs->bs || ocs->enemyNum != cs->enemyNum ) {
+			continue;
+		}
+
+		if ( ocs->aifunc == AIFunc_HuntTactical && ocs->huntPhase == HUNT_PHASE_COVER ) {
+			inCover++;
+		}
+	}
+
+	return ( inCover < HUNT_TACTICAL_MAX_COVER );
+}
+
+/*
+============
+AICast_HuntTacticalGoalUsed
+
+Avoids two hunters choosing the same cover/attack spot against the same target.
+============
+*/
+static qboolean AICast_HuntTacticalGoalUsed( cast_state_t *cs, vec3_t goal ) {
+	int i;
+
+	for ( i = 0; i < g_maxclients.integer; i++ ) {
+		gentity_t *other = &g_entities[i];
+		cast_state_t *ocs;
+
+		if ( i == cs->entityNum || !other->inuse || !other->client || other->health <= 0 ||
+			 !( other->r.svFlags & SVF_CASTAI ) ||
+			 other->aiTeam != g_entities[cs->entityNum].aiTeam ) {
+			continue;
+		}
+
+		ocs = AICast_GetCastState( i );
+		if ( !ocs || !ocs->bs || ocs->enemyNum != cs->enemyNum ||
+			 ocs->aifunc != AIFunc_HuntTactical ) {
+			continue;
+		}
+
+		if ( ( ocs->huntPhase == HUNT_PHASE_COVER || ocs->huntPhase == HUNT_PHASE_REPOSITION ) &&
+			 VectorLength( ocs->huntGoal ) > 1.0f &&
+			 Distance( ocs->huntGoal, goal ) < HUNT_TACTICAL_GOAL_SPACING ) {
+			return qtrue;
+		}
+	}
+
+	return qfalse;
+}
+
+/*
+============
+AICast_HuntTacticalFindSpot
+
+Selects a firing position that is not already claimed by a nearby hunter.
+============
+*/
+static qboolean AICast_HuntTacticalFindSpot( cast_state_t *cs, vec3_t targetPos ) {
+	vec3_t spot;
+
+	cs->huntNextSpotTime = level.time + 2500 + rand() % 2000;
+
+	if ( !trap_Nav_FindAttackSpot( cs->bs->origin, targetPos, 0.0f, 640.0f, spot ) ) {
+		return qfalse;
+	}
+
+	if ( Distance( spot, cs->bs->origin ) < 48.0f || AICast_HuntTacticalGoalUsed( cs, spot ) ) {
+		return qfalse;
+	}
+
+	VectorCopy( spot, cs->huntGoal );
+	cs->huntPhase = HUNT_PHASE_REPOSITION;
+	cs->huntPhaseTime = level.time + 2200 + rand() % 1600;
+	cs->huntHoldStart = 0;
+	cs->huntNoAttackStart = 0;
+	return qtrue;
+}
+
+/*
+============
+AICast_HuntTacticalTakeCover
+
+Starts a short cover move. Cover is deliberately capped so the squad keeps advancing.
+============
+*/
+static qboolean AICast_HuntTacticalTakeCover( cast_state_t *cs, vec3_t targetPos ) {
+	vec3_t cover;
+
+	cs->huntNextCoverTime = level.time + 4000 + rand() % 3000;
+
+	if ( !AICast_HuntTacticalCoverAvailable( cs ) ) {
+		return qfalse;
+	}
+
+	if ( !AICast_GetTakeCoverPos( cs, cs->enemyNum, targetPos, cover ) ) {
+		return qfalse;
+	}
+
+	if ( AICast_HuntTacticalGoalUsed( cs, cover ) ) {
+		return qfalse;
+	}
+
+	VectorCopy( cover, cs->huntGoal );
+	cs->huntPhase = HUNT_PHASE_COVER;
+	cs->huntPhaseTime = 0;
+	cs->huntHoldStart = 0;
+	cs->huntNoAttackStart = 0;
+	cs->attackcrouch_time = 0;
+	return qtrue;
+}
+
+/*
+============
+AICast_HuntTacticalCanFlush
+
+Uses grenades when the player is not directly attackable, subject to cooldowns.
+============
+*/
+static qboolean AICast_HuntTacticalCanFlush( cast_state_t *cs, float dist ) {
+	if ( !AICast_UsesTacticalGrenades( cs ) ) {
+		return qfalse;
+	}
+	if ( cs->dangerEntityValidTime >= level.time ) {
+		return qfalse;
+	}
+	if ( cs->bs->cur_ps.weaponstate == WEAPON_RELOADING ||
+		 cs->bs->cur_ps.weaponstate == WEAPON_RAISING_TORELOAD ||
+		 cs->bs->cur_ps.weaponstate == WEAPON_DROPPING_TORELOAD ) {
+		return qfalse;
+	}
+	if ( dist < 180.0f || dist > 1400.0f ) {
+		return qfalse;
+	}
+	if ( cs->startGrenadeFlushTime >= level.time - 3000 ) {
+		return qfalse;
+	}
+	if ( !( lastGrenadeFlush > level.time || lastGrenadeFlush < level.time - 7000 ) ) {
+		return qfalse;
+	}
+	if ( cs->castScriptStatus.castScriptEventIndex >= 0 ||
+		 ( cs->weaponNum && ( cs->castScriptStatus.scriptFlags & SFL_NOCHANGEWEAPON ) ) ) {
+		return qfalse;
+	}
+
+	if ( COM_BitCheck( cs->bs->cur_ps.weapons, WP_GRENADE_LAUNCHER ) &&
+		 AICast_GotEnoughAmmoForWeapon( cs, WP_GRENADE_LAUNCHER ) ) {
+		return qtrue;
+	}
+	if ( COM_BitCheck( cs->bs->cur_ps.weapons, WP_GRENADE_PINEAPPLE ) &&
+		 AICast_GotEnoughAmmoForWeapon( cs, WP_GRENADE_PINEAPPLE ) ) {
+		return qtrue;
+	}
+
+	return qfalse;
+}
+
+/*
+============
+AIFunc_HuntTactical
+
+Tactical hunt for armed human enemies. It keeps the primitive hunt's full target
+tracking and pressure, but cycles through cover and attack-spot repositioning.
+============
+*/
+char *AIFunc_HuntTactical( cast_state_t *cs ) {
+	gentity_t *ent, *target;
+	vec3_t dest;
+	float dist;
+	qboolean canAttack, needCover, reloading;
+
+	ent = &g_entities[cs->entityNum];
+
+	if ( cs->dangerEntityValidTime >= level.time ) {
+		qboolean grenadeDanger = qfalse;
+
+		if ( cs->dangerEntity >= 0 && cs->dangerEntity < level.num_entities ) {
+			gentity_t *danger = &g_entities[cs->dangerEntity];
+			grenadeDanger = ( danger->s.weapon == WP_GRENADE_LAUNCHER ||
+							  danger->s.weapon == WP_GRENADE_PINEAPPLE );
+		}
+
+		if ( AICast_GetTakeCoverPos( cs, cs->dangerEntity, cs->dangerEntityPos, cs->takeCoverPos ) ) {
+			cs->takeCoverTime = cs->dangerEntityValidTime + 1000;
+			cs->attackcrouch_time = 0;
+			cs->movestate = MS_DEFAULT;
+			cs->movestateType = MSTYPE_NONE;
+			return AIFunc_AvoidDangerStart( cs );
+		}
+		if ( grenadeDanger && AICast_UsesTacticalGrenades( cs ) ) {
+			if ( !AICast_GetAvoid( cs, NULL, cs->takeCoverPos, qtrue, cs->dangerEntity ) ) {
+				VectorCopy( cs->bs->origin, cs->takeCoverPos );
+			}
+			cs->takeCoverTime = cs->dangerEntityValidTime + 1000;
+			cs->attackcrouch_time = 0;
+			cs->movestate = MS_DEFAULT;
+			cs->movestateType = MSTYPE_NONE;
+			return AIFunc_AvoidDangerStart( cs );
+		}
+	}
+
+	if ( cs->doorMarkerTime > level.time - 100 ) {
+		return AIFunc_DoorMarkerStart( cs, cs->doorMarkerDoor, cs->doorMarkerNum );
+	}
+
+	if ( AICast_Defend_Update( cs ) ) {
+		return NULL;
+	}
+
+	if ( cs->huntAll && cs->huntRetargetTime < level.time ) {
+		int pick = AICast_HuntPickTarget( cs );
+
+		cs->huntRetargetTime = level.time + ( pick >= 0 ? HUNT_RETARGET_TIME : 500 );
+		if ( pick != cs->followEntity ) {
+			cs->followEntity = pick;
+			cs->huntDistTime = 0;
+			cs->huntHoldStart = 0;
+			cs->huntPhase = HUNT_PHASE_APPROACH;
+			cs->huntPhaseTime = 0;
+			cs->huntNextCoverTime = 0;
+			cs->huntNextSpotTime = 0;
+			cs->huntNoAttackStart = 0;
+			cs->huntMeleeTime = 0;
+			VectorClear( cs->huntGoal );
+		}
+	}
+
+	if ( cs->followEntity < 0 ) {
+		return NULL;
+	}
+
+	target = &g_entities[cs->followEntity];
+	if ( !AICast_HuntValidTarget( target ) ) {
+		if ( !cs->huntAll ) {
+			cs->enemyNum = -1;
+			return AIFunc_IdleStart( cs );
+		}
+		cs->followEntity = -1;
+		cs->enemyNum = -1;
+		cs->huntRetargetTime = 0;
+		cs->huntPhase = HUNT_PHASE_APPROACH;
+		cs->huntPhaseTime = 0;
+		cs->huntNoAttackStart = 0;
+		cs->huntMeleeTime = 0;
+		VectorClear( cs->huntGoal );
+		return NULL;
+	}
+
+	VectorCopy( target->client->ps.origin, dest );
+	dist = Distance( cs->bs->origin, dest );
+
+	cs->enemyNum = target->s.number;
+	if ( cs->aiState < AISTATE_COMBAT ) {
+		AICast_StateChange( cs, AISTATE_COMBAT );
+	}
+
+	// Tactical hunters still track the player fully; only the fighting style changes.
+	if ( cs->huntSightTime < level.time - 200 ) {
+		cs->huntSightTime = level.time;
+		if ( AICast_VisibleFromPos( ent->client->ps.origin, cs->entityNum, dest, target->s.number, qfalse ) ) {
+			AICast_UpdateVisibility( ent, target, qtrue, qtrue );
+		}
+	}
+
+	if ( cs->huntDistTime < level.time ) {
+		cs->followDist = AICast_HuntHoldDist( cs );
+		cs->huntDistTime = level.time + 3000 + rand() % 3000;
+	}
+
+	canAttack = AICast_CheckAttack( cs, cs->enemyNum, qfalse );
+
+	if ( !canAttack && AICast_HuntTacticalCanFlush( cs, dist ) ) {
+		return AIFunc_GrenadeFlushStart( cs );
+	}
+
+	reloading = ( cs->bs->cur_ps.weaponstate == WEAPON_RELOADING ||
+				  cs->bs->cur_ps.weaponstate == WEAPON_RAISING_TORELOAD ||
+				  cs->bs->cur_ps.weaponstate == WEAPON_DROPPING_TORELOAD );
+	needCover = ( cs->lastPain > level.time - 1200 ) || reloading;
+	if ( cs->bs->cur_ps.weapon > WP_NONE && cs->bs->cur_ps.weapon < WP_NUM_WEAPONS ) {
+		int clip = cs->bs->cur_ps.ammoclip[BG_FindClipForWeapon( cs->bs->cur_ps.weapon )];
+		int maxclip = ammoTable[cs->bs->cur_ps.weapon].maxclip;
+
+		if ( maxclip > 0 && clip < maxclip / 2 ) {
+			needCover = qtrue;
+		}
+	}
+
+	if ( cs->aiCharacter == AICHAR_BLACKGUARD && cs->aifuncAttack1 &&
+		 COM_BitCheck( cs->bs->cur_ps.weapons, WP_MONSTER_ATTACK1 ) ) {
+		if ( cs->huntMeleeTime && ( cs->huntMeleeTime < level.time || needCover ) ) {
+			qboolean interrupted = ( cs->huntMeleeTime >= level.time );
+
+			cs->huntMeleeTime = 0;
+			cs->weaponFireTimes[WP_MONSTER_ATTACK1] = level.time;
+			cs->huntDistTime = 0;
+			if ( interrupted && cs->huntPhase == HUNT_PHASE_APPROACH ) {
+				cs->huntPhase = HUNT_PHASE_ENGAGE;
+			}
+		} else if ( !cs->huntMeleeTime && !needCover && dist < HUNT_TACTICAL_MELEE_RUSH_RANGE &&
+					cs->weaponFireTimes[WP_MONSTER_ATTACK1] < level.time - 3500 ) {
+			cs->huntMeleeTime = level.time + HUNT_TACTICAL_MELEE_RUSH_TIME;
+			cs->followDist = BLACKGUARD_MELEE_RANGE - 8;
+			cs->huntDistTime = cs->huntMeleeTime + 500;
+			cs->huntPhase = HUNT_PHASE_APPROACH;
+			cs->huntHoldStart = 0;
+			cs->huntNoAttackStart = 0;
+			VectorClear( cs->huntGoal );
+		}
+	}
+
+	switch ( cs->huntPhase ) {
+	case HUNT_PHASE_APPROACH:
+		if ( canAttack && dist <= cs->followDist + HUNT_HOLD_SLACK ) {
+			if ( cs->huntMeleeTime > level.time && dist > BLACKGUARD_MELEE_RANGE ) {
+				break;
+			}
+			if ( cs->huntMeleeTime < level.time && cs->huntNextCoverTime < level.time &&
+				 AICast_HuntTacticalTakeCover( cs, dest ) ) {
+				break;
+			}
+			cs->huntPhase = HUNT_PHASE_ENGAGE;
+			cs->huntPhaseTime = 0;
+			cs->huntHoldStart = 0;
+			cs->huntNoAttackStart = 0;
+		}
+		break;
+
+	case HUNT_PHASE_ENGAGE:
+		if ( canAttack && dist > cs->followDist + HUNT_HOLD_SLACK ) {
+			cs->huntPhase = HUNT_PHASE_APPROACH;
+			cs->huntHoldStart = 0;
+			cs->huntNoAttackStart = 0;
+			break;
+		}
+
+		if ( needCover && cs->huntNextCoverTime < level.time &&
+			 AICast_HuntTacticalTakeCover( cs, dest ) ) {
+			break;
+		}
+
+		if ( !canAttack ) {
+			cs->huntHoldStart = 0;
+
+			// Reloading is done in place when no cover is available.
+			if ( reloading ) {
+				cs->huntNoAttackStart = 0;
+				break;
+			}
+
+			if ( !cs->huntNoAttackStart ) {
+				cs->huntNoAttackStart = level.time;
+			} else if ( level.time - cs->huntNoAttackStart > HUNT_TACTICAL_NO_ATTACK_TIME ) {
+				if ( cs->huntNextSpotTime < level.time && AICast_HuntTacticalFindSpot( cs, dest ) ) {
+					break;
+				}
+				cs->huntPhase = HUNT_PHASE_APPROACH;
+				cs->huntNoAttackStart = 0;
+			}
+			break;
+		}
+
+		cs->huntNoAttackStart = 0;
+
+		if ( !cs->huntHoldStart ) {
+			cs->huntHoldStart = level.time;
+		} else if ( level.time - cs->huntHoldStart > HUNT_TACTICAL_MAX_HOLD_TIME ) {
+			cs->followDist *= 0.6f;
+			if ( cs->followDist < HUNT_MELEE_DIST ) {
+				cs->followDist = HUNT_MELEE_DIST;
+			}
+			cs->huntHoldStart = 0;
+			cs->huntPhase = HUNT_PHASE_APPROACH;
+		}
+		break;
+
+	case HUNT_PHASE_COVER:
+		if ( canAttack || reloading ) {
+			cs->huntNoAttackStart = 0;
+		} else if ( !cs->huntNoAttackStart ) {
+			cs->huntNoAttackStart = level.time;
+		} else if ( level.time - cs->huntNoAttackStart > HUNT_TACTICAL_NO_ATTACK_TIME ) {
+			cs->huntNextCoverTime = level.time + 3000 + rand() % 2000;
+			cs->huntHoldStart = 0;
+			cs->attackcrouch_time = 0;
+			VectorClear( cs->huntGoal );
+
+			if ( cs->huntNextSpotTime < level.time && AICast_HuntTacticalFindSpot( cs, dest ) ) {
+				break;
+			}
+
+			cs->huntPhase = HUNT_PHASE_APPROACH;
+			cs->huntNoAttackStart = 0;
+		}
+		break;
+
+	case HUNT_PHASE_REPOSITION:
+		if ( cs->huntPhaseTime < level.time ||
+			 Distance( cs->huntGoal, cs->bs->origin ) < HUNT_TACTICAL_GOAL_REACHED ) {
+			cs->huntPhase = canAttack ? HUNT_PHASE_ENGAGE : HUNT_PHASE_APPROACH;
+			cs->huntPhaseTime = level.time + 1400 + rand() % 1200;
+			cs->huntHoldStart = 0;
+			cs->huntNoAttackStart = 0;
+			VectorClear( cs->huntGoal );
+		}
+		break;
+	}
+
+	if ( ( cs->huntPhase == HUNT_PHASE_ENGAGE || cs->huntPhase == HUNT_PHASE_COVER ) &&
+		 canAttack &&
+		 ( cs->aiFlags & ( AIFL_ROLL_ANIM | AIFL_DIVE_ANIM ) ) &&
+		 cs->attributes[TACTICAL] > 0.5 &&
+		 ent->client->ps.weapon &&
+		 ent->client->ps.groundEntityNum == ENTITYNUM_WORLD &&
+		 !( cs->aiCharacter == AICHAR_BLACKGUARD && dist <= BLACKGUARD_MELEE_RANGE &&
+			cs->aifuncAttack1 && COM_BitCheck( cs->bs->cur_ps.weapons, WP_MONSTER_ATTACK1 ) &&
+			cs->weaponFireTimes[WP_MONSTER_ATTACK1] < level.time - 3500 ) &&
+		 ( !cs->lastRollMove || cs->lastRollMove < level.time - 3000 ) &&
+		 VectorLength( cs->bs->cur_ps.velocity ) < 1 ) {
+		vec3_t aim, enemyVec, right, dir;
+		gentity_t *enemy = &g_entities[cs->enemyNum];
+
+		AngleVectors( enemy->client->ps.viewangles, aim, right, NULL );
+		VectorSubtract( cs->bs->origin, enemy->r.currentOrigin, enemyVec );
+		VectorNormalize( enemyVec );
+
+		if ( DotProduct( aim, enemyVec ) > 0.95 ) {
+			if ( level.time % 200 < 100 ) {
+				VectorNegate( right, dir );
+			} else {
+				VectorCopy( right, dir );
+			}
+
+			cs->lastRollMove = level.time;
+			if ( cs->aiFlags & AIFL_ROLL_ANIM ) {
+				return AIFunc_BattleRollStart( cs, dir );
+			}
+			return AIFunc_BattleDiveStart( cs, dir );
+		}
+	}
+
+	switch ( cs->huntPhase ) {
+	case HUNT_PHASE_APPROACH:
+		moveresult = AICast_MoveToPos( cs, dest, target->s.number );
+
+		if ( moveresult && moveresult->failure && cs->huntAll ) {
+			cs->huntBlockedEnt = cs->followEntity;
+			cs->huntBlockedTime = level.time + 3000;
+			cs->huntRetargetTime = 0;
+		}
+
+		if ( canAttack && dist < cs->followDist + 150.0f ) {
+			cs->speedScale = AICast_SpeedScaleForDistance( cs, dist, cs->followDist );
+		}
+
+		break;
+
+	case HUNT_PHASE_ENGAGE: {
+		char *specialAttack = NULL;
+
+		if ( canAttack && ( cs->aifuncAttack1 || cs->aifuncAttack2 || cs->aifuncAttack3 ) ) {
+			AICast_AimAtEnemy( cs );
+
+			if ( fabs( AngleDifference( cs->ideal_viewangles[YAW], cs->viewangles[YAW] ) ) < 10 ) {
+				int lastweap;
+
+				AICast_ChooseWeapon( cs, qtrue );
+
+				if ( cs->weaponNum == WP_MONSTER_ATTACK1 && cs->aifuncAttack1 && AICast_CheckAttack( cs, cs->enemyNum, qfalse ) ) {
+					specialAttack = cs->aifuncAttack1( cs );
+				} else if ( cs->weaponNum == WP_MONSTER_ATTACK2 && cs->aifuncAttack2 && AICast_CheckAttack( cs, cs->enemyNum, qfalse ) ) {
+					specialAttack = cs->aifuncAttack2( cs );
+				} else if ( cs->weaponNum == WP_MONSTER_ATTACK3 && cs->aifuncAttack3 && AICast_CheckAttack( cs, cs->enemyNum, qfalse ) ) {
+					specialAttack = cs->aifuncAttack3( cs );
+				}
+
+				if ( specialAttack ) {
+					return specialAttack;
+				}
+
+				lastweap = cs->weaponNum;
+				AICast_ChooseWeapon( cs, qfalse );
+				if ( cs->weaponNum != lastweap ) {
+					cs->weaponFireTimes[lastweap] = level.time;
+				}
+			}
+		}
+		break;
+	}
+
+	case HUNT_PHASE_COVER:
+		if ( Distance( cs->huntGoal, cs->bs->origin ) > HUNT_TACTICAL_GOAL_REACHED ) {
+			moveresult = AICast_MoveToPos( cs, cs->huntGoal, -1 );
+
+			if ( moveresult && ( moveresult->failure || moveresult->blocked ) ) {
+				cs->huntNextCoverTime = level.time + 3000 + rand() % 2000;
+				cs->huntPhase = canAttack ? HUNT_PHASE_ENGAGE : HUNT_PHASE_APPROACH;
+				cs->huntPhaseTime = level.time + 800 + rand() % 800;
+				cs->huntHoldStart = 0;
+				cs->huntNoAttackStart = 0;
+				cs->attackcrouch_time = 0;
+				VectorClear( cs->huntGoal );
+			} else {
+				cs->speedScale = AICast_SpeedScaleForDistance( cs,
+					Distance( cs->huntGoal, cs->bs->origin ), 0.0f );
+			}
+		} else if ( cs->attributes[ATTACK_CROUCH] > 0.1 || cs->crouchHideFlag ) {
+			cs->attackcrouch_time = level.time + 800;
+		}
+		break;
+
+	case HUNT_PHASE_REPOSITION:
+		moveresult = AICast_MoveToPos( cs, cs->huntGoal, -1 );
+
+		if ( moveresult && ( moveresult->failure || moveresult->blocked ) ) {
+			cs->huntPhase = HUNT_PHASE_APPROACH;
+			cs->huntHoldStart = 0;
+			cs->huntNoAttackStart = 0;
+			VectorClear( cs->huntGoal );
+		} else {
+			cs->speedScale = AICast_SpeedScaleForDistance( cs,
+				Distance( cs->huntGoal, cs->bs->origin ), 0.0f );
+		}
+		break;
+	}
+
+	if ( cs->obstructingTime > level.time ) {
+		AICast_MoveToPos( cs, cs->obstructingPos, -1 );
+
+		if ( cs->movestate != MS_CROUCH ) {
+			cs->movestate = MS_WALK;
+		}
+		cs->movestateType = MSTYPE_TEMPORARY;
+	}
+
+	if ( canAttack ) {
+		AICast_ProcessAttack( cs );
+	} else {
+		AICast_ChooseWeapon( cs, qfalse );
+		if ( cs->huntPhase == HUNT_PHASE_ENGAGE || cs->huntPhase == HUNT_PHASE_COVER ) {
+			AICast_IdleReload( cs );
+		}
+	}
+
+	return NULL;
+}
+
+/*
+============
+AIFunc_HuntTacticalStart
+
+Resets the tactical hunt state for a fresh target selection.
+============
+*/
+static char *AIFunc_HuntTacticalStart( cast_state_t *cs, int entitynum, qboolean huntAll ) {
+	cs->followEntity = entitynum;
+	cs->followDist = 0;
+	cs->followIsGoto = qfalse;
+	cs->followSlowApproach = qfalse;
+
+	cs->huntAll = huntAll;
+	cs->huntRetargetTime = 0;
+	cs->huntDistTime = 0;
+	cs->huntHoldStart = 0;
+	cs->huntSightTime = 0;
+	cs->huntBlockedTime = 0;
+	cs->huntBlockedEnt = -1;
+	cs->huntPhase = HUNT_PHASE_APPROACH;
+	cs->huntPhaseTime = 0;
+	cs->huntNextCoverTime = 0;
+	cs->huntNextSpotTime = 0;
+	cs->huntNoAttackStart = 0;
+	cs->huntMeleeTime = 0;
+	cs->attackcrouch_time = 0;
+	cs->castScriptStatus.scriptFlags &= ~SFL_NOCHANGEWEAPON;
+	VectorClear( cs->huntGoal );
+
+	cs->aifunc = AIFunc_HuntTactical;
+	return "AIFunc_HuntTactical";
+}
+
+/*
+============
 AIFunc_HuntStart
 
 entitynum is the fixed prey, or -1 with huntAll to hunt every living coop player.
 ============
 */
 char *AIFunc_HuntStart( cast_state_t *cs, int entitynum, qboolean huntAll ) {
+	// Armed humans use the tactical variant; monsters keep the primitive hunt.
+	if ( AICast_IsTacticalHunter( cs ) ) {
+		return AIFunc_HuntTacticalStart( cs, entitynum, huntAll );
+	}
+
 	cs->followEntity = entitynum;
 	cs->followDist = 0;
 	cs->followIsGoto = qfalse;
@@ -3556,10 +4218,10 @@ char *AIFunc_AvoidDanger( cast_state_t *cs ) {
 	vec3_t destorg, vec;
 	float dist;
 	int enemies[MAX_CLIENTS], numEnemies, i;
-	qboolean shouldAttack;
+	qboolean shouldAttack, kickSafe;
 	gentity_t *ent;
 	trace_t tr;
-	vec3_t end;
+	vec3_t end, coverPos;
 	gentity_t *danger;
 
 	// we need to move towards it
@@ -3580,6 +4242,7 @@ char *AIFunc_AvoidDanger( cast_state_t *cs ) {
 	// explodes, try and kick it back
 	//
 	danger = &g_entities[cs->dangerEntity];
+	VectorCopy( cs->takeCoverPos, coverPos );
 	if ( ent->s.onFireEnd < level.time ) {
 		if ( ( danger->s.weapon == WP_GRENADE_LAUNCHER || danger->s.weapon == WP_GRENADE_PINEAPPLE ) &&
 			 ( danger->nextthink - level.time > 1500 ) &&
@@ -3595,8 +4258,11 @@ char *AIFunc_AvoidDanger( cast_state_t *cs ) {
 					end[2] -= 90;
 					trap_Trace( &tr, cs->takeCoverPos, ent->r.mins, ent->r.maxs, end, cs->entityNum, MASK_SOLID );
 					VectorCopy( tr.endpos, cs->takeCoverPos );
-					if ( !tr.startsolid && ( tr.fraction < 1.0 ) &&
-						 VectorDistance( cs->bs->origin, cs->takeCoverPos ) < cs->attributes[RUNNING_SPEED] * 0.0004 * ( danger->nextthink - level.time - 2000 ) ) {
+					kickSafe = AICast_UsesTacticalGrenades( cs ) ?
+						AICast_GrenadeKickSafe( cs, danger, cs->takeCoverPos ) :
+						( VectorDistance( cs->bs->origin, cs->takeCoverPos ) <
+						  cs->attributes[RUNNING_SPEED] * 0.0004 * ( danger->nextthink - level.time - 2000 ) );
+					if ( !tr.startsolid && ( tr.fraction < 1.0 ) && kickSafe ) {
 
 						// check for a clear path to the grenade
 						trap_Trace( &tr, cs->bs->origin, ent->r.mins, ent->r.maxs, cs->takeCoverPos, cs->entityNum, MASK_SOLID );
@@ -3613,7 +4279,9 @@ char *AIFunc_AvoidDanger( cast_state_t *cs ) {
 			// if it's really close to us, and we're heading for it, may as well pick it up
 			if ( VectorLength( danger->s.pos.trDelta ) < 10 && VectorDistance( danger->r.currentOrigin, cs->bs->origin ) < 128 &&
 				 ( level.lastGrenadeKick < level.time - 3000 ) &&
-				 ( cs->aiFlags & AIFL_CATCH_GRENADE ) ) {
+				 ( cs->aiFlags & AIFL_CATCH_GRENADE ) &&
+				 ( !AICast_UsesTacticalGrenades( cs ) ||
+				   AICast_GrenadeKickSafe( cs, danger, danger->r.currentOrigin ) ) ) {
 				vec3_t vec;
 				VectorSubtract( danger->r.currentOrigin, cs->bs->origin, vec );
 				if ( DotProduct( vec, cs->bs->velocity ) > 0 ) {
@@ -3623,6 +4291,14 @@ char *AIFunc_AvoidDanger( cast_state_t *cs ) {
 					return AIFunc_GrenadeKickStart( cs );   // we should decide our course of action within this start function (dive or return grenade)
 				}
 			}
+		}
+	}
+	VectorCopy( coverPos, cs->takeCoverPos );
+	if ( AICast_UsesTacticalGrenades( cs ) && VectorLength( cs->takeCoverPos ) < 1.0f &&
+		 cs->dangerEntity >= 0 && g_entities[cs->dangerEntity].inuse ) {
+		if ( !AICast_GetTakeCoverPos( cs, cs->dangerEntity, cs->dangerEntityPos, cs->takeCoverPos ) &&
+			 !AICast_GetAvoid( cs, NULL, cs->takeCoverPos, qtrue, cs->dangerEntity ) ) {
+			VectorCopy( cs->bs->origin, cs->takeCoverPos );
 		}
 	}
 	//
@@ -4128,9 +4804,11 @@ char *AIFunc_GrenadeFlush( cast_state_t *cs ) {
 //	qboolean attacked = qfalse;
 	float dist, oldyaw;
 	int grenadeType;
+	qboolean tacticalGrenades;
 
 	bs = cs->bs;
 	ent = &g_entities[cs->entityNum];
+	tacticalGrenades = AICast_UsesTacticalGrenades( cs );
 	//
 	// if we are throwing the grenade, keep holding down fire
 
@@ -4159,7 +4837,15 @@ char *AIFunc_GrenadeFlush( cast_state_t *cs ) {
 			if ( cs->weaponNum != cs->grenadeFlushFiring ) {
 				// damn
 				hitclient = -1;
+			} else if ( cs->enemyNum < 0 || !g_entities[cs->enemyNum].client ||
+						g_entities[cs->enemyNum].health <= 0 ) {
+				hitclient = -1;
 			} else {
+				if ( tacticalGrenades ) {
+					VectorCopy( g_entities[cs->enemyNum].client->ps.origin, destorg );
+				} else {
+					VectorCopy( cs->vislist[cs->enemyNum].visible_pos, destorg );
+				}
 				// keep checking it's ok
 				CalcMuzzlePoints( ent, grenadeType );
 				// fire a dummy grenade
@@ -4168,7 +4854,11 @@ char *AIFunc_GrenadeFlush( cast_state_t *cs ) {
 				hitclient = AICast_SafeMissileFire( grenade, grenade->nextthink - level.time, cs->enemyNum, destorg, cs->entityNum, endPos );
 				// kill the grenade
 				G_FreeEntity( grenade );
-				if ( hitclient != 1 ) {   // it wont hit them, abort
+				if ( tacticalGrenades && hitclient == 0 ) {
+					if ( Distance( endPos, cs->bs->origin ) <= 100 + Distance( endPos, destorg ) ) {
+						hitclient = -1;
+					}
+				} else if ( hitclient != 1 ) {   // it wont hit them, abort
 					hitclient = -1;     // a miss is as bad as a friendly kill
 				}
 			}
@@ -4218,6 +4908,9 @@ char *AIFunc_GrenadeFlush( cast_state_t *cs ) {
 	}
 	//
 	if ( cs->enemyNum < 0 ) {
+		if ( tacticalGrenades ) {
+			return AIFunc_DefaultStart( cs );
+		}
 		return AIFunc_IdleStart( cs );
 	}
 	//
@@ -4228,6 +4921,9 @@ char *AIFunc_GrenadeFlush( cast_state_t *cs ) {
 	// trying for too long?
 	if ( cs->startGrenadeFlushTime < level.time - 4000 ) {
 		cs->startGrenadeFlushTime = level.time;
+		if ( tacticalGrenades ) {
+			return AIFunc_DefaultStart( cs );
+		}
 		return AIFunc_IdleStart( cs );
 	}
 	//
@@ -4241,7 +4937,14 @@ char *AIFunc_GrenadeFlush( cast_state_t *cs ) {
 						 || ( level.time < 3000 ) ) ) ) { // they don't exist anymore, stop attacking
 			cs->enemyNum = -1;
 		}
+		if ( tacticalGrenades ) {
+			return AIFunc_DefaultStart( cs );
+		}
 		return AIFunc_IdleStart( cs );
+	}
+	if ( followent->client && followent->health <= 0 ) {
+		cs->enemyNum = -1;
+		return AIFunc_DefaultStart( cs );
 	}
 	//
 	// if we can see them, go back to an attack state after some time
@@ -4249,6 +4952,9 @@ char *AIFunc_GrenadeFlush( cast_state_t *cs ) {
 			&&  cs->obstructingTime < level.time ) { // give us some time to throw the grenade, otherwise go back to attack state
 //		if ( ( cs->grenadeFlushEndTime > 0 && cs->grenadeFlushEndTime < level.time ) ) {
 //			G_Printf( "aborting, enemy is attackable\n" );
+			if ( tacticalGrenades ) {
+				return AIFunc_DefaultStart( cs );
+			}
 			return AIFunc_BattleStart( cs );
 //		} else if ( cs->grenadeFlushEndTime < 0 ) {
 //			cs->grenadeFlushEndTime = level.time + 1500;
@@ -4258,7 +4964,9 @@ char *AIFunc_GrenadeFlush( cast_state_t *cs ) {
 //		attacked = qtrue;
 	} else {
 		// not visible, go to their previously visible position
-		if ( !cs->vislist[cs->enemyNum].visible_timestamp || Distance( bs->origin, cs->vislist[cs->enemyNum].real_visible_pos ) < 16 ) {
+		if ( !tacticalGrenades &&
+			 ( !cs->vislist[cs->enemyNum].visible_timestamp ||
+			   Distance( bs->origin, cs->vislist[cs->enemyNum].real_visible_pos ) < 16 ) ) {
 			// we're done attacking, go back to default state, which in turn will recall previous state
 			//
 			// face the direction they currently are from this position (bit of a hack, but it looks best)
@@ -4286,13 +4994,20 @@ char *AIFunc_GrenadeFlush( cast_state_t *cs ) {
 			if ( enemies[i] != cs->enemyNum && AICast_CheckAttack( cs, enemies[i], qfalse ) ) {
 				cs->enemyNum = enemies[i];
 				//G_Printf("aborting, other enemy\n");
+				if ( tacticalGrenades ) {
+					return AIFunc_DefaultStart( cs );
+				}
 				return AIFunc_BattleStart( cs );
 			}
 		}
 	}
 
 	if ( followent->client ) { // go to the last visible position
-		VectorCopy( cs->vislist[cs->enemyNum].visible_pos, destorg );
+		if ( tacticalGrenades ) {
+			VectorCopy( followent->client->ps.origin, destorg );
+		} else {
+			VectorCopy( cs->vislist[cs->enemyNum].visible_pos, destorg );
+		}
 	} else    // assume we know where other entities are
 	{
 		VectorCopy( followent->s.pos.trBase, destorg );
@@ -4300,8 +5015,9 @@ char *AIFunc_GrenadeFlush( cast_state_t *cs ) {
 	//
 	dist = VectorDistance( destorg, cs->bs->origin );
 	//
-	if ( cs->vislist[cs->enemyNum].lastcheck_timestamp > cs->vislist[cs->enemyNum].real_visible_timestamp ||
-		 dist > 128 ) {
+	if ( !tacticalGrenades &&
+		 ( cs->vislist[cs->enemyNum].lastcheck_timestamp > cs->vislist[cs->enemyNum].real_visible_timestamp ||
+		   dist > 128 ) ) {
 		//
 		// go to them
 		//
@@ -4364,6 +5080,22 @@ char *AIFunc_GrenadeFlush( cast_state_t *cs ) {
 	// ...........................................................
 	// if we throw a grenade from here, will it get their last visible position?
 	//
+	if ( tacticalGrenades ) {
+		int savedVisibleTimestamp = cs->vislist[cs->enemyNum].visible_timestamp;
+		int savedWeapon = cs->weaponNum;
+
+		cs->weaponNum = grenadeType;
+		cs->vislist[cs->enemyNum].visible_timestamp = level.time;
+		AICast_AimAtEnemy( cs );
+		cs->weaponNum = savedWeapon;
+		cs->vislist[cs->enemyNum].visible_timestamp = savedVisibleTimestamp;
+
+		// Let the view angles settle on the known target before testing the throw.
+		if ( cs->thinkFuncChangeTime > level.time - 200 ) {
+			return NULL;
+		}
+	}
+
 	CalcMuzzlePoints( ent, grenadeType );
 	// fire a dummy grenade
 	grenade = weapon_grenadelauncher_fire( ent, WP_GRENADE_LAUNCHER );
@@ -4376,10 +5108,21 @@ char *AIFunc_GrenadeFlush( cast_state_t *cs ) {
 //	}
 	// set our angles for the next frame
 	oldyaw = cs->ideal_viewangles[YAW];
-	AICast_AimAtEnemy( cs );
-	// if we can't see them, keep facing our movement dir, but use the pitch information
-	if ( !AICast_EntityVisible( cs, cs->enemyNum, qtrue ) ) {
-		cs->ideal_viewangles[YAW] = oldyaw;
+	if ( tacticalGrenades ) {
+		int savedVisibleTimestamp = cs->vislist[cs->enemyNum].visible_timestamp;
+		int savedWeapon = cs->weaponNum;
+
+		cs->weaponNum = grenadeType;
+		cs->vislist[cs->enemyNum].visible_timestamp = level.time;
+		AICast_AimAtEnemy( cs );
+		cs->weaponNum = savedWeapon;
+		cs->vislist[cs->enemyNum].visible_timestamp = savedVisibleTimestamp;
+	} else {
+		AICast_AimAtEnemy( cs );
+		// if we can't see them, keep facing our movement dir, but use the pitch information
+		if ( !AICast_EntityVisible( cs, cs->enemyNum, qtrue ) ) {
+			cs->ideal_viewangles[YAW] = oldyaw;
+		}
 	}
 
 	if ( hitclient == 1 ) {
@@ -4786,6 +5529,8 @@ char *AIFunc_GrenadeKick( cast_state_t *cs ) {
 	vec3_t end;
 	trace_t tr;
 	vec3_t dir;
+	qboolean committed;
+	float kickRange, kickZ;
 
 	// !!! NOTE: the only way control should pass out of here, is by calling AIFunc_DefaultStart()
 	ent = &g_entities[cs->entityNum];
@@ -4800,6 +5545,9 @@ char *AIFunc_GrenadeKick( cast_state_t *cs ) {
 	//
 	// we need to move towards it
 	bs = cs->bs;
+	committed = ( cs->grenadeGrabFlag == -1 || cs->grenadeFlushFiring );
+	kickRange = AICast_UsesTacticalGrenades( cs ) ? 64.0f : 48.0f;
+	kickZ = cs->bs->origin[2] + ( AICast_UsesTacticalGrenades( cs ) ? 24.0f : 0.0f );
 	//
 	// are we throwing it back?
 	if ( cs->grenadeFlushFiring ) {
@@ -4856,7 +5604,9 @@ char *AIFunc_GrenadeKick( cast_state_t *cs ) {
 */
 	//
 	// is it about to explode in our face?
-	if ( level.time > danger->nextthink - (int)( 2.0 * VectorDistance( cs->bs->origin, danger->r.currentOrigin ) ) ) {
+	if ( !committed && ( AICast_UsesTacticalGrenades( cs ) ?
+		 !AICast_GrenadeKickSafe( cs, danger, danger->r.currentOrigin ) :
+		 level.time > danger->nextthink - (int)( 2.0 * VectorDistance( cs->bs->origin, danger->r.currentOrigin ) ) ) ) {
 		// abort!!
 		if ( !AICast_GetTakeCoverPos( cs, cs->dangerEntity, cs->dangerEntityPos, cs->takeCoverPos ) ) {
 			// shit??
@@ -4878,10 +5628,16 @@ char *AIFunc_GrenadeKick( cast_state_t *cs ) {
 	*/
 	cs->attackcrouch_time = 0;  // animation is played from standing start
 	//
-	// are we close enough to pick it up?
-	if ( /*cs->grenadeGrabFlag <= 0 || */
-		( danger->s.pos.trDelta[2] < 20 && VectorDistance( danger->r.currentOrigin, cs->bs->origin ) < 48 && ( danger->r.currentOrigin[2] < cs->bs->origin[2] ) &&
-		  VectorLength( danger->s.pos.trDelta ) < 50 ) ) {
+	// is the danger gone?
+	if ( level.time > cs->dangerEntityValidTime || !danger->inuse ) {
+		return AIFunc_DefaultStart( cs );
+	}
+	//
+	// are we close enough to kick it, or already committed to the kick?
+	if ( ( danger->s.pos.trDelta[2] < 20 && VectorDistance( danger->r.currentOrigin, cs->bs->origin ) < kickRange &&
+		   ( danger->r.currentOrigin[2] < kickZ ) &&
+		   VectorLength( danger->s.pos.trDelta ) < 50 ) ||
+		 cs->grenadeGrabFlag == -1 ) {
 		//
 		// we have a choice here, either pick up and return, or just kick it
 //		if ((cs->grenadeGrabFlag == -1) || (cs->grenadeGrabFlag == qtrue && level.time > danger->nextthink - 2000)) {	// kick
@@ -4898,7 +5654,7 @@ char *AIFunc_GrenadeKick( cast_state_t *cs ) {
 			if ( danger->s.pos.trDelta[2] > 0 ) {
 				danger->s.pos.trDelta[2] = 0;
 			}
-		} else if ( ent->client->ps.legsTimer < 800 ) {
+		} else if ( cs->grenadeGrabFlag == -1 && ent->client->ps.legsTimer < 800 ) {
 			// send the grenade on its way
 			cs->grenadeFlushFiring = qtrue;
 			AngleVectors( cs->viewangles, dir, NULL, NULL );
@@ -4907,6 +5663,9 @@ char *AIFunc_GrenadeKick( cast_state_t *cs ) {
 			speed = 400;
 			if ( cs->enemyNum >= 0 ) {
 				speed = 1.5 * VectorDistance( danger->r.currentOrigin, g_entities[cs->enemyNum].r.currentOrigin );
+				if ( speed < 400 ) {
+					speed = 400;
+				}
 				if ( speed > 650 ) {
 					speed = 650;
 				}
@@ -4917,6 +5676,11 @@ char *AIFunc_GrenadeKick( cast_state_t *cs ) {
 			VectorCopy( danger->r.currentOrigin, danger->s.pos.trBase );
 			danger->s.pos.trType = TR_GRAVITY;
 			SnapVector( danger->s.pos.trDelta );                // save net bandwidth
+			if ( AICast_UsesTacticalGrenades( cs ) ) {
+				cs->grenadeFlushFiring = qfalse;
+				cs->grenadeGrabFlag = qfalse;
+				return AIFunc_DefaultStart( cs );
+			}
 		}
 /*
 		} else { // throw
@@ -5135,7 +5899,7 @@ char *AIFunc_Battle( cast_state_t *cs ) {
 	}
 
 	if ( enemy->health <= 0 ) {
-		if ( ent->aiTeam == AITEAM_NAZI ) {
+		if ( ent->aiTeam == AITEAM_NAZI && !cs->huntAll ) {
 			return AIFunc_InspectBodyStart( cs );
 		}
 
@@ -5480,7 +6244,7 @@ char *AIFunc_DefaultStart( cast_state_t *cs ) {
 	}
 
 	// huntAll casts resume hunting instead of dropping into the single-enemy battle state
-	if ( cs->huntAll && cs->aifunc != AIFunc_Hunt ) {
+	if ( cs->huntAll && !AICast_InHunt( cs ) ) {
 		rval = AIFunc_HuntStart( cs, cs->followEntity, qtrue );
 	} else if ( cs->enemyNum >= 0 && cs->aifunc != AIFunc_Battle ) {
 		rval = AIFunc_BattleStart( cs );
