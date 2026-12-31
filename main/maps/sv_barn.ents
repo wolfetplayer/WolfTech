@@ -1,0 +1,11 @@
+
+{
+"classname" "script_multiplayer"
+"scriptname" "game_manager"
+"specialWaveType" "loper_special"
+}
+
+{
+"classname" "info_player_intermission"
+"origin" "-80 672 160"
+}

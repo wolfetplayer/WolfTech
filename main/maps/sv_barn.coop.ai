@@ -1,0 +1,587 @@
+player
+{
+
+	spawn
+	{
+
+        #if g_survivalDifficulty == 0
+		applyloadout survival_default
+		#endif
+		
+        #if g_survivalDifficulty == 1
+		applyloadout survival_hardcore
+		#endif
+		
+		abort_if_loadgame
+		mu_start sound/music/l_briefing_2
+	}
+	
+	trigger map_start
+	{
+		//If something breaks at late player joining, move it here
+        accum 0 set 0     // number of friendlies already spawned
+		globalaccum 0 set 0
+	}
+	
+	playerstart
+	{
+		mu_stop 0 1000
+		wait 8500
+		mu_play sound/music/survival_start
+	}
+	
+    trigger emp_picked_up
+    {
+    trigger game_manager emp_picked_up
+    }
+
+}
+
+soldier
+nazi1
+nazi2
+nazi3
+nazi4
+nazi5
+nazi6
+nazi7
+nazi8
+nazi9
+nazi10
+{
+
+	attributes
+	{
+	}
+	
+	respawn
+	{
+	resetscript
+	giveweaponfull weapon_mp40 weapon_mauserrifle
+	giveweapon weapon_grenadelauncher
+    setammo weapon_grenadelauncher 999
+	statetype alert
+	huntcast player
+	}
+	
+	enemysight
+	{
+	}
+	
+	bulletimpact
+	{
+		deny
+	}
+
+	inspectsoundstart
+	{
+		deny
+	}
+
+	inspectsoundend
+	{
+		deny
+	}
+
+	inspectbodystart
+	{
+		deny
+	}
+
+	inspectbodyend
+	{
+		deny
+	}
+
+	death
+	{
+	}
+
+}
+
+eliteguard
+eg1
+eg2
+eg3
+eg4
+{
+
+	attributes
+	{
+	}
+	
+	respawn
+	{
+	resetscript
+	giveweaponfull weapon_silencer weapon_sten
+	giveweapon weapon_grenadelauncher
+	setammo weapon_grenadelauncher 999
+	statetype alert
+	huntcast player
+	}
+	
+	enemysight
+	{
+	}
+	
+	bulletimpact
+	{
+		deny
+	}
+
+	inspectsoundstart
+	{
+		deny
+	}
+
+	inspectsoundend
+	{
+		deny
+	}
+
+	inspectbodystart
+	{
+		deny
+	}
+
+	inspectbodyend
+	{
+		deny
+	}
+
+	death
+	{
+	}
+
+}
+
+blackguard
+bg1
+bg2
+bg3
+bg4
+{
+
+	attributes
+	{
+	}
+	
+	respawn
+	{
+	resetscript
+	giveweapon weapon_fg42
+	setammo weapon_fg42 full
+	giveweapon weapon_grenadelauncher
+	setammo weapon_grenadelauncher 999
+	statetype alert
+	huntcast player
+	}
+	
+	enemysight
+	{
+	}
+	
+	bulletimpact
+	{
+		deny
+	}
+
+	inspectsoundstart
+	{
+		deny
+	}
+
+	inspectsoundend
+	{
+		deny
+	}
+
+	inspectbodystart
+	{
+		deny
+	}
+
+	inspectbodyend
+	{
+		deny
+	}
+
+	death
+	{
+	}
+
+}
+
+venom
+v1
+v2
+v3
+v4
+{
+
+	attributes
+	{
+	}
+
+	respawn
+	{
+	resetscript
+	giveweaponfull weapon_flamethrower weapon_venom
+	statetype alert
+	huntcast player
+	}
+
+	enemysight
+	{
+	}
+
+	bulletimpact
+	{
+		deny
+	}
+
+	inspectsoundstart
+	{
+		deny
+	}
+
+	inspectsoundend
+	{
+		deny
+	}
+
+	inspectbodystart
+	{
+		deny
+	}
+
+	inspectbodyend
+	{
+		deny
+	}
+
+	death
+	{
+	}
+
+}
+
+trench
+{
+
+	attributes
+	{
+	}
+
+	respawn
+	{
+	resetscript
+	giveweapon weapon_grenadelauncher
+	setammo weapon_grenadelauncher 999
+	statetype alert
+	huntcast player
+	}
+
+	enemysight
+	{
+	}
+
+	bulletimpact
+	{
+		deny
+	}
+
+	inspectsoundstart
+	{
+		deny
+	}
+
+	inspectsoundend
+	{
+		deny
+	}
+
+	inspectbodystart
+	{
+		deny
+	}
+
+	inspectbodyend
+	{
+		deny
+	}
+
+	death
+	{
+	}
+
+}
+
+protosoldier
+proto1
+proto2
+{
+	attributes
+	{
+	}
+
+	respawn
+	{
+		knockback off
+		giveweaponfull weapon_panzerfaust weapon_venom
+		statetype alert
+	    huntcast player
+	}
+	
+	inspectfriendlycombatstart
+	{
+		deny
+	}
+
+	bulletimpact
+	{
+		deny
+	}
+
+	inspectsoundstart
+	{
+		deny
+	}
+
+	inspectbodystart
+	{
+		deny
+	}
+
+	enemysight player
+	{
+		attrib yaw_speed 300
+	}
+
+	death
+	{
+	}
+}
+
+loper_special
+loper1
+loper2
+loper3
+loper4
+loper5
+loper6
+loper7
+loper8
+loper9
+loper10
+{
+
+	attributes
+	{
+	}
+	
+	respawn
+	{
+	resetscript
+	statetype alert
+	huntcast player
+	}
+	
+	enemysight
+	{
+	}
+	
+	bulletimpact
+	{
+		deny
+	}
+
+	inspectsoundstart
+	{
+		deny
+	}
+
+	inspectsoundend
+	{
+		deny
+	}
+
+	inspectbodystart
+	{
+		deny
+	}
+
+	inspectbodyend
+	{
+		deny
+	}
+
+	death
+	{
+	}
+
+}
+
+friendly1
+{
+
+	attributes
+	{
+	}
+	
+	respawn
+	{
+	resetscript
+	giveweaponfull weapon_thompson weapon_bar weapon_venom
+	statetype alert
+	}
+	
+	activate
+	{
+	deny
+	}
+	
+	enemysight
+	{
+	deny
+	}
+	
+	bulletimpact
+	{
+		deny
+	}
+
+	inspectsoundstart
+	{
+		deny
+	}
+
+	inspectsoundend
+	{
+		deny
+	}
+
+	inspectbodystart
+	{
+		deny
+	}
+
+	inspectbodyend
+	{
+		deny
+	}
+
+	death
+	{
+	}
+
+}
+
+friendly2
+{
+
+	attributes
+	{
+	}
+	
+	respawn
+	{
+	resetscript
+	giveweaponfull weapon_thompson weapon_bar weapon_venom
+	statetype alert
+	}
+	
+	activate
+	{
+	deny
+	}
+	
+	enemysight
+	{
+	deny
+	}
+	
+	bulletimpact
+	{
+		deny
+	}
+
+	inspectsoundstart
+	{
+		deny
+	}
+
+	inspectsoundend
+	{
+		deny
+	}
+
+	inspectbodystart
+	{
+		deny
+	}
+
+	inspectbodyend
+	{
+		deny
+	}
+
+	death
+	{
+	}
+
+}
+
+officer1
+{
+
+	attributes
+	{
+	}
+	
+	spawn
+	{
+	resetscript
+	giveweaponfull weapon_luger
+	statetype alert
+	}
+	
+	enemysight
+	{
+	}
+	
+	bulletimpact
+	{
+		deny
+	}
+
+	inspectsoundstart
+	{
+		deny
+	}
+
+	inspectsoundend
+	{
+		deny
+	}
+
+	inspectbodystart
+	{
+		deny
+	}
+
+	inspectbodyend
+	{
+		deny
+	}
+	
+	death gas
+	{
+	   unlockdoor officer_door
+	}
+
+	death
+	{
+	}
+
+}
