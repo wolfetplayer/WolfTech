@@ -1,107 +1,135 @@
 textures/sv_barn/terrain_0
 {
-	surfaceparm nolightmap
-	q3map_novertexshadows
-	q3map_forcesunlight
+	surfaceparm snowsteps
+	q3map_lightmapsamplesize 64
+	q3map_lightmapaxis z
+	q3map_texturesize 256 256
+	q3map_tcGen ivector ( 170 0 0 ) ( 0 209 0 )
 	{
 		map textures/snow/s_dirt_m03i_2.jpg
-		rgbGen vertex
 		tcmod scale 0.062500 0.062500
+	}
+	{
+		map $lightmap
+		blendFunc GL_DST_COLOR GL_ZERO
+		tcGen lightmap
 	}
 }
 
 textures/sv_barn/terrain_1
 {
-	surfaceparm nolightmap
-	q3map_novertexshadows
-	q3map_forcesunlight
+	surfaceparm gravelsteps
+	q3map_lightmapsamplesize 64
+	q3map_lightmapaxis z
+	q3map_texturesize 256 256
+	q3map_tcGen ivector ( 170 0 0 ) ( 0 209 0 )
 	{
 		map textures/stone/mxsnow0.jpg
-		rgbGen vertex
-		tcmod scale 0.125000 0.125000
+		tcmod scale 0.031250 0.031250
+	}
+	{
+		map $lightmap
+		blendFunc GL_DST_COLOR GL_ZERO
+		tcGen lightmap
 	}
 }
 
 textures/sv_barn/terrain_2
 {
-	surfaceparm nolightmap
-	q3map_novertexshadows
-	q3map_forcesunlight
+	surfaceparm snowsteps
+	q3map_lightmapsamplesize 64
+	q3map_lightmapaxis z
+	q3map_texturesize 256 256
+	q3map_tcGen ivector ( 170 0 0 ) ( 0 209 0 )
 	{
 		map textures/snow/s_grass_ml03a_s.jpg
-		rgbGen vertex
 		tcmod scale 0.062500 0.062500
+	}
+	{
+		map $lightmap
+		blendFunc GL_DST_COLOR GL_ZERO
+		tcGen lightmap
 	}
 }
 
 textures/sv_barn/terrain_0to1
 {
-	surfaceparm nolightmap
-	q3map_novertexshadows
-	q3map_forcesunlight
+	surfaceparm gravelsteps
+	q3map_lightmapsamplesize 64
+	q3map_lightmapaxis z
+	q3map_texturesize 256 256
+	q3map_tcGen ivector ( 170 0 0 ) ( 0 209 0 )
 	{
 		map textures/snow/s_dirt_m03i_2.jpg
-		rgbGen vertex
-		alphaGen vertex
 		tcmod scale 0.062500 0.062500
 	}
 	{
 		map textures/stone/mxsnow0.jpg
-		rgbGen vertex
+		tcmod scale 0.031250 0.031250
 		alphaGen vertex
-		tcmod scale 0.125000 0.125000
 		blendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA
+	}
+	{
+		map $lightmap
+		blendFunc GL_DST_COLOR GL_ZERO
+		tcGen lightmap
 	}
 }
 
 textures/sv_barn/terrain_0to2
 {
-	surfaceparm nolightmap
-	q3map_novertexshadows
-	q3map_forcesunlight
+	surfaceparm snowsteps
+	q3map_lightmapsamplesize 64
+	q3map_lightmapaxis z
+	q3map_texturesize 256 256
+	q3map_tcGen ivector ( 170 0 0 ) ( 0 209 0 )
 	{
 		map textures/snow/s_dirt_m03i_2.jpg
-		rgbGen vertex
-		alphaGen vertex
 		tcmod scale 0.062500 0.062500
 	}
 	{
 		map textures/snow/s_grass_ml03a_s.jpg
-		rgbGen vertex
-		alphaGen vertex
 		tcmod scale 0.062500 0.062500
+		alphaGen vertex
 		blendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA
+	}
+	{
+		map $lightmap
+		blendFunc GL_DST_COLOR GL_ZERO
+		tcGen lightmap
 	}
 }
 
 textures/sv_barn/terrain_1to2
 {
-	surfaceparm nolightmap
-	q3map_novertexshadows
-	q3map_forcesunlight
+	surfaceparm snowsteps
+	q3map_lightmapsamplesize 64
+	q3map_lightmapaxis z
+	q3map_texturesize 256 256
+	q3map_tcGen ivector ( 170 0 0 ) ( 0 209 0 )
 	{
 		map textures/stone/mxsnow0.jpg
-		rgbGen vertex
-		alphaGen vertex
-		tcmod scale 0.125000 0.125000
+		tcmod scale 0.031250 0.031250
 	}
 	{
 		map textures/snow/s_grass_ml03a_s.jpg
-		rgbGen vertex
-		alphaGen vertex
 		tcmod scale 0.062500 0.062500
+		alphaGen vertex
 		blendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA
+	}
+	{
+		map $lightmap
+		blendFunc GL_DST_COLOR GL_ZERO
+		tcGen lightmap
 	}
 }
 
 textures/sv_barn/terrain.vertex
 {
-	surfaceparm nolightmap
-	q3map_novertexshadows
-	q3map_forcesunlight
+	surfaceparm snowsteps
 	{
 		map textures/snow/s_dirt_m03i_2.jpg
-		rgbGen vertex
 		tcmod scale 0.062500 0.062500
+		rgbGen vertex
 	}
 }
